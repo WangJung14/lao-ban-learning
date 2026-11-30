@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+# Build
+node_modules/
+.expo/
+dist/
+coverage/
+target/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.db
+*.sqlite*
+.idea/
+.DS_Store
+# Unlicensed/raw content and generated assets
+**/datasets/raw/
+**/datasets/processed/
+**/generated/
+**/private-data/
+*.mp3
+*.wav
+*.zip

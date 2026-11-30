@@ -1,7 +1,9 @@
 # 老板 · Lao Ban Learning
 
-Ứng dụng học tiếng Trung offline-first cho Android và iOS. Spring Boot (Java 21) là backend duy nhất; PostgreSQL, SQLite, Admin Web và Python content pipeline. Supabase chỉ là tùy chọn PostgreSQL hosting. Không tự host tại nhà.
+Ứng dụng học tiếng Trung cho Android/iOS, tra cứu công khai, học cần đăng nhập, FSRS offline và Admin Web. Sprint 0 là nền tảng, không phải bản production.
 
-Sprint 0: project foundation. Chưa phát hành nội dung HSK; không commit dữ liệu Hanzii, media chưa được cấp phép hoặc secrets vào repository public.
+## Kiến trúc
+Mobile (Expo/SQLite) và Admin Web (React/Vite) → REST API Spring Boot Java 21 → PostgreSQL; R2 cho multimedia. Python chuẩn bị nội dung. Supabase chỉ hosting PostgreSQL. Không self-host tại nhà.
 
-Các thay đổi sau initial commit sẽ được review qua pull request.
+## Phát triển
+Đọc [quy tắc](AGENTS.md), [backlog](docs/sprint/SPRINT_0.md) và [quyết định](docs/architecture/DECISIONS.md). Các scaffold đang ở trạng thái kiểm thử; xem hướng dẫn từng thư mục. Không đưa dữ liệu crawl hoặc secret lên GitHub.
