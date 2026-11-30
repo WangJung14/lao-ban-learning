@@ -31,8 +31,15 @@ class CatalogTest {
         mvc.perform(get("/api/v1/topics").param("levelId",LEVEL)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(5));
     }
     @Test void searchUnicodeAndPinyin() throws Exception {
-        for(String term:new String[]{"学习","xué xí","XUEXI","hoc tap","HỌC TẬP"}){
+        for(String term:new String[]{"学习","hoc tap","HỌC TẬP"}){
             mvc.perform(get("/api/v1/words").param("keyword",term)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].hanzi").value("学习"));
+        }
+        // Literal substring search includes xuexiao as well as xuexi.
+        for(String term:new String[]{"xué xí","XUEXI"}){
+            mvc.perform(get("/api/v1/words").param("keyword",term)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].hanzi").value("学习"))
+                .andExpect(jsonPath("$.items[1].hanzi").value("学校"));
         }
     }
     @Test void paginationAndFilter() throws Exception {
