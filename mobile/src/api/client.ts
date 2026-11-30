@@ -1,6 +1,6 @@
-import axios from 'axios';
+import { create } from 'axios';
 
-export const api = axios.create({
+export const api = create({
   baseURL: process.env.EXPO_PUBLIC_API_BASE_URL,
   timeout: 8000,
 });

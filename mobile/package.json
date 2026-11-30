@@ -31,7 +31,8 @@
     "react-native-webview": "13.15.0",
     "axios": "^1.13.0",
     "@tanstack/react-query": "^5.90.0",
-    "zustand": "^5.0.0"
+    "zustand": "^5.0.0",
+    "expo-asset": "12.0.13"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
@@ -43,5 +44,8 @@
     "@types/jest": "^29.5.14",
     "@testing-library/react-native": "^13.3.0",
     "react-test-renderer": "19.1.0"
+  },
+  "overrides": {
+    "expo-asset": "$expo-asset"
   }
 }
