@@ -14,5 +14,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+  backend:
+    build:
+      context: ../backend
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-laoban}
+      DB_USERNAME: ${POSTGRES_USER:-laoban}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    ports:
+      - '${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8080}:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   pgdata:

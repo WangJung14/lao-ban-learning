@@ -1,0 +1,2 @@
+# Backend
+Java 21, Maven 3.9+, Spring Boot 3.5.x. Use Docker Compose from repo root (see root README), or set DB_URL, DB_USERNAME, DB_PASSWORD and SPRING_PROFILES_ACTIVE=local before mvn spring-boot:run. mvn -B verify requires Docker (Testcontainers). Local status /api/v1/status; health /actuator/health; Swagger /swagger-ui.html. Production denies all except health until Identity is approved. No domain migrations yet. Maven Wrapper and dependency review pending.
