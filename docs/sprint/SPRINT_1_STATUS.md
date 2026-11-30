@@ -1,0 +1,4 @@
+# Sprint 1 acceptance status
+Implementation candidate on feature/sprint-1-dictionary: M01/M05–M09, five catalog GET endpoints, Flyway V2 snapshot read model, local/test demo vocabulary, search normalization and stable pagination, guest learning gate, loading/empty/error/retry, backend integration and mobile component tests, static OpenAPI and review notes. No real dataset, credentials, login, audio, strokes, offline pack, FSRS learning or admin writes.
+
+CI: verify latest commit in Actions; native Android/iOS end-to-end, full Sprint 0 spikes/lockfiles/Wrapper, full original docs import and PR review remain open. No acceptance claim until evidence. JDBC read model used instead of planned JPA mappings for this read-only slice. Sprint 1 implemented on branch derived from Sprint 0 before final acceptance; draft PR to develop carries both. Main/develop unchanged.
