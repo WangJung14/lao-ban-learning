@@ -1,9 +1,9 @@
-name: Foundation CI
+name: Project CI
 on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, main, 'chore/sprint-0-foundation']
+    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary']
 permissions:
   contents: read
 jobs:
@@ -35,6 +35,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npx expo install --check
+      - run: npm test
+      - run: npx expo export --platform android --output-dir dist
   admin:
     runs-on: ubuntu-latest
     defaults:
