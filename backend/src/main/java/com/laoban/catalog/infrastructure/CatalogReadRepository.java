@@ -32,13 +32,15 @@ public class CatalogReadRepository {
     public Optional<Level> level(UUID id) {
         return jdbc.query(LEVELS+" WHERE l.id=?",CatalogReadRepository::level,id).stream().findFirst();
     }
-    public List<Topic> topics(UUID levelId) {
-        return jdbc.query("""
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Optional<List<Topic>> topics(UUID levelId) {
+        if (level(levelId).isEmpty()) return Optional.empty();
+        return Optional.of(jdbc.query("""
             SELECT t.id,t.level_id,t.name,count(m.word_id) AS word_count
             FROM topics t JOIN catalog_releases r ON r.level_id=t.level_id AND r.status='PUBLISHED'
             JOIN release_word_topics m ON m.release_id=r.id AND m.topic_id=t.id
             WHERE t.level_id=? GROUP BY t.id,t.level_id,t.name,t.sort_order ORDER BY t.sort_order,t.id
-            """,(r,i)->new Topic(id(r,"id"),id(r,"level_id"),r.getString("name"),r.getLong("word_count")),levelId);
+            """,(r,i)->new Topic(id(r,"id"),id(r,"level_id"),r.getString("name"),r.getLong("word_count")),levelId));
     }
     @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Page words(String keyword,UUID levelId,UUID topicId,int page,int size) {

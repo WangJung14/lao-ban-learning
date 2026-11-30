@@ -7,3 +7,5 @@
 - Mọi API bảo vệ phải kiểm tra quyền server; không đưa secrets, token, dữ liệu cá nhân, dữ liệu Hanzii hoặc media chưa được cấp phép vào repository public. Dùng synthetic fixture.
 - Không tự mua dịch vụ, deploy production hoặc merge main. Tạo feature branch/PR; ghi rõ test thực sự đã chạy và các blocker. Không bypass CI.
 - UI hiển thị 老板, Modern Chinese Minimalism; token gốc giữ tại design system; không sao chép thương hiệu Duolingo.
+
+- Backend-first (2026-12-01): giữ nguyên mobile/ và admin-web/ cho đến khi backend/API được nghiệm thu; mỗi module có OpenAPI, Postman và automated tests. CI frontend hiện hữu vẫn chạy, không bypass.
