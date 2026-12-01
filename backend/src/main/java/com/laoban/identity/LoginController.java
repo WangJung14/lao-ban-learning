@@ -25,13 +25,19 @@ public class LoginController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.login(request.email(),request.password(),http.getRemoteAddr())
             .orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid credentials")));
     }
+    public record Refresh(@NotNull @Pattern(regexp="[A-Za-z0-9_-]{43}") String refreshToken){}
+    @PostMapping("/auth/refresh")
+    public ResponseEntity<LoginService.Tokens> refresh(@Valid @RequestBody Refresh request,HttpServletRequest http){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.refresh(request.refreshToken(),http.getRemoteAddr())
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid refresh token")));
+    }
     @GetMapping("/me")
     public LoginService.Me me(@AuthenticationPrincipal Jwt jwt){
         return service.me(UUID.fromString(jwt.getSubject())).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid session"));
     }
     @PostMapping("/auth/logout")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt){
-        service.logout(UUID.fromString(jwt.getSubject()),UUID.fromString(jwt.getId()));
+        service.logout(UUID.fromString(jwt.getSubject()),UUID.fromString(jwt.getClaimAsString("sid")));
         return ResponseEntity.noContent().build();
     }
 }

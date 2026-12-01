@@ -28,14 +28,14 @@ public class IdentityJwtConfiguration {
         decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER));
         return token->{
             Jwt jwt=decoder.decode(token);
-            UUID user,session;
-            try{user=UUID.fromString(jwt.getSubject());session=UUID.fromString(jwt.getId());}
+            UUID user,session,access;
+            try{user=UUID.fromString(jwt.getSubject());session=UUID.fromString(jwt.getClaimAsString("sid"));access=UUID.fromString(jwt.getId());}
             catch(IllegalArgumentException | NullPointerException ex){throw new BadJwtException("Invalid session");}
             Boolean valid=jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM identity_sessions s JOIN identity_users u ON u.id=s.user_id
-                WHERE s.id=? AND s.user_id=? AND s.revoked_at IS NULL AND s.access_expires_at>now()
+                WHERE s.id=? AND s.user_id=? AND s.access_token_id=? AND s.revoked_at IS NULL AND s.access_expires_at>now()
                 AND u.status='ACTIVE' AND u.role=?)
-                """,Boolean.class,session,user,jwt.getClaimAsString("role"));
+                """,Boolean.class,session,user,access,jwt.getClaimAsString("role"));
             if(!Boolean.TRUE.equals(valid))throw new BadJwtException("Invalid session");
             return jwt;
         };

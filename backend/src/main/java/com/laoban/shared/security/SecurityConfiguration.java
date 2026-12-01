@@ -25,10 +25,10 @@ public class SecurityConfiguration {
             var converter=new JwtAuthenticationConverter();converter.setJwtGrantedAuthoritiesConverter(roles);
             http.oauth2ResourceServer(o->o.jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter)));
         }
-        return http.csrf(c -> c.ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verify-email/resend", "/api/v1/auth/login", "/api/v1/auth/logout"))
+        return http.csrf(c -> c.ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verify-email/resend", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, CATALOG).permitAll()
-                .requestMatchers(HttpMethod.POST,"/api/v1/auth/register","/api/v1/auth/verify-email","/api/v1/auth/verify-email/resend", "/api/v1/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST,"/api/v1/auth/register","/api/v1/auth/verify-email","/api/v1/auth/verify-email/resend", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                 .requestMatchers(HttpMethod.GET,"/api/v1/me").access((authentication,context)->new org.springframework.security.authorization.AuthorizationDecision(decoder!=null && authentication.get().isAuthenticated() && !(authentication.get() instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)))
                 .requestMatchers(HttpMethod.POST,"/api/v1/auth/logout").access((authentication,context)->new org.springframework.security.authorization.AuthorizationDecision(decoder!=null && authentication.get().isAuthenticated() && !(authentication.get() instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)))
                 .requestMatchers("/actuator/health", "/api/v1/status",

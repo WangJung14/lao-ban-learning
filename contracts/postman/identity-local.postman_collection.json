@@ -24,6 +24,10 @@
     {
       "key": "accessToken",
       "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
     }
   ],
   "item": [
@@ -162,7 +166,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
-              "if(pm.response.code===200)pm.collectionVariables.set(\"accessToken\",pm.response.json().accessToken);"
+              "if(pm.response.code===200)pm.collectionVariables.set(\"accessToken\",pm.response.json().accessToken);",
+              "if(pm.response.code===200)pm.collectionVariables.set(\"refreshToken\",pm.response.json().refreshToken);"
             ]
           }
         }
@@ -187,6 +192,35 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refresh",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/refresh",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{refreshToken}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"accessToken\",r.accessToken);pm.collectionVariables.set(\"refreshToken\",r.refreshToken);}"
             ]
           }
         }

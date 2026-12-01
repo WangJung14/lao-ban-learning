@@ -53,6 +53,30 @@ class IdentityLoginTest {
         login("absent@example.test","Strong-Test-123!",401);
         mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
     }
+    String refresh(String raw,int expected)throws Exception{
+        return mvc.perform(post("/api/v1/auth/refresh").contentType("application/json")
+            .content(json.writeValueAsString(java.util.Map.of("refreshToken",raw))))
+            .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
+    }
+    @Test void refreshRotationAndReplayRevokeFamily()throws Exception{
+        String email=create("ACTIVE");
+        var first=json.readTree(login(email,"Strong-Test-123!",200));
+        String raw=first.get("refreshToken").asText();
+        var second=json.readTree(refresh(raw,200));
+        org.assertj.core.api.Assertions.assertThat(second.get("refreshToken").asText()).isNotEqualTo(raw);
+        mvc.perform(get("/api/v1/me").header("Authorization","Bearer "+first.get("accessToken").asText())).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/me").header("Authorization","Bearer "+second.get("accessToken").asText())).andExpect(status().isOk());
+        refresh(raw,401);
+        mvc.perform(get("/api/v1/me").header("Authorization","Bearer "+second.get("accessToken").asText())).andExpect(status().isUnauthorized());
+        refresh(second.get("refreshToken").asText(),401);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_refresh_tokens WHERE token_hash=?",Long.class,raw)).isZero();
+    }
+    @Test void expiredRefreshRejected()throws Exception{
+        String email=create("ACTIVE");
+        var first=json.readTree(login(email,"Strong-Test-123!",200));
+        jdbc.update("UPDATE identity_sessions SET refresh_expires_at=now()-interval '1 second' WHERE user_id=(SELECT id FROM identity_users WHERE email=?)",email);
+        refresh(first.get("refreshToken").asText(),401);
+    }
     @Test void softDeletedAndExpiredSessionsAreRejected()throws Exception{
         String email=create("ACTIVE");
         String token=json.readTree(login(email,"Strong-Test-123!",200)).get("accessToken").asText();
