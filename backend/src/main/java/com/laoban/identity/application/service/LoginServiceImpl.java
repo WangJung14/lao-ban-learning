@@ -65,8 +65,9 @@ public class LoginServiceImpl implements LoginService {
     }
     @Override @Transactional(readOnly = true)
     public Optional<Me> me(UUID user) {
-        return users.findActive(user).map(account -> new Me(account.id(), account.email(), account.role().name()));
+        return users.findActive(user).map(account -> new Me(account.id(), account.email(), account.role().name(), account.username(), account.fullName()));
     }
     @Override @Transactional
     public void logout(UUID user, UUID session) { sessions.revoke(user, session); }
 }
+

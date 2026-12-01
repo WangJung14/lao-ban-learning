@@ -36,6 +36,18 @@
     {
       "key": "newPassword",
       "value": ""
+    },
+    {
+      "key": "username",
+      "value": "learner_demo"
+    },
+    {
+      "key": "fullName",
+      "value": "Nguyễn Văn An"
+    },
+    {
+      "key": "registrationToken",
+      "value": ""
     }
   ],
   "item": [
@@ -52,7 +64,7 @@
         "url": "{{baseUrl}}/api/v1/auth/register",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"{{email}}\"\n}"
+          "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"{{fullName}}\"\n}"
         }
       },
       "event": [
@@ -61,7 +73,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 202\",()=>pm.response.to.have.status(202));"
+              "pm.test(\"HTTP 202\",()=>pm.response.to.have.status(202));",
+              "if(pm.response.code===202)pm.collectionVariables.set(\"registrationToken\",pm.response.json().registrationToken);"
             ]
           }
         }
@@ -80,7 +93,7 @@
         "url": "{{baseUrl}}/api/v1/auth/verify-email/resend",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"{{email}}\"\n}"
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"registrationToken\": \"{{registrationToken}}\"\n}"
         }
       },
       "event": [
@@ -108,7 +121,7 @@
         "url": "{{baseUrl}}/api/v1/auth/verify-email",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"{{otp}}\",\n  \"password\": \"{{password}}\"\n}"
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"registrationToken\": \"{{registrationToken}}\",\n  \"otp\": \"{{otp}}\"\n}"
         }
       },
       "event": [
@@ -136,7 +149,7 @@
         "url": "{{baseUrl}}/api/v1/auth/verify-email",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"{{otp}}\",\n  \"password\": \"{{password}}\"\n}"
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"registrationToken\": \"{{registrationToken}}\",\n  \"otp\": \"{{otp}}\"\n}"
         }
       },
       "event": [

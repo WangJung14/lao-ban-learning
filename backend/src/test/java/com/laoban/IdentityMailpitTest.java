@@ -41,8 +41,9 @@ class IdentityMailpitTest {
     @Autowired ObjectMapper json;
     @Test void smtpDeliveryAndOtpActivationWithoutMock()throws Exception{
         String email=UUID.randomUUID()+"@example.test";
-        mvc.perform(post("/api/v1/auth/register").contentType("application/json").content(json.writeValueAsString(Map.of("email",email))))
-            .andExpect(status().isAccepted());
+        String registrationToken=json.readTree(mvc.perform(post("/api/v1/auth/register").contentType("application/json")
+            .content(json.writeValueAsString(Map.of("email",email,"username","mailpit_user","fullName","Mailpit Demo","password","Strong-Test-123!"))))
+            .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString()).get("registrationToken").asText();
         URI uri=URI.create("http://"+smtp.getHost()+":"+smtp.getMappedPort(8025)+"/api/v1/message/latest/raw");
         HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
         String raw="";
@@ -55,7 +56,7 @@ class IdentityMailpitTest {
         var m=Pattern.compile("Ma OTP: ([0-9]{6})").matcher(raw);
         assertThat(m.find()).as("six-digit OTP in email").isTrue();
         mvc.perform(post("/api/v1/auth/verify-email").contentType("application/json")
-            .content(json.writeValueAsString(Map.of("email",email,"otp",m.group(1),"password","Strong-Test-123!"))))
+            .content(json.writeValueAsString(Map.of("email",email,"otp",m.group(1),"registrationToken",registrationToken))))
             .andExpect(status().isNoContent());
     }
 }

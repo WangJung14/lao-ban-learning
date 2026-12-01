@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Lao Ban Identity (local/test)",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Opt-in local/test only. Start registration with email; set password after OTP proof. No production auth."
   },
   "paths": {
@@ -15,13 +15,33 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "email"
+                  "username",
+                  "email",
+                  "password",
+                  "fullName"
                 ],
                 "properties": {
+                  "username": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]{3,32}$",
+                    "description": "Normalized lowercase; unique at successful activation"
+                  },
                   "email": {
                     "type": "string",
                     "format": "email",
                     "maxLength": 254
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "minLength": 12,
+                    "maxLength": 72,
+                    "description": "Maximum 72 UTF-8 bytes"
+                  },
+                  "fullName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
                 }
               }
@@ -30,7 +50,23 @@
         },
         "responses": {
           "202": {
-            "description": "Generic accepted; check Mailpit"
+            "description": "Generic accepted. Keep registrationToken privately for this signup; suppressed requests also receive an opaque value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "registrationToken"
+                  ],
+                  "properties": {
+                    "registrationToken": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{43}$"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request or verification"
@@ -47,13 +83,18 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "email"
+                  "email",
+                  "registrationToken"
                 ],
                 "properties": {
                   "email": {
                     "type": "string",
                     "format": "email",
                     "maxLength": 254
+                  },
+                  "registrationToken": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
                   }
                 }
               }
@@ -80,8 +121,8 @@
                 "type": "object",
                 "required": [
                   "email",
-                  "otp",
-                  "password"
+                  "registrationToken",
+                  "otp"
                 ],
                 "properties": {
                   "email": {
@@ -89,16 +130,13 @@
                     "format": "email",
                     "maxLength": 254
                   },
+                  "registrationToken": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  },
                   "otp": {
                     "type": "string",
                     "pattern": "^[0-9]{6}$"
-                  },
-                  "password": {
-                    "type": "string",
-                    "format": "password",
-                    "minLength": 12,
-                    "maxLength": 72,
-                    "description": "Maximum 72 UTF-8 bytes"
                   }
                 }
               }
@@ -111,6 +149,9 @@
           },
           "400": {
             "description": "Invalid request or verification"
+          },
+          "409": {
+            "description": "Username unavailable. Restart signup with another username after cooldown."
           }
         }
       }
@@ -200,6 +241,14 @@
                     },
                     "role": {
                       "type": "string"
+                    },
+                    "username": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "fullName": {
+                      "type": "string",
+                      "nullable": true
                     }
                   }
                 }

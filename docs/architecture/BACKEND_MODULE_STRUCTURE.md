@@ -29,3 +29,5 @@ Dependencies point inward. Controller injects only a use-case interface. Applica
 
 ## Quality gates
 ArchUnit tests prevent direct API adapter/service-implementation dependencies, application infrastructure dependencies, and framework dependencies in domain. JUnit verifies domain rules and use cases using mocked outbound ports. Existing MockMvc/PostgreSQL and Mailpit suites remain. No skipped tests or contract changes intended. Future content/media modules follow this structure as features are added. A trivial static admin status probe needs no artificial business service.
+
+Registration profile correction: V7 adds identity profile fields and a pending-registration adapter. Username/fullName are domain-validated; pending BCrypt hash and token HMAC bind activation to the same registration. Controller remains interface-only.

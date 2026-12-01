@@ -12,7 +12,7 @@ class IdentityDomainTest {
 
     @Test void accountStatusControlsEligibility() {
         for (AccountStatus status : AccountStatus.values()) {
-            var account = new UserAccount(user, "demo@example.test", "synthetic", Role.USER, status);
+            var account = new UserAccount(user, "demo@example.test", "synthetic", Role.USER, status, "demo_user", "Demo User");
             assertThat(account.isActive()).isEqualTo(status == AccountStatus.ACTIVE);
             assertThat(account.isPending()).isEqualTo(status == AccountStatus.PENDING_VERIFICATION);
         }

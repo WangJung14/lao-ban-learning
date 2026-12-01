@@ -79,7 +79,7 @@ class IdentityAccountDeletionTest {
         call("login",Map.of("email",email,"password","Strong-Test-123!"),401);
         clearInvocations(mail);
         call("password-reset/request",Map.of("email",email),202);
-        call("register",Map.of("email",email),202);
+        call("register",Map.of("email",email,"username","deleted_demo","fullName","Deleted Demo","password","Strong-Test-123!"),202);
         verifyNoInteractions(mail);
     }
 }

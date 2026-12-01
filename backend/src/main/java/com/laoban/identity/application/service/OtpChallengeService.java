@@ -23,15 +23,16 @@ public class OtpChallengeService {
     }
     // Called only within a transaction holding the user row lock.
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void issue(UserAccount user, OtpPurpose purpose, UUID session, Instant now) {
+    public boolean issue(UserAccount user, OtpPurpose purpose, UUID session, Instant now) {
         if (challenges.countSince(user.id(), purpose, now.minusSeconds(60)) > 0 ||
-            challenges.countSince(user.id(), purpose, now.minusSeconds(3600)) >= 5) return;
+            challenges.countSince(user.id(), purpose, now.minusSeconds(3600)) >= 5) return false;
         challenges.invalidate(user.id(), purpose, now);
         if (purpose != OtpPurpose.EMAIL_VERIFICATION) grants.invalidate(user.id(), purpose, now);
         UUID id = UUID.randomUUID();
         String otp = crypto.otp();
         challenges.insert(id, user.id(), purpose, crypto.digest(purpose.name() + ":" + id + ":" + otp), now, now.plusSeconds(300), session);
         events.publishEvent(new OtpDelivery(user.email(), otp, purpose));
+        return true;
     }
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public boolean verify(UUID user, OtpPurpose purpose, UUID session, String otp, Instant now) {
@@ -46,3 +47,4 @@ public class OtpChallengeService {
         return true;
     }
 }
+

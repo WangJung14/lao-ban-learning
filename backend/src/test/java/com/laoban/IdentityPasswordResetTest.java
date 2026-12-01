@@ -75,7 +75,7 @@ class IdentityPasswordResetTest {
         call("password-reset/request",Map.of("email","absent@example.test"),202);
         verifyNoInteractions(mail);
         String email=create(),otp=request(email);
-        call("verify-email",Map.of("email",email,"otp",otp,"password","Strong-Test-123!"),400);
+        call("verify-email",Map.of("email",email,"otp",otp,"registrationToken","a".repeat(43)),400);
         String wrong=otp.equals("000000")?"000001":"000000";
         for(int i=0;i<5;i++)call("password-reset/verify",Map.of("email",email,"otp",wrong),400);
         call("password-reset/verify",Map.of("email",email,"otp",otp),400);

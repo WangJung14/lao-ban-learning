@@ -22,7 +22,7 @@ class LoginServiceTest {
     @Test void validLoginDelegatesPersistenceAndTokenCreation() {
         var id = UUID.randomUUID();
         when(limits.acquire(anyString(), anyString(), anyInt(), any())).thenReturn(true);
-        when(users.lockByEmail("demo@example.test")).thenReturn(Optional.of(new UserAccount(id,"demo@example.test","hash",Role.USER,AccountStatus.ACTIVE)));
+        when(users.lockByEmail("demo@example.test")).thenReturn(Optional.of(new UserAccount(id,"demo@example.test","hash",Role.USER,AccountStatus.ACTIVE,"demo_user","Demo User")));
         when(passwords.matches("Strong-Test-123!","hash")).thenReturn(true);
         when(crypto.opaqueToken()).thenReturn("refresh");
         when(crypto.digest("refresh:refresh")).thenReturn("hashed-refresh");
@@ -36,7 +36,7 @@ class LoginServiceTest {
     }
     @Test void wrongPasswordNeverCreatesSession() {
         when(limits.acquire(anyString(), anyString(), anyInt(), any())).thenReturn(true);
-        when(users.lockByEmail("demo@example.test")).thenReturn(Optional.of(new UserAccount(UUID.randomUUID(),"demo@example.test","hash",Role.USER,AccountStatus.ACTIVE)));
+        when(users.lockByEmail("demo@example.test")).thenReturn(Optional.of(new UserAccount(UUID.randomUUID(),"demo@example.test","hash",Role.USER,AccountStatus.ACTIVE,"demo_user","Demo User")));
         var service = new LoginServiceImpl(users,sessions,limits,issuer,crypto,passwords);
         assertThat(service.login("demo@example.test","Wrong-Test-123!","127.0.0.1")).isEmpty();
         verifyNoInteractions(sessions,issuer,crypto);
