@@ -14,11 +14,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
   backend:
     build:
       context: ../backend
     environment:
       SPRING_PROFILES_ACTIVE: local
+      IDENTITY_ENABLED: ${IDENTITY_ENABLED:-false}
+      IDENTITY_OTP_SECRET: ${IDENTITY_OTP_SECRET:-}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-laoban}
       DB_USERNAME: ${POSTGRES_USER:-laoban}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}

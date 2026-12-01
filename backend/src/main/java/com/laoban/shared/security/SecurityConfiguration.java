@@ -15,8 +15,10 @@ public class SecurityConfiguration {
     @Bean
     @Profile("local | test")
     SecurityFilterChain development(HttpSecurity http) throws Exception {
-        return http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        return http.csrf(c -> c.ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verify-email/resend"))
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, CATALOG).permitAll()
+                .requestMatchers(HttpMethod.POST,"/api/v1/auth/register","/api/v1/auth/verify-email","/api/v1/auth/verify-email/resend").permitAll()
                 .requestMatchers("/actuator/health", "/api/v1/status",
                 "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
                 .permitAll().anyRequest().denyAll()).build();

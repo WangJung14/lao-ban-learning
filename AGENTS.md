@@ -9,3 +9,5 @@
 - UI hiển thị 老板, Modern Chinese Minimalism; token gốc giữ tại design system; không sao chép thương hiệu Duolingo.
 
 - Backend-first (2026-12-01): giữ nguyên mobile/ và admin-web/ cho đến khi backend/API được nghiệm thu; mỗi module có OpenAPI, Postman và automated tests. CI frontend hiện hữu vẫn chạy, không bypass.
+
+- Mỗi nghiệp vụ là một commit nhỏ theo format `feat : login`, `fix : ...`; commit bao gồm implementation, JUnit tests và contract liên quan; CI không bypass; không gộp toàn bộ module vào một commit.
