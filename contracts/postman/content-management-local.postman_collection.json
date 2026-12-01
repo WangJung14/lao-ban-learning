@@ -1,0 +1,69 @@
+{
+  "info": {
+    "name": "Content management local",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Register and verify an account then operator promotes it in SQL. Login again; supply admin access token. Run individual requests."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "curriculumId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Create curriculum",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/curriculums",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"HSK\",\n  \"name\": \"HSK demo\",\n  \"version\": \"demo-1\",\n  \"description\": \"Synthetic\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
+              "if(pm.response.code===201)pm.collectionVariables.set(\"curriculumId\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List curriculums",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/curriculums",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      }
+    }
+  ]
+}

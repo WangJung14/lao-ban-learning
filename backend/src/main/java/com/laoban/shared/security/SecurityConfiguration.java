@@ -30,7 +30,7 @@ public class SecurityConfiguration {
             var converter=new JwtAuthenticationConverter();converter.setJwtGrantedAuthoritiesConverter(roles);
             http.oauth2ResourceServer(o->o.jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter)));
             // These explicit JSON endpoints use bearer tokens or no authentication, never cookies.
-            http.csrf(c->c.ignoringRequestMatchers(PUBLIC_AUTH).ignoringRequestMatchers(PRIVATE_AUTH));
+            http.csrf(c->c.ignoringRequestMatchers(PUBLIC_AUTH).ignoringRequestMatchers(PRIVATE_AUTH).ignoringRequestMatchers("/api/v1/admin/curriculums","/api/v1/admin/curriculums/**"));
         }
         return http.sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
@@ -40,7 +40,8 @@ public class SecurityConfiguration {
                     a.requestMatchers(HttpMethod.POST,PUBLIC_AUTH).permitAll()
                         .requestMatchers(HttpMethod.POST,PRIVATE_AUTH).hasAnyRole("USER","ADMIN")
                         .requestMatchers(HttpMethod.GET,"/api/v1/me").hasAnyRole("USER","ADMIN")
-                        .requestMatchers(HttpMethod.GET,"/api/v1/admin/status").hasRole("ADMIN");
+                        .requestMatchers(HttpMethod.GET,"/api/v1/admin/status").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/curriculums","/api/v1/admin/curriculums/**").hasRole("ADMIN");
                 }
                 a.anyRequest().denyAll();
             }).build();

@@ -1,0 +1,55 @@
+package com.laoban;
+import com.fasterxml.jackson.databind.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import java.util.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.assertj.core.api.Assertions.assertThat;
+@Testcontainers
+@SpringBootTest(properties={"identity.enabled=true","identity.otp-secret=synthetic-test-key-not-for-production-123","identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456"})
+@AutoConfigureMockMvc @ActiveProfiles("test")
+class ContentManagementTest {
+    @Container static final PostgreSQLContainer<?> db=new PostgreSQLContainer<>("postgres:17-alpine");
+    @DynamicPropertySource static void config(DynamicPropertyRegistry r){r.add("DB_URL",db::getJdbcUrl);r.add("DB_USERNAME",db::getUsername);r.add("DB_PASSWORD",db::getPassword);}
+    @Autowired MockMvc mvc; @Autowired JdbcTemplate jdbc; @Autowired ObjectMapper json;
+    record Actor(UUID id,String token){}
+    Actor actor(String role)throws Exception{
+        UUID id=UUID.randomUUID();String email=id+"@example.test";
+        jdbc.update("INSERT INTO identity_users(id,email,password_hash,status,email_verified_at,role) VALUES (?,?,?,'ACTIVE',now(),?)",id,email,new BCryptPasswordEncoder(12).encode("Strong-Test-123!"),role);
+        String result=mvc.perform(post("/api/v1/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("email",email,"password","Strong-Test-123!")))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return new Actor(id,json.readTree(result).get("accessToken").asText());
+    }
+    JsonNode postAdmin(Actor a,String path,Object body,int expected)throws Exception{
+        String response=mvc.perform(post("/api/v1/admin/"+path).header("Authorization","Bearer "+a.token()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
+        return response.isBlank()?null:json.readTree(response);
+    }
+    Map<String,Object> curriculum(){return Map.of("code","T_"+UUID.randomUUID().toString().substring(0,8),"name","Synthetic "+UUID.randomUUID(),"version","1","description","Demo");}
+    @Test void curriculumAuthorizationAndAudit()throws Exception{
+        var admin=actor("ADMIN");var user=actor("USER");var body=curriculum();
+        mvc.perform(get("/api/v1/admin/curriculums")).andExpect(status().isUnauthorized());
+        postAdmin(user,"curriculums",body,403);
+        var result=postAdmin(admin,"curriculums",body,201);String id=result.get("id").asText();
+        postAdmin(admin,"curriculums",body,409);
+        var patch=new HashMap<>(body);patch.put("rowVersion",1);patch.put("description","Changed");
+        mvc.perform(patch("/api/v1/admin/curriculums/"+id).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(patch))).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+        mvc.perform(patch("/api/v1/admin/curriculums/"+id).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(patch))).andExpect(status().isConflict());
+        postAdmin(admin,"curriculums/"+id+"/archive",Map.of("rowVersion",2),204);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM content_audit_logs WHERE entity_id=? AND actor_id=?",Long.class,UUID.fromString(id),admin.id())).isEqualTo(3L);
+    }
+    @Test void publishedCurriculumCannotBeChanged()throws Exception{
+        var admin=actor("ADMIN");var body=new HashMap<>(curriculum());body.put("rowVersion",1);
+        mvc.perform(patch("/api/v1/admin/curriculums/00000000-0000-4000-8000-000000000001").header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().isConflict());
+    }
+}
