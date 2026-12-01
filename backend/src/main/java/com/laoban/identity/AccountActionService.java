@@ -32,7 +32,7 @@ public class AccountActionService {
     }
     private boolean active(Account user){return "ACTIVE".equals(user.status());}
     private boolean sessionValid(UUID user,UUID session){
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM identity_sessions WHERE id=? AND user_id=? AND revoked_at IS NULL AND access_expires_at>now())",Boolean.class,session,user));
+        return !jdbc.query("SELECT id FROM identity_sessions WHERE id=? AND user_id=? AND revoked_at IS NULL AND access_expires_at>now() FOR UPDATE",(r,i)->r.getObject(1,UUID.class),session,user).isEmpty();
     }
     private Optional<RegistrationService.Delivery> issue(Account user,Purpose purpose,UUID session,Instant now){
         String p=purpose.name();
@@ -44,6 +44,32 @@ public class AccountActionService {
         UUID id=UUID.randomUUID();String otp=crypto.otp();
         jdbc.update("INSERT INTO identity_otp_challenges(id,user_id,purpose,otp_hash,created_at,expires_at,session_id) VALUES (?,?,?,?,?,?,?)",id,user.id(),p,crypto.digest(p+":"+id+":"+otp),ts(now),ts(now.plusSeconds(300)),session);
         return Optional.of(new RegistrationService.Delivery(user.email(),otp));
+    }
+    public record Requested(boolean authorized,Optional<RegistrationService.Delivery> delivery){}
+    @Transactional
+    public Requested requestAuthenticated(UUID userId,UUID session,String currentPassword,Purpose purpose,String ip){
+        Instant now=Instant.now();
+        if(purpose==Purpose.PASSWORD_RESET || !limits.quota("action-request-ip",ip,30,now) ||
+            !limits.quota("action-request-user",userId.toString(),10,now) || !IdentityCrypto.validPassword(currentPassword))
+            return new Requested(false,Optional.empty());
+        var user=lockById(userId).filter(this::active);
+        if(user.isEmpty() || !sessionValid(userId,session) || !passwords.matches(currentPassword,user.get().hash()))
+            return new Requested(false,Optional.empty());
+        return new Requested(true,issue(user.get(),purpose,session,now));
+    }
+    @Transactional
+    public Optional<Verified> verifyAuthenticated(UUID userId,UUID session,Purpose purpose,String otp,String ip){
+        Instant now=Instant.now();
+        if(purpose==Purpose.PASSWORD_RESET || !limits.quota("action-verify-ip",ip,60,now))return Optional.empty();
+        var user=lockById(userId).filter(this::active);
+        if(user.isEmpty() || !sessionValid(userId,session))return Optional.empty();
+        return verify(user.get(),purpose,session,otp,now);
+    }
+    @Transactional
+    public boolean confirmChange(UUID userId,UUID session,String raw,String newPassword,String ip){
+        Instant now=Instant.now();
+        if(!IdentityCrypto.validPassword(newPassword) || !limits.quota("change-confirm-ip",ip,60,now))return false;
+        return confirm(raw,Purpose.PASSWORD_CHANGE,userId,session,newPassword,now);
     }
     @Transactional
     public Optional<RegistrationService.Delivery> requestReset(String email,String ip){

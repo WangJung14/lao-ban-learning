@@ -10,3 +10,6 @@ Access JWT 15 minutes, HMAC SHA-256 with independent key, DB-backed session chec
 
 ## Password reset slice
 Request generic 202, verify OTP into a 5-minute HMAC-hashed one-time action token, confirm new password. User row lock serializes verification/confirmation; reset invalidates all sessions, pending OTPs and grants. No user status change or deleted account recovery. Rate limits local only, SMTP delivery failure generic. Test password reset with Mailpit and a synthetic account.
+
+## Password change slice
+Authenticated current password proof, OTP and action grant tied to user + originating session. Only the current session may complete change; all sessions revoked after success. Reset and change tokens are not interchangeable. Request returns generic 400 for invalid proof/quota; valid resend cooldown returns 202. Login again after change.
