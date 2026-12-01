@@ -17,6 +17,8 @@ class ClassificationTests(unittest.TestCase):
         classified = classify(dataset, {"1": ("FAMILY", "PEOPLE"), "2": ()})
         self.assertEqual(("FAMILY", "PEOPLE"), classified.records[0].topic_codes)
         self.assertFalse(classified.diagnostics)
-        self.assertEqual("TOPIC_UNCLASSIFIED", classify(dataset, {}).diagnostics[0].code)
+        self.assertEqual(
+            "TOPIC_UNCLASSIFIED", classify(dataset, {}).diagnostics[0].code
+        )
         with self.assertRaises(PipelineError):
             classify(dataset, {"3": ("FAMILY",)})

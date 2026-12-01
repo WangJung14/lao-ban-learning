@@ -18,5 +18,9 @@ class PayloadTests(unittest.TestCase):
         record = Vocabulary("1", 1, "你", "nǐ", "Bạn", topic_codes=("PEOPLE",))
         with self.assertRaises(PipelineError):
             build_batches(
-                (record,), "00000000-0000-4000-8000-000000000010", "demo", "internal", {}
+                (record,),
+                "00000000-0000-4000-8000-000000000010",
+                "demo",
+                "internal",
+                {},
             )

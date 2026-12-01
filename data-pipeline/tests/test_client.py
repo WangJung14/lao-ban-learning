@@ -18,13 +18,17 @@ class ClientTests(unittest.TestCase):
             if request.url.path.endswith("/login"):
                 return httpx.Response(200, json=tokens("old"))
             if request.url.path.endswith("/refresh"):
-                self.assertEqual("refresh-old", json.loads(request.content)["refreshToken"])
+                self.assertEqual(
+                    "refresh-old", json.loads(request.content)["refreshToken"]
+                )
                 return httpx.Response(200, json=tokens("new"))
             if request.headers["Authorization"] == "Bearer old":
                 return httpx.Response(401)
             return httpx.Response(200, json={"id": ACTOR, "role": "ADMIN"})
 
-        with BackendClient("http://localhost:8080", httpx.MockTransport(handler)) as client:
+        with BackendClient(
+            "http://localhost:8080", httpx.MockTransport(handler)
+        ) as client:
             client.login("admin@example.test", "test-password")
             self.assertEqual(ACTOR, client.actor_id)
         self.assertEqual(
@@ -43,7 +47,9 @@ class ClientTests(unittest.TestCase):
                 return httpx.Response(200, json={"id": ACTOR, "role": "ADMIN"})
             raise httpx.ReadTimeout("test")
 
-        with BackendClient("http://localhost:8080", httpx.MockTransport(handler)) as client:
+        with BackendClient(
+            "http://localhost:8080", httpx.MockTransport(handler)
+        ) as client:
             client.login("admin@example.test", "test-password")
             with self.assertRaises(UncertainRequest):
                 client.submit(b"{}", ACTOR)

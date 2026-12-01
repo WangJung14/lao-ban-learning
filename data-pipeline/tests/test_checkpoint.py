@@ -38,7 +38,13 @@ class CheckpointTests(unittest.TestCase):
             reports = Path(folder) / "reports"
             with Checkpoint(path) as store:
                 run = store.create(
-                    client.base_url, ID, ID, ID, "hash", "prepared", False,
+                    client.base_url,
+                    ID,
+                    ID,
+                    ID,
+                    "hash",
+                    "prepared",
+                    False,
                     [Batch(b"exact bytes", (("1", 1),))],
                 )
                 with self.assertRaises(UncertainRequest):
@@ -47,10 +53,14 @@ class CheckpointTests(unittest.TestCase):
                     with Checkpoint(path):
                         self.fail("Concurrent checkpoint opened")
             with Checkpoint(path) as store:
-                self.assertEqual(1, execute_run(client, store, store.get(run.id), approval, reports))
+                self.assertEqual(
+                    1, execute_run(client, store, store.get(run.id), approval, reports)
+                )
                 self.assertEqual(1, execute_run(client, store, run, approval, reports))
             self.assertEqual(2, client.submit.call_count)
-            self.assertEqual(client.submit.call_args_list[0], client.submit.call_args_list[1])
+            self.assertEqual(
+                client.submit.call_args_list[0], client.submit.call_args_list[1]
+            )
             self.assertEqual(2, client.action.call_count)
             approval.assert_called_once()
 
@@ -58,7 +68,13 @@ class CheckpointTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with Checkpoint(Path(folder) / "checkpoint.sqlite") as store:
                 run = store.create(
-                    "http://localhost", ID, ID, ID, "hash", "prepared", False,
+                    "http://localhost",
+                    ID,
+                    ID,
+                    ID,
+                    "hash",
+                    "prepared",
+                    False,
                     [Batch(b"{}", (("1", 1),))],
                 )
                 client = Mock(base_url=run.base_url, actor_id=JOB)

@@ -90,7 +90,9 @@ class BackendClient:
         try:
             return self.http.request(method, path, headers=headers, **kwargs)
         except httpx.RequestError:
-            raise UncertainRequest("Network request failed; inspect or resume") from None
+            raise UncertainRequest(
+                "Network request failed; inspect or resume"
+            ) from None
 
     @staticmethod
     def _object(response: httpx.Response) -> dict:

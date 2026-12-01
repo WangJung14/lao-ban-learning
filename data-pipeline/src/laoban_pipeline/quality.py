@@ -30,9 +30,8 @@ def validate_record(record: Vocabulary) -> list[Diagnostic]:
         "meaning_en": (record.meaning_en, 2000, False),
     }
     for field, (value, maximum, required) in fields.items():
-        invalid = (
-            (required and not value.strip())
-            or any(unicodedata.category(c) in {"Cc", "Cs"} for c in value)
+        invalid = (required and not value.strip()) or any(
+            unicodedata.category(c) in {"Cc", "Cs"} for c in value
         )
         if invalid or utf16_length(value) > maximum:
             issues.append(

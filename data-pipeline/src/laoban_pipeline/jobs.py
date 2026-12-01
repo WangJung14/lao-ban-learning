@@ -22,7 +22,8 @@ def check_job(job: dict, draft_id: str, count: int, job_id: str | None = None) -
     actual_id = uuid_text(job.get("id"))
     status = job.get("status")
     if (
-        job_id is not None and actual_id != job_id
+        job_id is not None
+        and actual_id != job_id
         or job.get("draftId") != draft_id
         or type(job.get("totalItems")) is not int
         or job["totalItems"] != count
@@ -31,7 +32,9 @@ def check_job(job: dict, draft_id: str, count: int, job_id: str | None = None) -
     ):
         raise PipelineError("Unexpected import job identity or status")
     committed = job.get("committedItems")
-    if type(committed) is not int or committed != (count if status == "COMPLETED" else 0):
+    if type(committed) is not int or committed != (
+        count if status == "COMPLETED" else 0
+    ):
         raise PipelineError("Backend returned inconsistent committed item count")
     return status
 

@@ -22,7 +22,8 @@ class CliTests(unittest.TestCase):
             )
             with patch("laoban_pipeline.cli.BackendClient") as client:
                 self.assertEqual(
-                    0, main(["prepare", "--input", str(source), "--output", str(output)])
+                    0,
+                    main(["prepare", "--input", str(source), "--output", str(output)]),
                 )
                 self.assertEqual(0, main(["validate", str(output)]))
                 self.assertEqual(
@@ -30,11 +31,16 @@ class CliTests(unittest.TestCase):
                     main(
                         [
                             "import",
-                            "--input", str(output),
-                            "--level-id", ID,
-                            "--draft-id", ID,
-                            "--source", "demo",
-                            "--license-reference", "synthetic",
+                            "--input",
+                            str(output),
+                            "--level-id",
+                            ID,
+                            "--draft-id",
+                            ID,
+                            "--source",
+                            "demo",
+                            "--license-reference",
+                            "synthetic",
                             "--dry-run",
                         ]
                     ),

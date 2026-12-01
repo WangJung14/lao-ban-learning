@@ -49,13 +49,17 @@ def parser() -> argparse.ArgumentParser:
 
     status = commands.add_parser("status")
     status.add_argument("--run-id", required=True)
-    status.add_argument("--checkpoint", type=Path, default=Path(".pipeline/state.sqlite"))
+    status.add_argument(
+        "--checkpoint", type=Path, default=Path(".pipeline/state.sqlite")
+    )
     return root
 
 
 def connection_options(command: argparse.ArgumentParser) -> None:
     command.add_argument("--base-url", default="http://127.0.0.1:8080")
-    command.add_argument("--checkpoint", type=Path, default=Path(".pipeline/state.sqlite"))
+    command.add_argument(
+        "--checkpoint", type=Path, default=Path(".pipeline/state.sqlite")
+    )
     command.add_argument("--poll-timeout", type=float, default=180)
     command.add_argument(
         "--yes",
@@ -95,7 +99,9 @@ def prepare_command(args) -> int:
     dataset = prepare(args.input, args.output, args.topics)
     errors = sum(issue.severity == "ERROR" for issue in dataset.diagnostics)
     warnings = sum(issue.severity == "WARNING" for issue in dataset.diagnostics)
-    print(f"Prepared records: {len(dataset.records)}, errors: {errors}, warnings: {warnings}")
+    print(
+        f"Prepared records: {len(dataset.records)}, errors: {errors}, warnings: {warnings}"
+    )
     print(f"Review reports in {args.output.parent / (args.output.stem + '-reports')}")
     return 1 if errors else 0
 
@@ -134,7 +140,9 @@ def import_command(args) -> int:
         return 0
 
     if not args.confirm_license:
-        raise PipelineError("Confirm permission to use the dataset with --confirm-license")
+        raise PipelineError(
+            "Confirm permission to use the dataset with --confirm-license"
+        )
     with BackendClient(args.base_url) as client, Checkpoint(args.checkpoint) as store:
         authenticate(client)
         client.verify_target(level_id, draft_id)
