@@ -3802,6 +3802,11 @@
                           },
                           "warningItems": {
                             "type": "integer"
+                          },
+                          "applyActorId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
                           }
                         },
                         "required": []
@@ -4004,6 +4009,11 @@
                     },
                     "warningItems": {
                       "type": "integer"
+                    },
+                    "applyActorId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
                     }
                   },
                   "required": []
@@ -4142,6 +4152,11 @@
                     },
                     "warningItems": {
                       "type": "integer"
+                    },
+                    "applyActorId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
                     }
                   },
                   "required": []
@@ -4269,6 +4284,11 @@
                     },
                     "warningItems": {
                       "type": "integer"
+                    },
+                    "applyActorId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
                     }
                   },
                   "required": []
@@ -4418,6 +4438,393 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/admin/imports/{id}/apply": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "actorId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "draftId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "schemaVersion": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "sourceName": {
+                      "type": "string"
+                    },
+                    "licenseReference": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "VALIDATION_FAILED",
+                        "VALIDATED",
+                        "QUEUED",
+                        "PROCESSING",
+                        "COMPLETED",
+                        "FAILED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "totalItems": {
+                      "type": "integer"
+                    },
+                    "validItems": {
+                      "type": "integer"
+                    },
+                    "invalidItems": {
+                      "type": "integer"
+                    },
+                    "committedItems": {
+                      "type": "integer"
+                    },
+                    "validatedDraftVersion": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "attempt": {
+                      "type": "integer"
+                    },
+                    "lastError": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "completedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "warningItems": {
+                      "type": "integer"
+                    },
+                    "applyActorId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Missing"
+          },
+          "409": {
+            "description": "Invalid state or stale draft"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/imports/{id}/retry": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "actorId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "draftId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "schemaVersion": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "sourceName": {
+                      "type": "string"
+                    },
+                    "licenseReference": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "VALIDATION_FAILED",
+                        "VALIDATED",
+                        "QUEUED",
+                        "PROCESSING",
+                        "COMPLETED",
+                        "FAILED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "totalItems": {
+                      "type": "integer"
+                    },
+                    "validItems": {
+                      "type": "integer"
+                    },
+                    "invalidItems": {
+                      "type": "integer"
+                    },
+                    "committedItems": {
+                      "type": "integer"
+                    },
+                    "validatedDraftVersion": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "attempt": {
+                      "type": "integer"
+                    },
+                    "lastError": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "completedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "warningItems": {
+                      "type": "integer"
+                    },
+                    "applyActorId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Missing"
+          },
+          "409": {
+            "description": "Invalid state or stale draft"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/imports/{id}/cancel": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "actorId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "draftId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "schemaVersion": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "sourceName": {
+                      "type": "string"
+                    },
+                    "licenseReference": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "RECEIVED",
+                        "VALIDATION_FAILED",
+                        "VALIDATED",
+                        "QUEUED",
+                        "PROCESSING",
+                        "COMPLETED",
+                        "FAILED",
+                        "CANCELLED"
+                      ]
+                    },
+                    "totalItems": {
+                      "type": "integer"
+                    },
+                    "validItems": {
+                      "type": "integer"
+                    },
+                    "invalidItems": {
+                      "type": "integer"
+                    },
+                    "committedItems": {
+                      "type": "integer"
+                    },
+                    "validatedDraftVersion": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "attempt": {
+                      "type": "integer"
+                    },
+                    "lastError": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "completedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "warningItems": {
+                      "type": "integer"
+                    },
+                    "applyActorId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Missing"
+          },
+          "409": {
+            "description": "Invalid state or stale draft"
+          }
+        }
       }
     }
   }

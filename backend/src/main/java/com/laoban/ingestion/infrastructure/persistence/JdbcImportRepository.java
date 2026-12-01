@@ -20,7 +20,7 @@ public class JdbcImportRepository implements ImportRepository {
     public JdbcImportRepository(JdbcTemplate jdbc,ObjectMapper json){this.jdbc=jdbc;this.json=json;}
     private static Instant instant(ResultSet r,String name)throws SQLException{var ts=r.getTimestamp(name);return ts==null?null:ts.toInstant();}
     private ImportJob map(ResultSet r,int i)throws SQLException{
-        return new ImportJob(r.getObject("id",UUID.class),r.getObject("actor_id",UUID.class),r.getObject("draft_id",UUID.class),
+        return new ImportJob(r.getObject("id",UUID.class),r.getObject("actor_id",UUID.class),r.getObject("apply_actor_id",UUID.class),r.getObject("draft_id",UUID.class),
             r.getString("schema_version"),r.getString("mode"),r.getString("source_name"),r.getString("license_reference"),
             ImportJob.Status.valueOf(r.getString("status")),r.getInt("total_items"),r.getInt("valid_items"),r.getInt("invalid_items"),r.getInt("warning_items"),
             r.getInt("committed_items"),r.getObject("validated_draft_version",Long.class),r.getInt("attempt"),r.getString("last_error"),
@@ -64,5 +64,34 @@ public class JdbcImportRepository implements ImportRepository {
     private List<ImportDiagnostic> decode(String value)throws SQLException{
         try{return json.readValue(value,new TypeReference<List<ImportDiagnostic>>(){});}
         catch(JsonProcessingException e){throw new SQLException("Invalid persisted import diagnostics",e);}
+    }
+    @Override public void queue(UUID job,UUID actor){
+        jdbc.update("UPDATE content_import_jobs SET status='QUEUED',apply_actor_id=?,last_error=NULL,started_at=NULL,completed_at=NULL WHERE id=?",actor,job);
+    }
+    @Override public void cancel(UUID job){jdbc.update("UPDATE content_import_jobs SET status='CANCELLED',completed_at=now() WHERE id=?",job);}
+    @Override public Optional<UUID> lockNext(){
+        return jdbc.query("""
+            SELECT id FROM content_import_jobs WHERE attempt<3 AND
+            (status='QUEUED' OR (status='PROCESSING' AND lease_until<=now()))
+            ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+            """,(r,i)->r.getObject(1,UUID.class)).stream().findFirst();
+    }
+    @Override public Optional<UUID> lockExhausted(){
+        return jdbc.query("""
+            SELECT id FROM content_import_jobs WHERE status='PROCESSING' AND lease_until<=now() AND attempt>=3
+            ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+            """,(r,i)->r.getObject(1,UUID.class)).stream().findFirst();
+    }
+    @Override public void claim(UUID job,UUID claim){
+        jdbc.update("UPDATE content_import_jobs SET status='PROCESSING',claim_id=?,lease_until=now()+interval '2 minutes',attempt=attempt+1,started_at=now(),completed_at=NULL WHERE id=?",claim,job);
+    }
+    @Override public Optional<ImportJob> lockClaim(UUID job,UUID claim,boolean live){
+        return jdbc.query("SELECT * FROM content_import_jobs WHERE id=? AND status='PROCESSING' AND claim_id=?"+(live?" AND lease_until>now()":"")+" FOR UPDATE",this::map,job,claim).stream().findFirst();
+    }
+    @Override public void complete(UUID job){
+        jdbc.update("UPDATE content_import_jobs SET status='COMPLETED',committed_items=total_items,completed_at=now(),claim_id=NULL,lease_until=NULL,last_error=NULL WHERE id=?",job);
+    }
+    @Override public void fail(UUID job,String reason){
+        jdbc.update("UPDATE content_import_jobs SET status='FAILED',committed_items=0,completed_at=now(),claim_id=NULL,lease_until=NULL,last_error=? WHERE id=?",reason,job);
     }
 }

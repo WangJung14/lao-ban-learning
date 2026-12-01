@@ -24,6 +24,7 @@ class ContentManagementTest {
     @Container static final PostgreSQLContainer<?> db=new PostgreSQLContainer<>("postgres:17-alpine");
     @DynamicPropertySource static void config(DynamicPropertyRegistry r){r.add("DB_URL",db::getJdbcUrl);r.add("DB_USERNAME",db::getUsername);r.add("DB_PASSWORD",db::getPassword);}
     @Autowired MockMvc mvc; @Autowired JdbcTemplate jdbc; @Autowired ObjectMapper json;
+    @Autowired com.laoban.ingestion.application.port.in.ImportWorker worker;
     record Actor(UUID id,String token){}
     Actor actor(String role)throws Exception{
         UUID id=UUID.randomUUID();String email=id+"@example.test";
@@ -158,5 +159,57 @@ class ContentManagementTest {
         var ready=postAdmin(admin,"imports/"+good.get("id").asText()+"/validate",Map.of(),200);
         assertThat(ready.get("status").asText()).isEqualTo("VALIDATED");
         assertThat(ready.get("validatedDraftVersion").asLong()).isEqualTo(1L);
+    }
+    String readyJob(Actor admin,String draft)throws Exception{
+        var job=submit(admin,UUID.randomUUID(),importBody(draft,List.of(Map.of("hanzi","你好","pinyin","nǐ hǎo","meaning_vi","Xin chào"),Map.of("hanzi","谢谢","pinyin","xiè xie","meaning_vi","Cảm ơn"))),202);
+        String id=job.get("id").asText();
+        postAdmin(admin,"imports/"+id+"/apply",Map.of(),409);
+        assertThat(postAdmin(admin,"imports/"+id+"/validate",Map.of(),200).get("status").asText()).isEqualTo("VALIDATED");
+        assertThat(postAdmin(admin,"imports/"+id+"/apply",Map.of(),202).get("status").asText()).isEqualTo("QUEUED");
+        return id;
+    }
+    @Test void importWorkerCommitsExactlyOnceEvenWithConcurrentWorkers()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();String id=readyJob(admin,draft);
+        try(var executor=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            var start=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<Boolean> task=()->{start.await();return worker.runOnce();};
+            var one=executor.submit(task);var two=executor.submit(task);start.countDown();
+            assertThat(List.of(one.get(30,java.util.concurrent.TimeUnit.SECONDS),two.get(30,java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(true,false);
+        }
+        mvc.perform(get("/api/v1/admin/imports/"+id).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED")).andExpect(jsonPath("$.committedItems").value(2));
+        postAdmin(admin,"imports/"+id+"/retry",Map.of(),409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,UUID.fromString(draft))).isEqualTo(2L);
+    }
+    @Test void failedBatchRollsBackAndCanRetryWithoutDuplicate()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();String id=readyJob(admin,draft);UUID job=UUID.fromString(id);
+        String raw=jdbc.queryForObject("SELECT raw_data::text FROM content_import_items WHERE job_id=? AND row_number=2",String.class,job);
+        // Simulate corrupted staging after validation; first insert must also roll back.
+        jdbc.update("UPDATE content_import_items SET raw_data='{}'::jsonb WHERE job_id=? AND row_number=2",job);
+        assertThat(worker.runOnce()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM content_import_jobs WHERE id=?",String.class,job)).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,UUID.fromString(draft))).isZero();
+        jdbc.update("UPDATE content_import_items SET raw_data=CAST(? AS jsonb) WHERE job_id=? AND row_number=2",raw,job);
+        postAdmin(admin,"imports/"+id+"/retry",Map.of(),202);
+        assertThat(worker.runOnce()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT committed_items FROM content_import_jobs WHERE id=?",Integer.class,job)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT attempt FROM content_import_jobs WHERE id=?",Integer.class,job)).isEqualTo(2);
+    }
+    @Test void staleDraftAndCancelledJobNeverWriteBatch()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();String id=readyJob(admin,draft);
+        postAdmin(admin,"words",word(draft),201);
+        assertThat(worker.runOnce()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM content_import_jobs WHERE id=?",String.class,UUID.fromString(id))).isEqualTo("FAILED");
+        postAdmin(admin,"imports/"+id+"/retry",Map.of(),409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,UUID.fromString(draft))).isEqualTo(1L);
+        String another=newLevel(admin).get("draftId").asText();String cancelled=readyJob(admin,another);
+        postAdmin(admin,"imports/"+cancelled+"/cancel",Map.of(),200);
+        assertThat(worker.runOnce()).isFalse();
+    }
+    @Test void expiredClaimIsRecovered()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();String id=readyJob(admin,draft);UUID job=UUID.fromString(id);
+        jdbc.update("UPDATE content_import_jobs SET status='PROCESSING',claim_id=?,lease_until=now()-interval '1 second',attempt=1 WHERE id=?",UUID.randomUUID(),job);
+        assertThat(worker.runOnce()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM content_import_jobs WHERE id=?",String.class,job)).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("SELECT attempt FROM content_import_jobs WHERE id=?",Integer.class,job)).isEqualTo(2);
     }
 }

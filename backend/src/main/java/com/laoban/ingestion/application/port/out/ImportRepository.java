@@ -15,4 +15,12 @@ public interface ImportRepository {
     void storeDiagnostics(UUID job,com.laoban.ingestion.application.model.ImportRowReport report);
     void finishValidation(UUID job,long draftVersion,int valid,int invalid,int warnings);
     ContentPage<com.laoban.ingestion.application.model.ImportRowReport> diagnostics(UUID job,int page,int size);
+    void queue(UUID job,UUID actor);
+    void cancel(UUID job);
+    Optional<UUID> lockNext();
+    Optional<UUID> lockExhausted();
+    void claim(UUID job,UUID claim);
+    Optional<ImportJob> lockClaim(UUID job,UUID claim,boolean requireLiveLease);
+    void complete(UUID job);
+    void fail(UUID job,String reason);
 }
