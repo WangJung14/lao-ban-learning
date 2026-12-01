@@ -34,7 +34,9 @@ def load_prepared(path: Path) -> tuple[str, tuple[Vocabulary, ...], bool]:
         checksum = data["sourceChecksum"]
         if len(checksum) != 64 or any(c not in "0123456789abcdef" for c in checksum):
             raise ValueError
-        if any(not isinstance(record["topic_codes"], list) for record in data["records"]):
+        if any(
+            not isinstance(record["topic_codes"], list) for record in data["records"]
+        ):
             raise ValueError
         records = tuple(
             Vocabulary(**{**record, "topic_codes": tuple(record["topic_codes"])})

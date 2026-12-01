@@ -143,7 +143,9 @@ def smoke() -> None:
             ids <= {entry["entityId"] for entry in logs},
             "Import audit records missing",
         )
-    print("REAL BACKEND SMOKE PASSED: two batches, resume, topics, audit, draft isolation")
+    print(
+        "REAL BACKEND SMOKE PASSED: two batches, resume, topics, audit, draft isolation"
+    )
 
 
 if __name__ == "__main__":
