@@ -57,3 +57,9 @@ not replayed. Batches execute sequentially, atomic per batch, not across entire
 dataset. Checkpoint remains private; do not remove it while a job is unresolved.
 Current scope: CREATE_ONLY, no source-ID synchronization, no media/character
 creation or publish. Character report is an extraction inventory only.
+
+## Real backend CI smoke
+The backend job runs its existing Maven verify first, then starts an isolated
+PostgreSQL container and the verified backend jar, seeds only a disposable ADMIN
+fixture, and runs a two-batch CLI import and resume with synthetic data. It checks
+real topic links, committed count, audit and public draft isolation. No user DB.

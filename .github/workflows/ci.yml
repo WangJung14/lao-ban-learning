@@ -29,6 +29,13 @@ jobs:
           path: backend/target/surefire-reports/TEST-*.xml
           if-no-files-found: warn
           retention-days: 14
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pipeline for real API smoke test
+        run: python -m pip install -e ../data-pipeline
+      - name: Real pipeline import smoke test
+        run: bash ../data-pipeline/tests/run_backend_smoke.sh
   mobile:
     runs-on: ubuntu-latest
     defaults:
