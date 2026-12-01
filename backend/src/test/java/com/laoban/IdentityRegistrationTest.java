@@ -2,7 +2,7 @@ package com.laoban;
 
 import java.util.UUID;
 import java.util.regex.Pattern;
-import com.laoban.identity.IdentityCrypto;
+import com.laoban.identity.domain.IdentityPolicy;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -75,8 +75,8 @@ class IdentityRegistrationTest {
         mvc.perform(post("/api/v1/auth/register").contentType("application/json").content("{\"email\":\"invalid\"}")).andExpect(status().isBadRequest());
     }
     @Test void passwordByteLimit(){
-        assertThat(IdentityCrypto.validPassword("a".repeat(72))).isTrue();
-        assertThat(IdentityCrypto.validPassword("中".repeat(25))).isFalse();
-        assertThat(IdentityCrypto.validPassword("too-short")).isFalse();
+        assertThat(IdentityPolicy.validPassword("a".repeat(72))).isTrue();
+        assertThat(IdentityPolicy.validPassword("中".repeat(25))).isFalse();
+        assertThat(IdentityPolicy.validPassword("too-short")).isFalse();
     }
 }

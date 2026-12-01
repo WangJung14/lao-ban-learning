@@ -1,4 +1,7 @@
-package com.laoban.identity;
+package com.laoban.identity.api;
+
+import com.laoban.identity.application.port.in.*;
+import com.laoban.identity.application.model.IdentityResults.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -15,13 +18,12 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnProperty(name="identity.enabled", havingValue="true")
 public class RegistrationController {
     private final RegistrationService service;
-    private final IdentityOtpMailer mail;
-    public RegistrationController(RegistrationService service,IdentityOtpMailer mail){this.service=service;this.mail=mail;}
+    public RegistrationController(RegistrationService service){this.service=service;}
     public record Signup(@NotBlank @Email @Size(max=254) String email){}
     public record Verify(@NotBlank @Email @Size(max=254) String email,@NotNull @Pattern(regexp="[0-9]{6}") String otp,@NotNull @Size(min=12,max=72) String password){}
     @PostMapping({"/register","/verify-email/resend"})
     public ResponseEntity<Void> register(@Valid @RequestBody Signup request,HttpServletRequest http){
-        service.request(request.email(),http.getRemoteAddr()).ifPresent(delivery->mail.send(delivery,"Xac minh email"));
+        service.request(request.email(),http.getRemoteAddr());
         return ResponseEntity.accepted().build();
     }
     @PostMapping("/verify-email")
@@ -31,3 +33,4 @@ public class RegistrationController {
         return ResponseEntity.noContent().build();
     }
 }
+

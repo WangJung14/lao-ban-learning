@@ -1,4 +1,6 @@
-package com.laoban.identity;
+package com.laoban.identity.infrastructure.security;
+
+import com.laoban.identity.application.port.out.TokenCrypto;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -15,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("local | test")
 @ConditionalOnProperty(name="identity.enabled", havingValue="true")
-public class IdentityCrypto {
+public class IdentityCrypto implements TokenCrypto {
     private final byte[] key;
     private final SecureRandom random = new SecureRandom();
     public IdentityCrypto(@Value("${identity.otp-secret}") String secret) {
@@ -37,8 +39,6 @@ public class IdentityCrypto {
     public boolean matches(String value,String hash){
         return MessageDigest.isEqual(digest(value).getBytes(StandardCharsets.US_ASCII),hash.getBytes(StandardCharsets.US_ASCII));
     }
-    public static String email(String raw){return raw.strip().toLowerCase(Locale.ROOT);}
-    public static boolean validPassword(String password){
-        return password!=null && password.length()>=12 && password.getBytes(StandardCharsets.UTF_8).length<=72;
-    }
+
 }
+

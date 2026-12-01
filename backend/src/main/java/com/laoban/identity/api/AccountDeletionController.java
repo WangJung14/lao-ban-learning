@@ -1,4 +1,7 @@
-package com.laoban.identity;
+package com.laoban.identity.api;
+
+import com.laoban.identity.application.port.in.*;
+import com.laoban.identity.application.model.IdentityResults.*;
 
 import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,7 +14,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import static com.laoban.identity.AccountActionService.Purpose.ACCOUNT_DELETION;
 
 @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="bearerAuth")
 @RestController
@@ -19,9 +21,8 @@ import static com.laoban.identity.AccountActionService.Purpose.ACCOUNT_DELETION;
 @Profile("local | test")
 @ConditionalOnProperty(name="identity.enabled",havingValue="true")
 public class AccountDeletionController {
-    private final AccountActionService service;
-    private final IdentityOtpMailer mail;
-    public AccountDeletionController(AccountActionService service,IdentityOtpMailer mail){this.service=service;this.mail=mail;}
+    private final AccountDeletionService service;
+    public AccountDeletionController(AccountDeletionService service){this.service=service;}
     public record Request(@NotNull @Size(max=72) String currentPassword){}
     public record Verify(@NotNull @Pattern(regexp="[0-9]{6}") String otp){}
     public record Confirm(@NotNull @Pattern(regexp="[A-Za-z0-9_-]{43}") String actionToken){}
@@ -29,14 +30,12 @@ public class AccountDeletionController {
     private UUID session(Jwt jwt){return UUID.fromString(jwt.getClaimAsString("sid"));}
     @PostMapping("/request")
     public ResponseEntity<Void> request(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Request body,HttpServletRequest http){
-        var result=service.requestAuthenticated(user(jwt),session(jwt),body.currentPassword(),ACCOUNT_DELETION,http.getRemoteAddr());
-        if(!result.authorized())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid password or request");
-        result.delivery().ifPresent(d->mail.send(d,"Xac nhan xoa tai khoan"));
+        if(!service.requestDeletion(user(jwt),session(jwt),body.currentPassword(),http.getRemoteAddr()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid password or request");
         return ResponseEntity.accepted().build();
     }
     @PostMapping("/verify")
-    public ResponseEntity<AccountActionService.Verified> verify(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Verify body,HttpServletRequest http){
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.verifyAuthenticated(user(jwt),session(jwt),ACCOUNT_DELETION,body.otp(),http.getRemoteAddr())
+    public ResponseEntity<Verified> verify(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Verify body,HttpServletRequest http){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.verifyDeletion(user(jwt),session(jwt),body.otp(),http.getRemoteAddr())
             .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid or expired verification")));
     }
     @PostMapping("/confirm")
@@ -45,3 +44,4 @@ public class AccountDeletionController {
         return ResponseEntity.noContent().build();
     }
 }
+
