@@ -83,6 +83,25 @@ class IdentityLoginTest {
         refresh(second.get("refreshToken").asText(),401);
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_refresh_tokens WHERE token_hash=?",Long.class,raw)).isZero();
     }
+    @Test void simultaneousRefreshCanIssueOnlyOnePairAndReplayRevokesIt()throws Exception{
+        String email=create("ACTIVE");
+        String raw=json.readTree(login(email,"Strong-Test-123!",200)).get("refreshToken").asText();
+        try(var executor=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            var start=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> work=()->{
+                start.await();
+                return mvc.perform(post("/api/v1/auth/refresh").contentType("application/json")
+                    .content(json.writeValueAsString(java.util.Map.of("refreshToken",raw)))).andReturn();
+            };
+            var f1=executor.submit(work);var f2=executor.submit(work);start.countDown();
+            var a=f1.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            var b=f2.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            org.assertj.core.api.Assertions.assertThat(java.util.List.of(a.getResponse().getStatus(),b.getResponse().getStatus())).containsExactlyInAnyOrder(200,401);
+            var winner=a.getResponse().getStatus()==200?a:b;
+            String access=json.readTree(winner.getResponse().getContentAsString()).get("accessToken").asText();
+            mvc.perform(get("/api/v1/me").header("Authorization","Bearer "+access)).andExpect(status().isUnauthorized());
+        }
+    }
     @Test void expiredRefreshRejected()throws Exception{
         String email=create("ACTIVE");
         var first=json.readTree(login(email,"Strong-Test-123!",200));

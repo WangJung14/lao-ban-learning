@@ -19,3 +19,6 @@ Soft delete: status DELETED, deleted_at set, password credential cleared; user I
 
 ## RBAC slice
 Local GET /api/v1/admin/status is ADMIN-only; guest 401, USER 403, ADMIN 200. All other admin endpoints denied until individual contracts and CRUD are implemented. Registration never accepts a role. Tests provision synthetic ADMIN using SQL; production bootstrap is not implemented. Feature disabled means even auth routes deny access. Swagger declares bearer scheme. Production keeps identity disabled regardless of opt-in flag.
+
+## Additional testing
+Pure JUnit crypto tests, concurrent refresh replay integration test, real SMTP registration/activation through a pinned Mailpit container and PostgreSQL Testcontainers. CI keeps previous regression suites and uploads JUnit reports. Mailpit Docker and API references: https://mailpit.axllent.org/docs/install/docker/ and https://mailpit.axllent.org/docs/api-v1/. Only synthetic addresses, no external delivery.
