@@ -28,7 +28,9 @@ def model_files(
     try:
         from huggingface_hub import hf_hub_download
     except ImportError:
-        raise PipelineError('Install optional dependencies: pip install -e ".[tts]"') from None
+        raise PipelineError(
+            'Install optional dependencies: pip install -e ".[tts]"'
+        ) from None
 
     paths = {}
     try:
@@ -48,7 +50,9 @@ def model_files(
                 )
             )
     except Exception:
-        raise PipelineError("Pinned model artifacts unavailable; run setup-model") from None
+        raise PipelineError(
+            "Pinned model artifacts unavailable; run setup-model"
+        ) from None
     if sha256_file(paths["weights"]) != MODEL_SHA256:
         raise PipelineError("Model weight checksum mismatch")
     return paths
@@ -71,18 +75,26 @@ class KokoroProvider:
             import torch
             from kokoro import KModel, KPipeline
         except ImportError:
-            raise PipelineError('Install optional dependencies: pip install -e ".[tts]"') from None
+            raise PipelineError(
+                'Install optional dependencies: pip install -e ".[tts]"'
+            ) from None
         if device == "cuda" and not torch.cuda.is_available():
-            raise PipelineError("CUDA unavailable; use cpu or install compatible PyTorch")
+            raise PipelineError(
+                "CUDA unavailable; use cpu or install compatible PyTorch"
+            )
 
         self._np = np
         self._sf = sf
         self._torch = torch
-        self._model = KModel(
-            repo_id=MODEL_REPO,
-            config=str(paths["config"]),
-            model=str(paths["weights"]),
-        ).to(device).eval()
+        self._model = (
+            KModel(
+                repo_id=MODEL_REPO,
+                config=str(paths["config"]),
+                model=str(paths["weights"]),
+            )
+            .to(device)
+            .eval()
+        )
         self._pipeline = KPipeline(
             lang_code="z",
             repo_id=MODEL_REPO,
@@ -122,7 +134,9 @@ class KokoroProvider:
         if not phonemes or len(phonemes) > 510:
             raise PipelineError("Empty or excessive model phoneme sequence")
         if any(char not in self._model.vocab for char in phonemes):
-            raise PipelineError("Unsupported model phonemes; pronunciation review required")
+            raise PipelineError(
+                "Unsupported model phonemes; pronunciation review required"
+            )
         with self._torch.inference_mode():
             results = list(
                 self._pipeline.generate_from_tokens(

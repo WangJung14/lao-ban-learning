@@ -29,7 +29,9 @@ class AudioCache:
             )
         except sqlite3.Error:
             self.__exit__()
-            raise PipelineError("Audio cache is unavailable or already in use") from None
+            raise PipelineError(
+                "Audio cache is unavailable or already in use"
+            ) from None
         return self
 
     def __exit__(self, *args):

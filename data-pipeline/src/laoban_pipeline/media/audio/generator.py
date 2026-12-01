@@ -98,11 +98,13 @@ def generate_batch(
     with AudioCache(output) as cache:
         for request in requests:
             try:
-                record = generate_one(
-                    request, provider, encoder, cache, configuration
-                )
+                record = generate_one(request, provider, encoder, cache, configuration)
             except (PipelineError, OSError, RuntimeError, ValueError) as error:
-                message = str(error) if isinstance(error, PipelineError) else "Synthesis failed"
+                message = (
+                    str(error)
+                    if isinstance(error, PipelineError)
+                    else "Synthesis failed"
+                )
                 record = {
                     "request": asdict(request),
                     "generationStatus": "FAILED",

@@ -34,7 +34,9 @@ def add_media_commands(commands) -> None:
     generate.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     generate.add_argument("--model-cache", type=Path)
     generate.add_argument("--output", type=Path, required=True)
-    generate.add_argument("--resume", action="store_true", help="Reuse verified cache (default)")
+    generate.add_argument(
+        "--resume", action="store_true", help="Reuse verified cache (default)"
+    )
     generate.add_argument("--confirm-license", action="store_true")
 
     validate = actions.add_parser("validate-audio")
@@ -53,7 +55,9 @@ def generation_requests(args) -> list[AudioRequest]:
 
 def generate_command(args) -> int:
     if not args.confirm_license:
-        raise PipelineError("Confirm permission to use source text with --confirm-license")
+        raise PipelineError(
+            "Confirm permission to use source text with --confirm-license"
+        )
     requests = generation_requests(args)
     if args.input:
         source = args.input.resolve()

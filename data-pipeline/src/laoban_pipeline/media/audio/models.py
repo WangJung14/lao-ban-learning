@@ -38,9 +38,7 @@ class AudioRequest:
                 not isinstance(self.phonemes, str)
                 or not self.phonemes.strip()
                 or len(self.phonemes) > 510
-                or any(
-                    unicodedata.category(c) in {"Cc", "Cs"} for c in self.phonemes
-                )
+                or any(unicodedata.category(c) in {"Cc", "Cs"} for c in self.phonemes)
             ):
                 raise PipelineError("Invalid explicit phoneme sequence")
 
