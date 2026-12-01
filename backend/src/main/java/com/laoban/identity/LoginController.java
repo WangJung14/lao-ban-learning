@@ -31,10 +31,12 @@ public class LoginController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.refresh(request.refreshToken(),http.getRemoteAddr())
             .orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid refresh token")));
     }
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="bearerAuth")
     @GetMapping("/me")
     public LoginService.Me me(@AuthenticationPrincipal Jwt jwt){
         return service.me(UUID.fromString(jwt.getSubject())).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid session"));
     }
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="bearerAuth")
     @PostMapping("/auth/logout")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt){
         service.logout(UUID.fromString(jwt.getSubject()),UUID.fromString(jwt.getClaimAsString("sid")));

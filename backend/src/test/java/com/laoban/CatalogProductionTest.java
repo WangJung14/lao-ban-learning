@@ -11,11 +11,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties="identity.enabled=true")
 @AutoConfigureMockMvc
 @ActiveProfiles("prod")
 class CatalogProductionTest {
@@ -30,5 +30,8 @@ class CatalogProductionTest {
         mvc.perform(get("/api/v1/status")).andExpect(status().isForbidden());
         mvc.perform(get("/v3/api-docs")).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/words")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/status")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/me")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/auth/register").contentType("application/json").content("{\"email\":\"user@example.test\"}")).andExpect(status().isForbidden());
     }
 }

@@ -47,6 +47,18 @@ class IdentityLoginTest {
         mvc.perform(post("/api/v1/auth/logout").header("Authorization","Bearer "+token)).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/me").header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
     }
+    @Test void roleBoundaryAndRoleChangeInvalidateAccess()throws Exception{
+        String learner=create("ACTIVE"),admin=create("ACTIVE");
+        jdbc.update("UPDATE identity_users SET role='ADMIN' WHERE email=?",admin);
+        String userToken=json.readTree(login(learner,"Strong-Test-123!",200)).get("accessToken").asText();
+        String adminToken=json.readTree(login(admin,"Strong-Test-123!",200)).get("accessToken").asText();
+        mvc.perform(get("/api/v1/admin/status")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/status").header("Authorization","Bearer "+userToken)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/status").header("Authorization","Bearer "+adminToken)).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        mvc.perform(get("/api/v1/admin/words").header("Authorization","Bearer "+adminToken)).andExpect(status().isForbidden());
+        jdbc.update("UPDATE identity_users SET role='USER' WHERE email=?",admin);
+        mvc.perform(get("/api/v1/admin/status").header("Authorization","Bearer "+adminToken)).andExpect(status().isUnauthorized());
+    }
     @Test void invalidPasswordAndInactiveAccount()throws Exception{
         login(create("ACTIVE"),"Wrong-password-123!",401);
         login(create("SUSPENDED"),"Strong-Test-123!",401);

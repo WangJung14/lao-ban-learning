@@ -16,3 +16,6 @@ Authenticated current password proof, OTP and action grant tied to user + origin
 
 ## Account deletion slice
 Soft delete: status DELETED, deleted_at set, password credential cleared; user ID/email row remains, sessions and outstanding OTP/grants revoked atomically. Current password and session-bound OTP/action grant required. Confirm is POST /api/v1/auth/account-deletion/confirm rather than DELETE with request body; explicit action for gateway compatibility. No restoration or email reuse until approved; no physical row deletion. Device cleanup remains mobile work, legal retention/anonymization remains a release gate. Only synthetic accounts for local testing.
+
+## RBAC slice
+Local GET /api/v1/admin/status is ADMIN-only; guest 401, USER 403, ADMIN 200. All other admin endpoints denied until individual contracts and CRUD are implemented. Registration never accepts a role. Tests provision synthetic ADMIN using SQL; production bootstrap is not implemented. Feature disabled means even auth routes deny access. Swagger declares bearer scheme. Production keeps identity disabled regardless of opt-in flag.

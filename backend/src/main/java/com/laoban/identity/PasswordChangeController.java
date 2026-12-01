@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import static com.laoban.identity.AccountActionService.Purpose.PASSWORD_CHANGE;
 
+@io.swagger.v3.oas.annotations.security.SecurityRequirement(name="bearerAuth")
 @RestController
 @RequestMapping("/api/v1/auth/password-change")
 @Profile("local | test")
