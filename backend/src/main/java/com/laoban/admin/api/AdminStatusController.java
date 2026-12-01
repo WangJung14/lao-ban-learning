@@ -1,4 +1,4 @@
-package com.laoban.admin;
+package com.laoban.admin.api;
 
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
