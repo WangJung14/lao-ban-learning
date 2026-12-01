@@ -28,6 +28,13 @@ public class VocabularyServiceImpl implements VocabularyService {
     public ContentPage<WordDraft> list(UUID draft,int page,int size){ContentRules.page(page,size);draft(draft,false);return words.list(draft,page,size);}
     @Override @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public WordDraft get(UUID draft,UUID id){draft(draft,false);return find(draft,id);}
+    @Override @Transactional(readOnly=true)
+    public CreateCheck checkCreate(UUID draft,WordContent content,List<UUID> topicIds){
+        try{draft(draft,false);validateTopics(draft,topicIds);}
+        catch(ContentException e){return new CreateCheck("INVALID_DRAFT_OR_TOPICS",e.getMessage(),false);}
+        if(words.duplicate(draft,content,null))return new CreateCheck("EXACT_DUPLICATE","Exact vocabulary duplicate in draft",false);
+        return new CreateCheck(null,null,words.similar(draft,content.hanzi()));
+    }
     @Override @Transactional
     public WordDraft create(UUID actor,UUID draft,WordContent content,List<UUID> topicIds){
         audit.requireAdmin(actor);var level=draft(draft,true);var ids=validateTopics(draft,topicIds);

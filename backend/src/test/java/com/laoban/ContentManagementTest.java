@@ -141,4 +141,22 @@ class ContentManagementTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,UUID.fromString(draft))).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM content_import_items WHERE job_id=?",Long.class,UUID.fromString(first.get("id").asText()))).isEqualTo(1L);
     }
+    @Test void importValidationReportsRowsAndDoesNotWriteCatalog()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();
+        var valid=Map.of("hanzi","你好","pinyin","nǐ hǎo","meaning_vi","Xin chào");
+        var job=submit(admin,UUID.randomUUID(),importBody(draft,List.of(valid,valid,Map.of("hanzi","谢谢","meaning_vi","Cảm ơn"),Map.of("hanzi","书","pinyin",12,"meaning_vi","Sách"))),202);
+        String id=job.get("id").asText();
+        var validation=postAdmin(admin,"imports/"+id+"/validate",Map.of(),200);
+        assertThat(validation.get("status").asText()).isEqualTo("VALIDATION_FAILED");
+        assertThat(validation.get("validItems").asInt()).isEqualTo(1);
+        assertThat(validation.get("invalidItems").asInt()).isEqualTo(3);
+        mvc.perform(get("/api/v1/admin/imports/"+id+"/errors").header("Authorization","Bearer "+admin.token())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].row").value(2)).andExpect(jsonPath("$.items[0].errors[0].code").value("DUPLICATE_IN_BATCH"))
+            .andExpect(jsonPath("$.items[1].errors[0].code").value("REQUIRED_FIELD")).andExpect(jsonPath("$.items[2].errors[0].code").value("INVALID_TYPE"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,UUID.fromString(draft))).isZero();
+        var good=submit(admin,UUID.randomUUID(),importBody(draft,List.of(valid)),202);
+        var ready=postAdmin(admin,"imports/"+good.get("id").asText()+"/validate",Map.of(),200);
+        assertThat(ready.get("status").asText()).isEqualTo("VALIDATED");
+        assertThat(ready.get("validatedDraftVersion").asLong()).isEqualTo(1L);
+    }
 }

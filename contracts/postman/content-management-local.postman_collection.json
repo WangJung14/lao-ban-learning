@@ -326,6 +326,54 @@
           }
         }
       ]
+    },
+    {
+      "name": "Validate import",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/validate",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Import diagnostics",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/errors",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

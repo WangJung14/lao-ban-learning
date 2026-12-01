@@ -45,6 +45,9 @@ public class JdbcWordRepository implements WordRepository {
             AND regexp_replace(lower(w.pinyin),'[[:space:]]+','','g')=? AND lower(w.meaning_vi)=?)
             """,Boolean.class,draft,except,except,c.hanzi(),c.pinyin().toLowerCase(Locale.ROOT).replaceAll("\\s+",""),c.meaningVi().toLowerCase(Locale.ROOT)));
     }
+    @Override public boolean similar(UUID draft,String hanzi){
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM release_words rw JOIN word_revisions w ON w.word_id=rw.word_id AND w.revision_no=rw.revision_no WHERE rw.release_id=? AND w.hanzi=?)",Boolean.class,draft,hanzi));
+    }
     @Override public void createWord(UUID word){jdbc.update("INSERT INTO words(id) VALUES (?)",word);}
     @Override public int append(UUID word,WordContent c,UUID actor){
         // Serialize all revisions of a stable word, even if another draft contains it.

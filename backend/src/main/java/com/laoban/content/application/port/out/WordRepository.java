@@ -6,6 +6,7 @@ public interface WordRepository {
     ContentPage<WordDraft> list(UUID draft,int page,int size);
     Optional<WordDraft> find(UUID draft,UUID word);
     boolean duplicate(UUID draft,WordContent content,UUID except);
+    boolean similar(UUID draft,String hanzi);
     void createWord(UUID word);
     int append(UUID word,WordContent content,UUID actor);
     void attach(UUID draft,UUID word,int revision);

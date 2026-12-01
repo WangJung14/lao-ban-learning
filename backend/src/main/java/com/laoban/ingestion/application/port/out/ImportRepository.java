@@ -10,4 +10,9 @@ public interface ImportRepository {
     void stage(UUID id,List<String> items);
     Optional<ImportJob> find(UUID id,boolean lock);
     ContentPage<ImportJob> list(int page,int size);
+    record StagedRow(int row,String raw){}
+    List<StagedRow> items(UUID job);
+    void storeDiagnostics(UUID job,com.laoban.ingestion.application.model.ImportRowReport report);
+    void finishValidation(UUID job,long draftVersion,int valid,int invalid,int warnings);
+    ContentPage<com.laoban.ingestion.application.model.ImportRowReport> diagnostics(UUID job,int page,int size);
 }

@@ -20,5 +20,8 @@ public record WordContent(String hanzi,String traditional,String pinyin,String m
         partOfSpeech=partOfSpeech==null?List.of():List.copyOf(new LinkedHashSet<>(partOfSpeech));
         examples=examples==null?List.of():List.copyOf(examples);
     }
-    public String duplicateKey(){return hanzi+"|"+pinyin.toLowerCase(Locale.ROOT).replaceAll("\\s+","")+"|"+meaningVi.toLowerCase(Locale.ROOT);}
+    public record DuplicateKey(String hanzi,String pinyin,String meaningVi) {}
+    public DuplicateKey duplicateKey(){
+        return new DuplicateKey(hanzi,pinyin.toLowerCase(Locale.ROOT).replaceAll("\\s+",""),meaningVi.toLowerCase(Locale.ROOT));
+    }
 }
