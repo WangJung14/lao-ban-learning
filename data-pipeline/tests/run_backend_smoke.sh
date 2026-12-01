@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # CI-only isolated PostgreSQL and Spring Boot. Never uses a developer database.
 set -euo pipefail
+if [[ "${GITHUB_ACTIONS:-}" != "true" ]]; then
+    echo "This test is reserved for disposable GitHub Actions runners."
+    exit 1
+fi
 workdir="$(mktemp -d)"
 container="laoban-pipeline-ci-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 backend_pid=""
@@ -13,10 +17,6 @@ cleanup() {
     rm -rf "$workdir"
 }
 trap cleanup EXIT
-if [[ "${GITHUB_ACTIONS:-}" != "true" ]]; then
-    echo "This test is reserved for disposable GitHub Actions runners."
-    exit 1
-fi
 export DB_USERNAME=postgres
 export DB_PASSWORD="$(openssl rand -hex 24)"
 export DB_URL=jdbc:postgresql://127.0.0.1:15433/laoban_ci

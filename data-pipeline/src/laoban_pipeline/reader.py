@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import unicodedata
 from pathlib import Path
 
 from .dataset import Dataset, Diagnostic, PipelineError, Vocabulary
@@ -51,7 +52,7 @@ def read_dataset(path: Path) -> Dataset:
         source_id = str(number)
         if isinstance(row, dict):
             value = row.get("id")
-            if type(value) in (str, int) and str(value).strip():
+            if valid_source_id(value):
                 source_id = str(value).strip()
         try:
             record = parse_row(row, number, source_id)
@@ -70,12 +71,21 @@ def read_dataset(path: Path) -> Dataset:
     )
 
 
+def valid_source_id(value: object) -> bool:
+    if type(value) not in (str, int):
+        return False
+    text = str(value).strip()
+    return bool(text) and not any(
+        unicodedata.category(char) in {"Cc", "Cs"} for char in text
+    )
+
+
 def parse_row(row: object, number: int, source_id: str) -> Vocabulary:
     if not isinstance(row, dict):
         raise PipelineError("Expected an object")
     value = row.get("id")
-    if type(value) not in (str, int) or not str(value).strip():
-        raise PipelineError("Source ID is required")
+    if not valid_source_id(value):
+        raise PipelineError("Source ID must be nonblank safe text or an integer")
     fields = ("hanzi", "pinyin", "meaning_vi")
     for field in fields:
         if not isinstance(row.get(field), str) or not row[field].strip():

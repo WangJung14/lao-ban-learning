@@ -12,6 +12,7 @@ def normalize_text(value: str, *, meaning: bool = False) -> str:
     for char in value:
         if unicodedata.category(char) in {"Cc", "Cs"} and char not in "\r\n\t":
             raise PipelineError("Unsupported control character")
+    value = value.strip()
     if meaning:
         value = re.sub(r"\s*(?:\r\n|\r|\n)+\s*", "; ", value)
     return " ".join(value.split())

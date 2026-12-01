@@ -94,8 +94,15 @@ def approval(args):
 
 
 def prepare_command(args) -> int:
-    if args.input.resolve() == args.output.resolve():
-        raise PipelineError("Output cannot overwrite the source file")
+    protected = {args.input.resolve()}
+    if args.topics:
+        protected.add(args.topics.resolve())
+    report_folder = args.output.parent / (args.output.stem + "-reports")
+    outputs = [args.output, *(report_folder / name for name in (
+        "quality.json", "quality.csv", "characters.json"
+    ))]
+    if any(path.resolve() in protected for path in outputs):
+        raise PipelineError("Output cannot overwrite the source or topic mapping")
     dataset = prepare(args.input, args.output, args.topics)
     errors = sum(issue.severity == "ERROR" for issue in dataset.diagnostics)
     warnings = sum(issue.severity == "WARNING" for issue in dataset.diagnostics)

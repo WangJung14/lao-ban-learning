@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
 
+from .classification import TOPIC_CODE
 from .dataset import Diagnostic, PipelineError, Vocabulary
 from .deduplication import find_duplicates
 from .quality import DEFAULT_SCHEMA, require_valid_payload, validate_record
-from .reader import read_json
+from .reader import read_json, valid_source_id
 
 MAX_ITEMS = 1000
 MAX_BYTES = 5 * 1024 * 1024
@@ -33,6 +34,8 @@ def load_prepared(path: Path) -> tuple[str, tuple[Vocabulary, ...], bool]:
         checksum = data["sourceChecksum"]
         if len(checksum) != 64 or any(c not in "0123456789abcdef" for c in checksum):
             raise ValueError
+        if any(not isinstance(record["topic_codes"], list) for record in data["records"]):
+            raise ValueError
         records = tuple(
             Vocabulary(**{**record, "topic_codes": tuple(record["topic_codes"])})
             for record in data["records"]
@@ -44,10 +47,15 @@ def load_prepared(path: Path) -> tuple[str, tuple[Vocabulary, ...], bool]:
             raise ValueError
         if any(
             not isinstance(r.source_id, str)
-            or not r.source_id
+            or not valid_source_id(r.source_id)
             or type(r.source_row) is not int
             or r.source_row < 1
-            or any(not isinstance(code, str) for code in r.topic_codes)
+            or len(r.topic_codes) > 50
+            or any(
+                not isinstance(code, str) or not TOPIC_CODE.fullmatch(code)
+                for code in r.topic_codes
+            )
+            or len(set(r.topic_codes)) != len(r.topic_codes)
             for r in records
         ):
             raise ValueError
@@ -98,7 +106,9 @@ def build_batches(
 ) -> list[Batch]:
     if not records or not 1 <= limit <= MAX_ITEMS:
         raise PipelineError("Invalid dataset or batch limit")
-    if not source_name.strip() or not license_reference.strip():
+    source_name = source_name.strip()
+    license_reference = license_reference.strip()
+    if not source_name or not license_reference:
         raise PipelineError("Source and license reference are required")
     try:
         draft_id = str(UUID(draft_id))
