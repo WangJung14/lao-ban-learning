@@ -1,0 +1,10 @@
+package com.laoban.content.application.port.out;
+import com.laoban.content.domain.*;
+import com.laoban.content.application.model.ContentPage;
+import java.util.*;
+public interface CharacterRepository {
+    ContentPage<CharacterRevision> list(int page,int size);
+    Optional<CharacterRevision> latest(UUID id,boolean lock);
+    void insert(UUID id,String hanzi);
+    void append(UUID id,int revision,CharacterContent content,UUID actor);
+}

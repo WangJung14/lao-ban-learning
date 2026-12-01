@@ -20,6 +20,55 @@ public class SecurityConfiguration {
     private static final String[] PRIVATE_AUTH={"/api/v1/auth/logout","/api/v1/auth/password-change/request","/api/v1/auth/password-change/verify",
         "/api/v1/auth/password-change/confirm","/api/v1/auth/account-deletion/request","/api/v1/auth/account-deletion/verify","/api/v1/auth/account-deletion/confirm"};
 
+    private static final String[] ADMIN_GET={
+        "/api/v1/admin/curriculums",
+        "/api/v1/admin/curriculums/*",
+        "/api/v1/admin/levels",
+        "/api/v1/admin/levels/*",
+        "/api/v1/admin/topics",
+        "/api/v1/admin/topics/*",
+        "/api/v1/admin/words",
+        "/api/v1/admin/words/*",
+        "/api/v1/admin/characters",
+        "/api/v1/admin/characters/*",
+        "/api/v1/admin/words/*/revisions",
+        "/api/v1/admin/words/*/revisions/*",
+        "/api/v1/admin/words/*/compare",
+        "/api/v1/admin/imports",
+        "/api/v1/admin/imports/*",
+        "/api/v1/admin/imports/*/errors",
+        "/api/v1/admin/audit-logs",
+        "/api/v1/admin/audit-logs/*"
+    };
+    private static final String[] ADMIN_POST={
+        "/api/v1/admin/curriculums",
+        "/api/v1/admin/curriculums/*/archive",
+        "/api/v1/admin/levels",
+        "/api/v1/admin/levels/*/drafts",
+        "/api/v1/admin/levels/*/archive",
+        "/api/v1/admin/topics",
+        "/api/v1/admin/topics/*/archive",
+        "/api/v1/admin/words",
+        "/api/v1/admin/words/*/remove-from-draft",
+        "/api/v1/admin/characters",
+        "/api/v1/admin/words/*/restore",
+        "/api/v1/admin/imports",
+        "/api/v1/admin/imports/*/validate",
+        "/api/v1/admin/imports/*/apply",
+        "/api/v1/admin/imports/*/retry",
+        "/api/v1/admin/imports/*/cancel"
+    };
+    private static final String[] ADMIN_PATCH={
+        "/api/v1/admin/curriculums/*",
+        "/api/v1/admin/levels/*",
+        "/api/v1/admin/topics/*",
+        "/api/v1/admin/words/*",
+        "/api/v1/admin/characters/*"
+    };
+    private static final String[] ADMIN_PUT={
+        "/api/v1/admin/words/*/characters"
+    };
+
     @Bean
     @Profile("local | test")
     SecurityFilterChain development(HttpSecurity http, ObjectProvider<JwtDecoder> decoderProvider) throws Exception {
@@ -30,7 +79,7 @@ public class SecurityConfiguration {
             var converter=new JwtAuthenticationConverter();converter.setJwtGrantedAuthoritiesConverter(roles);
             http.oauth2ResourceServer(o->o.jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter)));
             // These explicit JSON endpoints use bearer tokens or no authentication, never cookies.
-            http.csrf(c->c.ignoringRequestMatchers(PUBLIC_AUTH).ignoringRequestMatchers(PRIVATE_AUTH));
+            http.csrf(c->c.ignoringRequestMatchers(PUBLIC_AUTH).ignoringRequestMatchers(PRIVATE_AUTH).ignoringRequestMatchers(ADMIN_POST).ignoringRequestMatchers(ADMIN_PATCH).ignoringRequestMatchers(ADMIN_PUT));
         }
         return http.sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
@@ -40,7 +89,11 @@ public class SecurityConfiguration {
                     a.requestMatchers(HttpMethod.POST,PUBLIC_AUTH).permitAll()
                         .requestMatchers(HttpMethod.POST,PRIVATE_AUTH).hasAnyRole("USER","ADMIN")
                         .requestMatchers(HttpMethod.GET,"/api/v1/me").hasAnyRole("USER","ADMIN")
-                        .requestMatchers(HttpMethod.GET,"/api/v1/admin/status").hasRole("ADMIN");
+                        .requestMatchers(HttpMethod.GET,"/api/v1/admin/status").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET,ADMIN_GET).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST,ADMIN_POST).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH,ADMIN_PATCH).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT,ADMIN_PUT).hasRole("ADMIN");
                 }
                 a.anyRequest().denyAll();
             }).build();

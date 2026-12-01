@@ -32,9 +32,14 @@ class ModuleArchitectureTest {
         noClasses().that().resideInAPackage("..infrastructure..").should().dependOnClassesThat()
             .resideInAnyPackage("..api..", "..application.service..");
 
+    @ArchTest static final ArchRule auditDoesNotDependOnContentOrIngestion =
+        noClasses().that().resideInAPackage("..audit..").should().dependOnClassesThat().resideInAnyPackage("..content..","..ingestion..");
+    @ArchTest static final ArchRule ingestionUsesContentInputPorts =
+        noClasses().that().resideInAPackage("..ingestion..").should().dependOnClassesThat()
+            .resideInAnyPackage("..content.application.port.out..","..content.application.service..","..content.infrastructure..","..content.api..");
     @Test void businessControllersInjectOnlyInputInterfaces() {
         for (Class<?> controller : List.of(RegistrationController.class, LoginController.class,
-                PasswordResetController.class, PasswordChangeController.class, AccountDeletionController.class, CatalogController.class)) {
+                PasswordResetController.class, PasswordChangeController.class, AccountDeletionController.class, CatalogController.class, com.laoban.content.api.CurriculumController.class, com.laoban.content.api.LevelController.class, com.laoban.content.api.TopicController.class, com.laoban.content.api.VocabularyController.class, com.laoban.content.api.CharacterController.class, com.laoban.content.api.RevisionController.class, com.laoban.ingestion.api.ImportController.class, com.laoban.ingestion.api.ImportValidationController.class, com.laoban.ingestion.api.ImportJobController.class, com.laoban.audit.api.AuditController.class)) {
             assertThat(controller.isAnnotationPresent(RestController.class)).isTrue();
             assertThat(controller.getConstructors()).hasSize(1);
             assertThat(controller.getConstructors()[0].getParameterTypes()).hasSize(1)

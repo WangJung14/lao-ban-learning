@@ -55,7 +55,7 @@ class IdentityLoginTest {
         mvc.perform(get("/api/v1/admin/status")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/admin/status").header("Authorization","Bearer "+userToken)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/status").header("Authorization","Bearer "+adminToken)).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
-        mvc.perform(get("/api/v1/admin/words").header("Authorization","Bearer "+adminToken)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/words").header("Authorization","Bearer "+adminToken)).andExpect(status().isBadRequest());
         jdbc.update("UPDATE identity_users SET role='USER' WHERE email=?",admin);
         mvc.perform(get("/api/v1/admin/status").header("Authorization","Bearer "+adminToken)).andExpect(status().isUnauthorized());
     }

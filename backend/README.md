@@ -15,3 +15,6 @@ See [Backend-first roadmap](../docs/sprint/BACKEND_FIRST.md). Identity productio
 
 ## Identity local/test
 See [Identity local test guide](../docs/sprint/IDENTITY_TEST_GUIDE.md). Run PostgreSQL and Mailpit in Docker, Spring Boot with IntelliJ Java 21 and imported deploy/.env. Enable IDENTITY_ENABLED only locally and generate two independent random secrets. No need to rebuild backend container when running in IntelliJ. Production Identity remains disabled.
+
+## Content management (BE-05/06)
+See [local UAT guide](../docs/sprint/CONTENT_MANAGEMENT_TEST_GUIDE.md). No new local environment keys. Promote a verified account using trusted SQL; no role endpoint. Local/test managed draft CRUD and import; publishing remains disabled.
