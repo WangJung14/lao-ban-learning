@@ -24,6 +24,10 @@
     {
       "key": "draftId",
       "value": ""
+    },
+    {
+      "key": "topicId",
+      "value": ""
     }
   ],
   "item": [
@@ -101,6 +105,39 @@
             "exec": [
               "pm.test(\"201\",()=>pm.response.to.have.status(201));",
               "if(pm.response.code===201){pm.collectionVariables.set(\"levelId\",pm.response.json().id);pm.collectionVariables.set(\"draftId\",pm.response.json().draftId);}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create topic",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/topics",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"levelId\": \"{{levelId}}\",\n  \"draftId\": \"{{draftId}}\",\n  \"code\": \"FAMILY\",\n  \"name\": \"Gia đình\",\n  \"nameZh\": \"家庭\",\n  \"sortOrder\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
+              "if(pm.response.code===201)pm.collectionVariables.set(\"topicId\",pm.response.json().id);"
             ]
           }
         }

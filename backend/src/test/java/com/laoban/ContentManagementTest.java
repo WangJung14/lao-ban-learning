@@ -68,4 +68,18 @@ class ContentManagementTest {
         mvc.perform(get("/api/v1/levels/"+legacy)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("HSK 1 · Demo"));
         postAdmin(admin,"levels/"+legacy+"/archive",Map.of("draftId",draftId,"rowVersion",2),409);
     }
+    JsonNode newLevel(Actor admin)throws Exception{
+        var cur=postAdmin(admin,"curriculums",curriculum(),201);
+        return postAdmin(admin,"levels",Map.of("curriculumId",cur.get("id").asText(),"code","HSK1","name","HSK 1","sortOrder",1),201);
+    }
+    @Test void topicScopeVersionAndArchive()throws Exception{
+        var admin=actor("ADMIN");var level=newLevel(admin);String draft=level.get("draftId").asText();
+        var body=Map.of("levelId",level.get("id").asText(),"draftId",draft,"code","FAMILY","name","Gia đình","nameZh","家庭","sortOrder",1);
+        var topic=postAdmin(admin,"topics",body,201);String id=topic.get("id").asText();
+        postAdmin(admin,"topics",body,409);
+        var wrong=new HashMap<>(body);wrong.put("levelId",UUID.randomUUID().toString());postAdmin(admin,"topics",wrong,409);
+        postAdmin(admin,"topics/"+id+"/archive",Map.of("draftId",draft,"rowVersion",1),204);
+        postAdmin(admin,"topics/"+id+"/archive",Map.of("draftId",draft,"rowVersion",1),409);
+        assertThat(jdbc.queryForObject("SELECT archived FROM content_topic_drafts WHERE topic_id=?",Boolean.class,UUID.fromString(id))).isTrue();
+    }
 }
