@@ -14,8 +14,11 @@ public interface WordRepository {
     void remove(UUID draft,UUID word);
     void insertCharacterLinks(UUID word,int revision,List<WordCharacterLink> links);
     List<WordCharacterLink> characterLinks(UUID word,int revision);
+    Map<Integer,List<WordCharacterLink>> characterLinks(UUID word,List<Integer> revisions);
+    Optional<Integer> currentRevision(UUID draft,UUID word);
     Optional<WordRevision> revision(UUID word,int revision);
     ContentPage<WordRevision> history(UUID word,int page,int size);
     boolean exists(UUID word);
     boolean published(UUID word,int revision);
+    Set<Integer> publishedRevisions(UUID word,List<Integer> revisions);
 }

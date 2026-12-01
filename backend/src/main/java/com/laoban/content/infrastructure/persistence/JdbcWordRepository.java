@@ -127,6 +127,20 @@ public class JdbcWordRepository implements WordRepository {
         return jdbc.query("SELECT character_id,character_revision_no,position,reading FROM word_character_links WHERE word_id=? AND revision_no=? ORDER BY position",
             (r,i)->new WordCharacterLink(r.getObject(1,UUID.class),r.getInt(2),r.getInt(3),r.getString(4)),word,revision);
     }
+    @Override public Map<Integer,List<WordCharacterLink>> characterLinks(UUID word,List<Integer> revisions){
+        if(revisions.isEmpty())return Map.of();
+        String sql="SELECT revision_no,character_id,character_revision_no,position,reading FROM word_character_links WHERE word_id=? AND revision_no IN ("
+            +String.join(",",Collections.nCopies(revisions.size(),"?"))+") ORDER BY revision_no,position";
+        var args=new ArrayList<Object>();args.add(word);args.addAll(revisions);
+        return jdbc.query(sql,(r,i)->Map.entry(r.getInt("revision_no"),
+                new WordCharacterLink(r.getObject("character_id",UUID.class),r.getInt("character_revision_no"),r.getInt("position"),r.getString("reading"))),args.toArray())
+            .stream().collect(java.util.stream.Collectors.groupingBy(Map.Entry::getKey,
+                java.util.stream.Collectors.mapping(Map.Entry::getValue,java.util.stream.Collectors.toList())));
+    }
+    @Override public Optional<Integer> currentRevision(UUID draft,UUID word){
+        return jdbc.query("SELECT revision_no FROM release_words WHERE release_id=? AND word_id=?",
+            (r,i)->r.getInt(1),draft,word).stream().findFirst();
+    }
     @Override public Optional<WordRevision> revision(UUID word,int number){
         var rows=jdbc.query("SELECT * FROM word_revisions WHERE word_id=? AND revision_no=?",this::row,word,number);
         return revisions(rows).stream().findFirst();
@@ -138,5 +152,12 @@ public class JdbcWordRepository implements WordRepository {
     @Override public boolean exists(UUID word){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM words WHERE id=?)",Boolean.class,word));}
     @Override public boolean published(UUID word,int number){
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM release_words w JOIN catalog_releases r ON r.id=w.release_id WHERE w.word_id=? AND w.revision_no=? AND r.status='PUBLISHED')",Boolean.class,word,number));
+    }
+    @Override public Set<Integer> publishedRevisions(UUID word,List<Integer> revisions){
+        if(revisions.isEmpty())return Set.of();
+        String sql="SELECT DISTINCT w.revision_no FROM release_words w JOIN catalog_releases r ON r.id=w.release_id "
+            +"WHERE w.word_id=? AND w.revision_no IN ("+String.join(",",Collections.nCopies(revisions.size(),"?"))+") AND r.status='PUBLISHED'";
+        var args=new ArrayList<Object>();args.add(word);args.addAll(revisions);
+        return new HashSet<>(jdbc.query(sql,(r,i)->r.getInt(1),args.toArray()));
     }
 }

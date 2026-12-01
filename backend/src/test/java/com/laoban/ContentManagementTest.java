@@ -111,26 +111,79 @@ class ContentManagementTest {
     }
     @Test void vocabularyListAndRevisionHistoryBatchLoadRelatedRows()throws Exception{
         var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();
-        var first=postAdmin(admin,"words",word(draft),201);
-        var secondWord=new HashMap<>(word(draft));secondWord.put("hanzi","学习者");secondWord.put("pinyin","xué xí zhě");secondWord.put("meaningVi","Người học");
-        postAdmin(admin,"words",secondWord,201);
+        var levelId=jdbc.queryForObject("SELECT level_id FROM content_level_drafts WHERE release_id=?",UUID.class,UUID.fromString(draft));
+        var topic=postAdmin(admin,"topics",Map.of("levelId",levelId,"draftId",draft,"code","BATCH","name","Batch topic","sortOrder",1),201);
+        var hanziCharacter=postAdmin(admin,"characters",Map.of("hanzi","学","readings",List.of(Map.of("pinyin","xué","meaningVi","Học")),"strokeCount",8,"meaningVi","Học"),201);
+        var xiCharacter=postAdmin(admin,"characters",Map.of("hanzi","习","readings",List.of(Map.of("pinyin","xí","meaningVi","Tập")),"strokeCount",3,"meaningVi","Tập"),201);
+        var firstBody=new HashMap<>(word(draft));firstBody.put("topicIds",List.of(topic.get("id").asText()));
+        var first=postAdmin(admin,"words",firstBody,201);
+        var links=Map.of("draftId",draft,"expectedRevisionNo",1,"characters",List.of(
+            Map.of("characterId",hanziCharacter.get("id").asText(),"position",0,"reading","xué"),
+            Map.of("characterId",xiCharacter.get("id").asText(),"position",1,"reading","xí")));
+        mvc.perform(put("/api/v1/admin/words/"+first.get("id").asText()+"/characters").header("Authorization","Bearer "+admin.token())
+            .contentType("application/json").content(json.writeValueAsString(links))).andExpect(status().isOk());
+        var secondWord=new HashMap<>(word(draft));secondWord.put("hanzi","学习者");secondWord.put("pinyin","xué xí zhě");secondWord.put("meaningVi","Người học");secondWord.put("topicIds",List.of(topic.get("id").asText()));
+        var second=postAdmin(admin,"words",secondWord,201);
 
         clearInvocations(jdbc);
-        mvc.perform(get("/api/v1/admin/words").param("draftId",draft).param("size","20").header("Authorization","Bearer "+admin.token()))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(2))
-            .andExpect(jsonPath("$.items[0].examples.length()").value(1));
+        var listResult=json.readTree(mvc.perform(get("/api/v1/admin/words").param("draftId",draft).param("size","20").header("Authorization","Bearer "+admin.token()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(listResult.get("items").size()).isEqualTo(2);
+        assertThat(listResult.get("page").asInt()).isZero();
+        assertThat(listResult.get("size").asInt()).isEqualTo(20);
+        assertThat(listResult.get("totalElements").asLong()).isEqualTo(2);
+        assertThat(listResult.get("items").get(0).get("id").asText()).isLessThan(listResult.get("items").get(1).get("id").asText());
+        var itemsByHanzi=new HashMap<String,JsonNode>();
+        listResult.get("items").forEach(item->itemsByHanzi.put(item.get("hanzi").asText(),item));
+        var firstItem=itemsByHanzi.get("学习");
+        assertThat(firstItem.get("examples").get(0).get("hanzi").asText()).isEqualTo("我学习汉语。");
+        assertThat(firstItem.get("examples").get(0).get("pinyin").asText()).isEqualTo("wǒ xuéxí hànyǔ");
+        assertThat(firstItem.get("examples").get(0).get("meaningVi").asText()).isEqualTo("Tôi học tiếng Trung");
+        assertThat(firstItem.get("topicIds").get(0).asText()).isEqualTo(topic.get("id").asText());
+        assertThat(firstItem.get("characters").size()).isEqualTo(2);
+        assertThat(firstItem.get("characters").get(0).get("position").asInt()).isZero();
+        assertThat(firstItem.get("characters").get(0).get("characterId").asText()).isEqualTo(hanziCharacter.get("id").asText());
+        assertThat(firstItem.get("characters").get(1).get("position").asInt()).isEqualTo(1);
+        assertThat(firstItem.get("characters").get(1).get("characterId").asText()).isEqualTo(xiCharacter.get("id").asText());
+        var secondItem=itemsByHanzi.get("学习者");
+        assertThat(secondItem.get("examples").get(0).get("meaningVi").asText()).isEqualTo("Tôi học tiếng Trung");
+        assertThat(secondItem.get("topicIds").get(0).asText()).isEqualTo(topic.get("id").asText());
+        assertThat(secondItem.get("characters")).isEmpty();
         verify(jdbc,times(1)).query(contains("FROM word_revision_examples"),any(RowMapper.class),any(Object[].class));
         verify(jdbc,times(1)).query(contains("FROM release_word_topics"),any(RowMapper.class),any(Object[].class));
         verify(jdbc,times(1)).query(contains("FROM word_character_links"),any(RowMapper.class),any(Object[].class));
 
+        clearInvocations(jdbc);
+        var firstPage=json.readTree(mvc.perform(get("/api/v1/admin/words").param("draftId",draft).param("page","0").param("size","1").header("Authorization","Bearer "+admin.token()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var secondPage=json.readTree(mvc.perform(get("/api/v1/admin/words").param("draftId",draft).param("page","1").param("size","1").header("Authorization","Bearer "+admin.token()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(firstPage.get("items").get(0).get("id").asText()).isEqualTo(listResult.get("items").get(0).get("id").asText());
+        assertThat(secondPage.get("items").get(0).get("id").asText()).isEqualTo(listResult.get("items").get(1).get("id").asText());
+        assertThat(firstPage.get("totalElements").asLong()).isEqualTo(2);
+        assertThat(secondPage.get("totalPages").asInt()).isEqualTo(2);
+
         String wordId=first.get("id").asText();
-        var update=new HashMap<>(word(draft));update.put("expectedRevisionNo",1);update.put("meaningVi","Học hỏi");
+        var update=new HashMap<>(word(draft));update.put("meaningVi","Học hỏi");
+        update.put("topicIds",List.of(topic.get("id").asText()));
+        update.put("expectedRevisionNo",2);
         mvc.perform(patch("/api/v1/admin/words/"+wordId).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(update))).andExpect(status().isOk());
         clearInvocations(jdbc);
-        mvc.perform(get("/api/v1/admin/words/"+wordId+"/revisions").param("draftId",draft).header("Authorization","Bearer "+admin.token()))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(2))
-            .andExpect(jsonPath("$.items[0].revision.examples.length()").value(1));
+        var history=json.readTree(mvc.perform(get("/api/v1/admin/words/"+wordId+"/revisions").param("draftId",draft).header("Authorization","Bearer "+admin.token()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(history.get("items").size()).isEqualTo(3);
+        assertThat(history.get("items").get(0).get("revision").get("revisionNo").asInt()).isEqualTo(3);
+        assertThat(history.get("items").get(0).get("revision").get("content").get("meaningVi").asText()).isEqualTo("Học hỏi");
+        assertThat(history.get("items").get(0).get("revision").get("content").get("examples").get(0).get("meaningVi").asText()).isEqualTo("Tôi học tiếng Trung");
+        assertThat(history.get("items").get(0).get("characters").size()).isEqualTo(2);
+        assertThat(history.get("items").get(0).get("currentDraft").asBoolean()).isTrue();
+        assertThat(history.get("items").get(1).get("revision").get("revisionNo").asInt()).isEqualTo(2);
+        assertThat(history.get("items").get(1).get("characters").size()).isEqualTo(2);
+        assertThat(history.get("items").get(2).get("revision").get("revisionNo").asInt()).isEqualTo(1);
+        assertThat(history.get("items").get(2).get("characters")).isEmpty();
         verify(jdbc,times(1)).query(contains("FROM word_revision_examples"),any(RowMapper.class),any(Object[].class));
+        verify(jdbc,times(1)).query(contains("FROM word_character_links"),any(RowMapper.class),any(Object[].class));
+        verify(jdbc,times(1)).query(contains("FROM release_words w JOIN catalog_releases r"),any(RowMapper.class),any(Object[].class));
     }
     @Test void characterLinksPinRevisionAndRepeatedPositions()throws Exception{
         var admin=actor("ADMIN");var level=newLevel(admin);String draft=level.get("draftId").asText();

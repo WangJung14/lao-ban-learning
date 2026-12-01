@@ -17,7 +17,7 @@ public class RevisionServiceImpl implements RevisionService {
     private int current(UUID draft,UUID word){
         if(draft==null)return -1;
         drafts.find(draft,false).orElseThrow(()->ContentException.missing("Managed draft not found"));
-        return words.find(draft,word).map(WordDraft::revisionNo).orElse(-1);
+        return words.currentRevision(draft,word).orElse(-1);
     }
     private RevisionView view(WordRevision revision,int current){
         return new RevisionView(revision,words.characterLinks(revision.wordId(),revision.revisionNo()),words.published(revision.wordId(),revision.revisionNo()),revision.revisionNo()==current);
@@ -26,7 +26,10 @@ public class RevisionServiceImpl implements RevisionService {
     public ContentPage<RevisionView> history(UUID word,UUID draft,int page,int size){
         ContentRules.page(page,size);if(!words.exists(word))throw ContentException.missing("Word not found");
         int current=current(draft,word);var result=words.history(word,page,size);
-        return ContentPage.of(result.items().stream().map(r->view(r,current)).toList(),page,size,result.totalElements());
+        var revisionNumbers=result.items().stream().map(WordRevision::revisionNo).toList();
+        var links=words.characterLinks(word,revisionNumbers);var published=words.publishedRevisions(word,revisionNumbers);
+        return ContentPage.of(result.items().stream().map(r->new RevisionView(r,links.getOrDefault(r.revisionNo(),List.of()),
+            published.contains(r.revisionNo()),r.revisionNo()==current)).toList(),page,size,result.totalElements());
     }
     @Override @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public RevisionView get(UUID word,int revision,UUID draft){return view(find(word,revision),current(draft,word));}
