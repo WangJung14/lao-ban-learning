@@ -28,6 +28,10 @@
     {
       "key": "topicId",
       "value": ""
+    },
+    {
+      "key": "wordId",
+      "value": ""
     }
   ],
   "item": [
@@ -138,6 +142,39 @@
             "exec": [
               "pm.test(\"201\",()=>pm.response.to.have.status(201));",
               "if(pm.response.code===201)pm.collectionVariables.set(\"topicId\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create vocabulary",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/words",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"hanzi\": \"爸爸\",\n  \"pinyin\": \"bàba\",\n  \"meaningVi\": \"Bố\",\n  \"partOfSpeech\": [\n    \"NOUN\"\n  ],\n  \"topicIds\": [\n    \"{{topicId}}\"\n  ],\n  \"examples\": [\n    {\n      \"hanzi\": \"我爱爸爸。\",\n      \"pinyin\": \"wǒ ài bàba\",\n      \"meaningVi\": \"Tôi yêu bố.\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
+              "if(pm.response.code===201)pm.collectionVariables.set(\"wordId\",pm.response.json().id);"
             ]
           }
         }

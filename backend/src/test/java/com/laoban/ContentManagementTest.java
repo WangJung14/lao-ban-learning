@@ -82,4 +82,21 @@ class ContentManagementTest {
         postAdmin(admin,"topics/"+id+"/archive",Map.of("draftId",draft,"rowVersion",1),409);
         assertThat(jdbc.queryForObject("SELECT archived FROM content_topic_drafts WHERE topic_id=?",Boolean.class,UUID.fromString(id))).isTrue();
     }
+    Map<String,Object> word(String draft){
+        return Map.of("draftId",draft,"hanzi","学习","pinyin","xué xí","meaningVi","Học tập","traditional","學習",
+            "partOfSpeech",List.of("VERB"),"examples",List.of(Map.of("hanzi","我学习汉语。","pinyin","wǒ xuéxí hànyǔ","meaningVi","Tôi học tiếng Trung")));
+    }
+    @Test void vocabularyIsRevisionedAndDraftOnly()throws Exception{
+        var admin=actor("ADMIN");var level=newLevel(admin);String draft=level.get("draftId").asText();
+        var body=new HashMap<>(word(draft));var created=postAdmin(admin,"words",body,201);String id=created.get("id").asText();
+        postAdmin(admin,"words",body,409);
+        var wrong=new HashMap<>(body);wrong.put("topicIds",List.of(UUID.randomUUID().toString()));postAdmin(admin,"words",wrong,409);
+        body.put("expectedRevisionNo",1);body.put("meaningVi","Học tập, học hỏi");
+        mvc.perform(patch("/api/v1/admin/words/"+id).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2));
+        mvc.perform(patch("/api/v1/admin/words/"+id).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/words/"+id)).andExpect(status().isNotFound());
+        postAdmin(admin,"words/"+id+"/remove-from-draft",Map.of("draftId",draft,"expectedRevisionNo",2),204);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?",Long.class,UUID.fromString(id))).isEqualTo(2L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE word_id=?",Long.class,UUID.fromString(id))).isZero();
+    }
 }
