@@ -111,4 +111,16 @@ class ContentManagementTest {
         mvc.perform(patch("/api/v1/admin/characters/"+cid).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(update))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2));
         mvc.perform(get("/api/v1/admin/words/"+wid).param("draftId",draft).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.characters[0].characterRevisionNo").value(1));
     }
+    @Test void restoreCreatesNewRevisionAndCompareShowsChangedFields()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();
+        var body=new HashMap<>(word(draft));var created=postAdmin(admin,"words",body,201);String id=created.get("id").asText();
+        body.put("expectedRevisionNo",1);body.put("meaningVi","Học hỏi");
+        mvc.perform(patch("/api/v1/admin/words/"+id).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/words/"+id+"/compare").param("from","1").param("to","2").header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.changes.meaningVi.after").value("Học hỏi"));
+        var restored=postAdmin(admin,"words/"+id+"/restore",Map.of("draftId",draft,"revisionNo",1,"expectedRevisionNo",2,"reason","Restore synthetic example"),200);
+        assertThat(restored.get("revisionNo").asInt()).isEqualTo(3);
+        assertThat(restored.get("meaningVi").asText()).isEqualTo("Học tập");
+        mvc.perform(get("/api/v1/admin/words/"+id+"/revisions").param("draftId",draft).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.items[0].currentDraft").value(true));
+        postAdmin(admin,"words/"+id+"/restore",Map.of("draftId",draft,"revisionNo",1,"expectedRevisionNo",2,"reason","Stale"),409);
+    }
 }

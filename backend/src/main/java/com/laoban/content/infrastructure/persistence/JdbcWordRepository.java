@@ -80,4 +80,15 @@ public class JdbcWordRepository implements WordRepository {
         return jdbc.query("SELECT character_id,character_revision_no,position,reading FROM word_character_links WHERE word_id=? AND revision_no=? ORDER BY position",
             (r,i)->new WordCharacterLink(r.getObject(1,UUID.class),r.getInt(2),r.getInt(3),r.getString(4)),word,revision);
     }
+    @Override public Optional<WordRevision> revision(UUID word,int number){
+        return jdbc.query("SELECT * FROM word_revisions WHERE word_id=? AND revision_no=?",this::row,word,number).stream().findFirst().map(this::revision);
+    }
+    @Override public ContentPage<WordRevision> history(UUID word,int page,int size){
+        var rows=jdbc.query("SELECT * FROM word_revisions WHERE word_id=? ORDER BY revision_no DESC LIMIT ? OFFSET ?",this::row,word,size,(long)page*size);
+        return ContentPage.of(rows.stream().map(this::revision).toList(),page,size,jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?",Long.class,word));
+    }
+    @Override public boolean exists(UUID word){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM words WHERE id=?)",Boolean.class,word));}
+    @Override public boolean published(UUID word,int number){
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM release_words w JOIN catalog_releases r ON r.id=w.release_id WHERE w.word_id=? AND w.revision_no=? AND r.status='PUBLISHED')",Boolean.class,word,number));
+    }
 }
