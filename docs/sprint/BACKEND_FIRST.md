@@ -5,7 +5,7 @@
 | Stage | Scope | Requirement trace | Gate |
 |---|---|---|---|
 | BE-01/02 | Foundation + guest catalog | FR-001/002/009–012/116 | Existing migrations, 5 GET APIs, synthetic fixture, Postman + CI, local acceptance |
-| BE-03/04 | Identity & authorization | FR-113–122, NFR-023–026 | OPEN-01 approval; register/login/refresh/logout/reset/deletion design and tests; RBAC; no shared admin password |
+| BE-03/04 | Identity & authorization | FR-113–122, NFR-023–026 | Local/test implementation and UAT; OPEN-01 production policy approval; no shared admin password |
 | BE-05/06 | Admin draft CRUD, import, audit | FR-087/088/112/123/124/128/129 | Auth gate, revision immutability, concurrent edit, validation and traceable import |
 | BE-07/08 | Media & versioned packages | FR-089–094/099–111/125–127/130 | License gate, storage credentials, checksums, validation/publish/rollback, immutable version |
 | BE-09 | Learning content support | FR-018–069 as applicable | Content contract only; learning state and FSRS remain on device |
@@ -23,4 +23,4 @@ Reviewed CatalogController, CatalogReadRepository, SearchNormalizer, V2 migratio
 - Remaining risks: normalized fields are manually populated for fixtures; admin writers must use consistent normalization; published revisions and taxonomy immutability must be enforced before write APIs; substring scan benchmark before 10k words; no complete audit of dependency vulnerabilities; cross-level revision policy unresolved.
 
 ## Next gate
-Identity policy proposal: see docs/api/IDENTITY_ADMIN_REVIEW.md. Do not enable auth/admin writes before approval of open policy. No real Hanzii data or secrets in this public repository.
+Identity local/test opt-in implementation: see docs/api/IDENTITY_IMPLEMENTATION.md and IDENTITY_TEST_GUIDE.md. Production auth and admin writes remain blocked until the open policies are approved. No real Hanzii data or secrets in this public repository.

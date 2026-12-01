@@ -29,6 +29,8 @@ services:
       IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-no-reply@laoban.test}
+      LOCAL_SERVER_ADDRESS: 0.0.0.0
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-laoban}
       DB_USERNAME: ${POSTGRES_USER:-laoban}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}

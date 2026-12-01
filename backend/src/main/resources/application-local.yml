@@ -24,3 +24,6 @@ management:
   health:
     mail:
       enabled: ${IDENTITY_ENABLED:false}
+
+server:
+  address: ${LOCAL_SERVER_ADDRESS:127.0.0.1}
