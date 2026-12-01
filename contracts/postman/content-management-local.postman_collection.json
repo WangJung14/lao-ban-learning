@@ -16,6 +16,14 @@
     {
       "key": "curriculumId",
       "value": ""
+    },
+    {
+      "key": "levelId",
+      "value": ""
+    },
+    {
+      "key": "draftId",
+      "value": ""
     }
   ],
   "item": [
@@ -64,6 +72,39 @@
           }
         ]
       }
+    },
+    {
+      "name": "Create level",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/levels",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"curriculumId\": \"{{curriculumId}}\",\n  \"code\": \"HSK1\",\n  \"name\": \"HSK 1\",\n  \"description\": \"Synthetic\",\n  \"sortOrder\": 1,\n  \"targetVocabularyCount\": 504\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
+              "if(pm.response.code===201){pm.collectionVariables.set(\"levelId\",pm.response.json().id);pm.collectionVariables.set(\"draftId\",pm.response.json().draftId);}"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -52,4 +52,20 @@ class ContentManagementTest {
         var admin=actor("ADMIN");var body=new HashMap<>(curriculum());body.put("rowVersion",1);
         mvc.perform(patch("/api/v1/admin/curriculums/00000000-0000-4000-8000-000000000001").header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().isConflict());
     }
+    @Test void newLevelCreatesDraftAndPublishedMetadataIsIsolated()throws Exception{
+        var admin=actor("ADMIN");var curriculum=postAdmin(admin,"curriculums",curriculum(),201);
+        var body=Map.of("curriculumId",curriculum.get("id").asText(),"code","HSK1","name","HSK 1","description","Demo","sortOrder",1,"targetVocabularyCount",504);
+        var level=postAdmin(admin,"levels",body,201);String id=level.get("id").asText();
+        assertThat(level.get("actualVocabularyCount").asInt()).isZero();
+        mvc.perform(get("/api/v1/levels/"+id)).andExpect(status().isNotFound());
+        postAdmin(admin,"levels",body,409);
+        String legacy="00000000-0000-4000-8000-000000000002";
+        var draft=postAdmin(admin,"levels/"+legacy+"/drafts",Map.of("version","managed-test"),201);
+        assertThat(draft.get("actualVocabularyCount").asInt()).isEqualTo(20);
+        String draftId=draft.get("draftId").asText();
+        var patchBody=Map.of("draftId",draftId,"rowVersion",1,"name","New private name","sortOrder",1,"description","Private");
+        mvc.perform(patch("/api/v1/admin/levels/"+legacy).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(patchBody))).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("New private name"));
+        mvc.perform(get("/api/v1/levels/"+legacy)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("HSK 1 · Demo"));
+        postAdmin(admin,"levels/"+legacy+"/archive",Map.of("draftId",draftId,"rowVersion",2),409);
+    }
 }

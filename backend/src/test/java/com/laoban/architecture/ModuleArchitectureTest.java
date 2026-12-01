@@ -34,7 +34,7 @@ class ModuleArchitectureTest {
 
     @Test void businessControllersInjectOnlyInputInterfaces() {
         for (Class<?> controller : List.of(RegistrationController.class, LoginController.class,
-                PasswordResetController.class, PasswordChangeController.class, AccountDeletionController.class, CatalogController.class, com.laoban.content.api.CurriculumController.class)) {
+                PasswordResetController.class, PasswordChangeController.class, AccountDeletionController.class, CatalogController.class, com.laoban.content.api.CurriculumController.class, com.laoban.content.api.LevelController.class)) {
             assertThat(controller.isAnnotationPresent(RestController.class)).isTrue();
             assertThat(controller.getConstructors()).hasSize(1);
             assertThat(controller.getConstructors()[0].getParameterTypes()).hasSize(1)
