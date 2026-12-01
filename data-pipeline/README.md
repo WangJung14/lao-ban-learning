@@ -1,6 +1,6 @@
 # Lao Ban Data Import Pipeline
 
-Python 3.11+. Local/test only. No media or publishing, no direct DB writes.
+Python 3.11+. Local/test only. No publishing, no direct DB writes.
 Use synthetic or authorized source data; do not commit private datasets,
 checkpoint, credentials, reports or audio. Raw JSON must be an array of objects
 with id, hanzi, pinyin, meaning_vi and optional meaning_en. Source ID is local.
@@ -63,3 +63,29 @@ The backend job runs its existing Maven verify first, then starts an isolated
 PostgreSQL container and the verified backend jar, seeds only a disposable ADMIN
 fixture, and runs a two-batch CLI import and resume with synthetic data. It checks
 real topic links, committed count, audit and public draft isolation. No user DB.
+
+## Mandarin TTS benchmark (BE-07.09, experimental)
+Use Python 3.11 or 3.12 for optional AI dependencies. Install FFmpeg with
+libmp3lame and ensure ffmpeg is on PATH. On Windows, follow the upstream
+Kokoro/Misaki installation requirements; WSL2 is an alternative if native
+dependencies fail. No AI dependencies are needed for ordinary JSON import.
+
+```powershell
+python -m pip install -e ".[dev,tts]"
+python -m laoban_pipeline media setup-model --provider kokoro --voice zf_001 --device cpu
+python -m laoban_pipeline media generate-audio --input tests/fixtures/mandarin_tts_spike.json --output data/media/spike-zf001 --device cpu --confirm-license
+python -m laoban_pipeline media validate-audio --input data/media/spike-zf001
+```
+
+The setup downloads pinned model/config/voice assets; generation uses the
+cached assets. CPU is the default; CUDA requires compatible PyTorch.
+Generation writes a directory with clips/, manifest.json and a SQLite cache.
+Repeat the same generation command to resume; checksum-valid files are reused.
+Use distinct output directories for different benchmark configurations.
+For a single clip, use --text "学习" --pinyin "xué xí" instead of --input;
+--output remains a directory. Expected Pinyin is review metadata unless
+explicit v1.1 model phonemes are supplied. Neither auto G2P nor explicit
+phonemes certify actual pronunciation. Model and voice are candidates.
+All clips are pending human review. No automatic approval, upload or publish.
+Technical validation and ordinary CI do not benchmark Kokoro; run real
+generation locally and record the results using docs/MANDARIN_TTS_SPIKE.md.

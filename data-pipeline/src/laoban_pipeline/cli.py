@@ -11,6 +11,7 @@ from uuid import NAMESPACE_URL, uuid5
 from .checkpoint import Checkpoint
 from .client import BackendClient, uuid_text
 from .dataset import PipelineError
+from .media.audio.cli import add_media_commands, media_command
 from .payloads import build_batches, load_prepared
 from .prepare import prepare
 from .quality import DEFAULT_SCHEMA
@@ -52,6 +53,7 @@ def parser() -> argparse.ArgumentParser:
     status.add_argument(
         "--checkpoint", type=Path, default=Path(".pipeline/state.sqlite")
     )
+    add_media_commands(commands)
     return root
 
 
@@ -212,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         "import": import_command,
         "resume": resume_command,
         "status": status_command,
+        "media": media_command,
     }
     try:
         if hasattr(args, "poll_timeout") and not 0 < args.poll_timeout <= 3600:
