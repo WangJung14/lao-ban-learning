@@ -17,26 +17,70 @@ public class JdbcWordRepository implements WordRepository {
         """;
     private record Row(UUID word,int revision,String hanzi,String traditional,String pinyin,String vi,String en,
                        List<WordContent.PartOfSpeech> parts,String notes,java.time.Instant created,UUID actor){}
+    private record RevisionKey(UUID word,int revision){}
+    private record ExampleRow(RevisionKey key,WordContent.Example example){}
     private Row row(ResultSet r,int i)throws SQLException{
         var parts=Arrays.stream((String[])r.getArray("part_of_speech").getArray()).map(WordContent.PartOfSpeech::valueOf).toList();
         return new Row(r.getObject("word_id",UUID.class),r.getInt("revision_no"),r.getString("hanzi"),r.getString("traditional"),
             r.getString("pinyin"),r.getString("meaning_vi"),r.getString("meaning_en"),parts,r.getString("notes"),r.getTimestamp("created_at").toInstant(),r.getObject("created_by",UUID.class));
     }
-    private WordRevision revision(Row r){
-        var examples=jdbc.query("SELECT hanzi,pinyin,meaning_vi,meaning_en FROM word_revision_examples WHERE word_id=? AND revision_no=? ORDER BY position",
-            (x,i)->new WordContent.Example(x.getString(1),x.getString(2),x.getString(3),x.getString(4)),r.word(),r.revision());
-        return new WordRevision(r.word(),r.revision(),new WordContent(r.hanzi(),r.traditional(),r.pinyin(),r.vi(),r.en(),r.parts(),examples,r.notes()),r.created(),r.actor());
+    private static String tuplePlaceholders(int count,int columns){
+        String tuple="("+String.join(",",Collections.nCopies(columns,"?"))+")";
+        return String.join(",",Collections.nCopies(count,tuple));
     }
-    private WordDraft view(UUID draft,Row r){
-        var topics=jdbc.query("SELECT topic_id FROM release_word_topics WHERE release_id=? AND word_id=? ORDER BY topic_id",(x,i)->x.getObject(1,UUID.class),draft,r.word());
-        return WordDraft.of(draft,revision(r),topics,characterLinks(r.word(),r.revision()));
+    private Map<RevisionKey,List<WordContent.Example>> examples(List<Row> rows){
+        if(rows.isEmpty())return Map.of();
+        var args=new ArrayList<Object>();
+        rows.forEach(r->{args.add(r.word());args.add(r.revision());});
+        String sql="SELECT word_id,revision_no,hanzi,pinyin,meaning_vi,meaning_en FROM word_revision_examples WHERE (word_id,revision_no) IN ("
+            +tuplePlaceholders(rows.size(),2)+") ORDER BY word_id,revision_no,position";
+        return jdbc.query(sql,(r,i)->new ExampleRow(new RevisionKey(r.getObject("word_id",UUID.class),r.getInt("revision_no")),
+                new WordContent.Example(r.getString("hanzi"),r.getString("pinyin"),r.getString("meaning_vi"),r.getString("meaning_en"))),args.toArray())
+            .stream().collect(java.util.stream.Collectors.groupingBy(ExampleRow::key,
+                java.util.stream.Collectors.mapping(ExampleRow::example,java.util.stream.Collectors.toList())));
+    }
+    private Map<UUID,List<UUID>> topics(UUID draft,List<Row> rows){
+        if(rows.isEmpty())return Map.of();
+        var args=new ArrayList<Object>();args.add(draft);rows.forEach(r->args.add(r.word()));
+        String sql="SELECT word_id,topic_id FROM release_word_topics WHERE release_id=? AND word_id IN ("
+            +String.join(",",Collections.nCopies(rows.size(),"?"))+") ORDER BY word_id,topic_id";
+        return jdbc.query(sql,(r,i)->Map.entry(r.getObject("word_id",UUID.class),r.getObject("topic_id",UUID.class)),args.toArray())
+            .stream().collect(java.util.stream.Collectors.groupingBy(Map.Entry::getKey,
+                java.util.stream.Collectors.mapping(Map.Entry::getValue,java.util.stream.Collectors.toList())));
+    }
+    private Map<RevisionKey,List<WordCharacterLink>> characterLinks(List<Row> rows){
+        if(rows.isEmpty())return Map.of();
+        var args=new ArrayList<Object>();rows.forEach(r->{args.add(r.word());args.add(r.revision());});
+        String sql="SELECT word_id,revision_no,character_id,character_revision_no,position,reading FROM word_character_links WHERE (word_id,revision_no) IN ("
+            +tuplePlaceholders(rows.size(),2)+") ORDER BY word_id,revision_no,position";
+        return jdbc.query(sql,(r,i)->Map.entry(new RevisionKey(r.getObject("word_id",UUID.class),r.getInt("revision_no")),
+                new WordCharacterLink(r.getObject("character_id",UUID.class),r.getInt("character_revision_no"),r.getInt("position"),r.getString("reading"))),args.toArray())
+            .stream().collect(java.util.stream.Collectors.groupingBy(Map.Entry::getKey,
+                java.util.stream.Collectors.mapping(Map.Entry::getValue,java.util.stream.Collectors.toList())));
+    }
+    private List<WordRevision> revisions(List<Row> rows){
+        var examples=examples(rows);
+        return rows.stream().map(r->{
+            var contentExamples=examples.getOrDefault(new RevisionKey(r.word(),r.revision()),List.of());
+            return new WordRevision(r.word(),r.revision(),new WordContent(r.hanzi(),r.traditional(),r.pinyin(),r.vi(),r.en(),r.parts(),contentExamples,r.notes()),r.created(),r.actor());
+        }).toList();
+    }
+    private List<WordDraft> views(UUID draft,List<Row> rows){
+        var revisions=revisions(rows);
+        var topics=topics(draft,rows);
+        var links=characterLinks(rows);
+        return java.util.stream.IntStream.range(0,rows.size()).mapToObj(index->{
+            var row=rows.get(index);var key=new RevisionKey(row.word(),row.revision());
+            return WordDraft.of(draft,revisions.get(index),topics.getOrDefault(row.word(),List.of()),links.getOrDefault(key,List.of()));
+        }).toList();
     }
     @Override public ContentPage<WordDraft> list(UUID draft,int page,int size){
         var rows=jdbc.query(SELECT+" ORDER BY w.word_id LIMIT ? OFFSET ?",this::row,draft,size,(long)page*size);
-        return ContentPage.of(rows.stream().map(r->view(draft,r)).toList(),page,size,jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,draft));
+        return ContentPage.of(views(draft,rows),page,size,jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,draft));
     }
     @Override public Optional<WordDraft> find(UUID draft,UUID word){
-        return jdbc.query(SELECT+" AND w.word_id=?",this::row,draft,word).stream().findFirst().map(r->view(draft,r));
+        var rows=jdbc.query(SELECT+" AND w.word_id=?",this::row,draft,word);
+        return views(draft,rows).stream().findFirst();
     }
     @Override public boolean duplicate(UUID draft,WordContent c,UUID except){
         return Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -84,11 +128,12 @@ public class JdbcWordRepository implements WordRepository {
             (r,i)->new WordCharacterLink(r.getObject(1,UUID.class),r.getInt(2),r.getInt(3),r.getString(4)),word,revision);
     }
     @Override public Optional<WordRevision> revision(UUID word,int number){
-        return jdbc.query("SELECT * FROM word_revisions WHERE word_id=? AND revision_no=?",this::row,word,number).stream().findFirst().map(this::revision);
+        var rows=jdbc.query("SELECT * FROM word_revisions WHERE word_id=? AND revision_no=?",this::row,word,number);
+        return revisions(rows).stream().findFirst();
     }
     @Override public ContentPage<WordRevision> history(UUID word,int page,int size){
         var rows=jdbc.query("SELECT * FROM word_revisions WHERE word_id=? ORDER BY revision_no DESC LIMIT ? OFFSET ?",this::row,word,size,(long)page*size);
-        return ContentPage.of(rows.stream().map(this::revision).toList(),page,size,jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?",Long.class,word));
+        return ContentPage.of(revisions(rows),page,size,jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?",Long.class,word));
     }
     @Override public boolean exists(UUID word){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM words WHERE id=?)",Boolean.class,word));}
     @Override public boolean published(UUID word,int number){

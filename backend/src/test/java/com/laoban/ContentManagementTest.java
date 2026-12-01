@@ -2,6 +2,7 @@ package com.laoban;
 import com.fasterxml.jackson.databind.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -9,6 +10,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -17,13 +19,15 @@ import java.util.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 @Testcontainers
 @SpringBootTest(properties={"identity.enabled=true","identity.otp-secret=synthetic-test-key-not-for-production-123","identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456"})
 @AutoConfigureMockMvc @ActiveProfiles("test")
 class ContentManagementTest {
     @Container static final PostgreSQLContainer<?> db=new PostgreSQLContainer<>("postgres:17-alpine");
     @DynamicPropertySource static void config(DynamicPropertyRegistry r){r.add("DB_URL",db::getJdbcUrl);r.add("DB_USERNAME",db::getUsername);r.add("DB_PASSWORD",db::getPassword);}
-    @Autowired MockMvc mvc; @Autowired JdbcTemplate jdbc; @Autowired ObjectMapper json;
+    @Autowired MockMvc mvc; @MockitoSpyBean JdbcTemplate jdbc; @Autowired ObjectMapper json;
     @Autowired com.laoban.ingestion.application.port.in.ImportWorker worker;
     record Actor(UUID id,String token){}
     Actor actor(String role)throws Exception{
@@ -104,6 +108,29 @@ class ContentManagementTest {
         postAdmin(admin,"words/"+id+"/remove-from-draft",Map.of("draftId",draft,"expectedRevisionNo",2),204);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?",Long.class,UUID.fromString(id))).isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE word_id=?",Long.class,UUID.fromString(id))).isZero();
+    }
+    @Test void vocabularyListAndRevisionHistoryBatchLoadRelatedRows()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();
+        var first=postAdmin(admin,"words",word(draft),201);
+        var secondWord=new HashMap<>(word(draft));secondWord.put("hanzi","学习者");secondWord.put("pinyin","xué xí zhě");secondWord.put("meaningVi","Người học");
+        postAdmin(admin,"words",secondWord,201);
+
+        clearInvocations(jdbc);
+        mvc.perform(get("/api/v1/admin/words").param("draftId",draft).param("size","20").header("Authorization","Bearer "+admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(2))
+            .andExpect(jsonPath("$.items[0].examples.length()").value(1));
+        verify(jdbc,times(1)).query(contains("FROM word_revision_examples"),any(RowMapper.class),any(Object[].class));
+        verify(jdbc,times(1)).query(contains("FROM release_word_topics"),any(RowMapper.class),any(Object[].class));
+        verify(jdbc,times(1)).query(contains("FROM word_character_links"),any(RowMapper.class),any(Object[].class));
+
+        String wordId=first.get("id").asText();
+        var update=new HashMap<>(word(draft));update.put("expectedRevisionNo",1);update.put("meaningVi","Học hỏi");
+        mvc.perform(patch("/api/v1/admin/words/"+wordId).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(update))).andExpect(status().isOk());
+        clearInvocations(jdbc);
+        mvc.perform(get("/api/v1/admin/words/"+wordId+"/revisions").param("draftId",draft).header("Authorization","Bearer "+admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(2))
+            .andExpect(jsonPath("$.items[0].revision.examples.length()").value(1));
+        verify(jdbc,times(1)).query(contains("FROM word_revision_examples"),any(RowMapper.class),any(Object[].class));
     }
     @Test void characterLinksPinRevisionAndRepeatedPositions()throws Exception{
         var admin=actor("ADMIN");var level=newLevel(admin);String draft=level.get("draftId").asText();
