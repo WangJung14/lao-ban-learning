@@ -23,4 +23,7 @@ Reviewed CatalogController, CatalogReadRepository, SearchNormalizer, V2 migratio
 - Remaining risks: normalized fields are manually populated for fixtures; admin writers must use consistent normalization; published revisions and taxonomy immutability must be enforced before write APIs; substring scan benchmark before 10k words; no complete audit of dependency vulnerabilities; cross-level revision policy unresolved.
 
 ## Next gate
-Identity local/test opt-in implementation: see docs/api/IDENTITY_IMPLEMENTATION.md and IDENTITY_TEST_GUIDE.md. Production auth and admin writes remain blocked until the open policies are approved. No real Hanzii data or secrets in this public repository.
+Identity local/test opt-in implementation: see docs/api/IDENTITY_IMPLEMENTATION.md and IDENTITY_TEST_GUIDE.md. Local/test ADMIN draft writes use SQL operator promotion; production auth and admin writes remain blocked until remaining production policies are approved. No real Hanzii data or secrets in this public repository.
+
+## BE-05/06 implementation
+See docs/database/CONTENT_MANAGEMENT.md, docs/api/CONTENT_MANAGEMENT.md and docs/sprint/CONTENT_MANAGEMENT_TEST_GUIDE.md. Local/test managed draft CRUD, revisions, CREATE_ONLY import and audit. Publishing, production gate and remaining limitations are documented; CI/UAT required before merge.

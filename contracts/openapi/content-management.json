@@ -2,7 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Content management (local/test)",
-    "version": "0.1.0"
+    "version": "1.0.0",
+    "description": "BE-05/06 local/test only. Bearer ADMIN. Managed draft content never changes public catalog; publishing deferred. PATCH replaces editable fields and requires rowVersion or expectedRevisionNo. Import staging intentionally accepts invalid rows for diagnostic validation; valid raw item schema is contracts/schemas/content-import.schema.json."
   },
   "components": {
     "securitySchemes": {

@@ -1,13 +1,21 @@
 {
   "info": {
-    "name": "Content management local",
+    "name": "Content management local — BE-05/06",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Register and verify an account then operator promotes it in SQL. Login again; supply admin access token. Run individual requests."
+    "description": "Manual UAT. Set admin credentials privately; register/verify account and operator promotes via SQL. Run main requests in order, poll job as needed. Optional state-dependent requests individually, never run all folders blindly. Synthetic data only. Do not export populated tokens/passwords."
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8080"
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
     },
     {
       "key": "accessToken",
@@ -18,8 +26,24 @@
       "value": ""
     },
     {
+      "key": "curriculumCode",
+      "value": ""
+    },
+    {
+      "key": "curriculumVersion",
+      "value": "demo-1"
+    },
+    {
+      "key": "curriculumRowVersion",
+      "value": "1"
+    },
+    {
       "key": "levelId",
       "value": ""
+    },
+    {
+      "key": "levelRowVersion",
+      "value": "1"
     },
     {
       "key": "draftId",
@@ -30,12 +54,24 @@
       "value": ""
     },
     {
+      "key": "topicRowVersion",
+      "value": "1"
+    },
+    {
       "key": "wordId",
       "value": ""
     },
     {
+      "key": "wordRevision",
+      "value": "1"
+    },
+    {
       "key": "characterId",
       "value": ""
+    },
+    {
+      "key": "characterRevision",
+      "value": "1"
     },
     {
       "key": "jobId",
@@ -44,406 +80,1260 @@
     {
       "key": "importKey",
       "value": ""
+    },
+    {
+      "key": "auditId",
+      "value": ""
+    },
+    {
+      "key": "legacyLevelId",
+      "value": "00000000-0000-4000-8000-000000000002"
     }
   ],
   "item": [
     {
-      "name": "Create curriculum",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/curriculums",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"code\": \"HSK\",\n  \"name\": \"HSK demo\",\n  \"version\": \"demo-1\",\n  \"description\": \"Synthetic\"\n}"
-        }
-      },
-      "event": [
+      "name": "Main workflow — run individually",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
-              "if(pm.response.code===201)pm.collectionVariables.set(\"curriculumId\",pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "List curriculums",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/v1/admin/curriculums",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          }
-        ]
-      }
-    },
-    {
-      "name": "Create level",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/levels",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
+          "name": "Admin login",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "description": ""
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"curriculumId\": \"{{curriculumId}}\",\n  \"code\": \"HSK1\",\n  \"name\": \"HSK 1\",\n  \"description\": \"Synthetic\",\n  \"sortOrder\": 1,\n  \"targetVocabularyCount\": 504\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
-              "if(pm.response.code===201){pm.collectionVariables.set(\"levelId\",pm.response.json().id);pm.collectionVariables.set(\"draftId\",pm.response.json().draftId);}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Create topic",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/topics",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"levelId\": \"{{levelId}}\",\n  \"draftId\": \"{{draftId}}\",\n  \"code\": \"FAMILY\",\n  \"name\": \"Gia đình\",\n  \"nameZh\": \"家庭\",\n  \"sortOrder\": 1\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
-              "if(pm.response.code===201)pm.collectionVariables.set(\"topicId\",pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Create vocabulary",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/words",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"hanzi\": \"爸爸\",\n  \"pinyin\": \"bàba\",\n  \"meaningVi\": \"Bố\",\n  \"partOfSpeech\": [\n    \"NOUN\"\n  ],\n  \"topicIds\": [\n    \"{{topicId}}\"\n  ],\n  \"examples\": [\n    {\n      \"hanzi\": \"我爱爸爸。\",\n      \"pinyin\": \"wǒ ài bàba\",\n      \"meaningVi\": \"Tôi yêu bố.\"\n    }\n  ]\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
-              "if(pm.response.code===201)pm.collectionVariables.set(\"wordId\",pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Create character",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/characters",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"hanzi\": \"爸\",\n  \"readings\": [\n    {\n      \"pinyin\": \"bà\",\n      \"meaningVi\": \"Bố\"\n    }\n  ],\n  \"strokeCount\": 8,\n  \"meaningVi\": \"Bố\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
-              "if(pm.response.code===201)pm.collectionVariables.set(\"characterId\",pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Link characters",
-      "request": {
-        "method": "PUT",
-        "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/characters",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedRevisionNo\": 1,\n  \"characters\": [\n    {\n      \"characterId\": \"{{characterId}}\",\n      \"position\": 0,\n      \"reading\": \"bà\"\n    },\n    {\n      \"characterId\": \"{{characterId}}\",\n      \"position\": 1,\n      \"reading\": \"bà\"\n    }\n  ]\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Word revision history",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/revisions?draftId={{draftId}}",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          }
-        ]
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Stage import",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/imports",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Idempotency-Key",
-            "value": "{{importKey}}"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"schemaVersion\": \"1.0\",\n  \"draftId\": \"{{draftId}}\",\n  \"mode\": \"CREATE_ONLY\",\n  \"source\": {\n    \"name\": \"synthetic-demo\",\n    \"licenseReference\": \"internal-demo\"\n  },\n  \"items\": [\n    {\n      \"hanzi\": \"你好\",\n      \"pinyin\": \"nǐ hǎo\",\n      \"meaning_vi\": \"Xin chào\"\n    }\n  ]\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if(!pm.collectionVariables.get(\"importKey\"))pm.collectionVariables.set(\"importKey\",pm.variables.replaceIn(\"{{$guid}}\"));"
-            ]
-          }
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"accessToken\",r.accessToken);}"
+                ]
+              }
+            }
+          ]
         },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"202\",()=>pm.response.to.have.status(202));",
-              "if(pm.response.code===202)pm.collectionVariables.set(\"jobId\",pm.response.json().id);"
-            ]
-          }
+          "name": "Create curriculum",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/curriculums",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{curriculumCode}}\",\n  \"name\": \"HSK synthetic {{curriculumCode}}\",\n  \"version\": \"{{curriculumVersion}}\",\n  \"description\": \"Local synthetic demo\"\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"curriculumCode\",\"DEMO_\"+pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g,\"\").slice(0,8).toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code===201){const r=pm.response.json();pm.collectionVariables.set(\"curriculumId\",r.id);pm.collectionVariables.set(\"curriculumRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List curriculums",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/curriculums?page=0&size=20",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get curriculum",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/curriculums/{{curriculumId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"curriculumRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update curriculum",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/admin/curriculums/{{curriculumId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{curriculumCode}}\",\n  \"name\": \"HSK synthetic {{curriculumCode}}\",\n  \"version\": \"{{curriculumVersion}}\",\n  \"description\": \"Updated synthetic\",\n  \"rowVersion\": {{curriculumRowVersion}}\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"curriculumRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create level and managed draft",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"curriculumId\": \"{{curriculumId}}\",\n  \"code\": \"HSK1\",\n  \"name\": \"HSK 1\",\n  \"description\": \"Synthetic\",\n  \"sortOrder\": 1,\n  \"targetVocabularyCount\": 504\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code===201){const r=pm.response.json();pm.collectionVariables.set(\"levelId\",r.id);pm.collectionVariables.set(\"draftId\",r.draftId);pm.collectionVariables.set(\"levelRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List levels",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/levels?curriculumId={{curriculumId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get level",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"levelRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update level draft",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"rowVersion\": {{levelRowVersion}},\n  \"name\": \"HSK 1\",\n  \"description\": \"Updated synthetic\",\n  \"sortOrder\": 1,\n  \"targetVocabularyCount\": 504\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"levelRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create topic",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/topics",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"levelId\": \"{{levelId}}\",\n  \"draftId\": \"{{draftId}}\",\n  \"code\": \"FAMILY\",\n  \"name\": \"Gia đình\",\n  \"nameZh\": \"家庭\",\n  \"description\": \"Synthetic\",\n  \"sortOrder\": 1\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code===201){const r=pm.response.json();pm.collectionVariables.set(\"topicId\",r.id);pm.collectionVariables.set(\"topicRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List topics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/topics?levelId={{levelId}}&draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get topic",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/topics/{{topicId}}?draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"topicRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update topic",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/admin/topics/{{topicId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"rowVersion\": {{topicRowVersion}},\n  \"code\": \"FAMILY\",\n  \"name\": \"Gia đình\",\n  \"nameZh\": \"家庭\",\n  \"description\": \"Updated synthetic\",\n  \"sortOrder\": 1\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"topicRowVersion\",r.rowVersion);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create word",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/words",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"hanzi\": \"爸爸\",\n  \"traditional\": \"爸爸\",\n  \"pinyin\": \"bàba\",\n  \"meaningVi\": \"Bố\",\n  \"meaningEn\": \"Father\",\n  \"partOfSpeech\": [\n    \"NOUN\"\n  ],\n  \"topicIds\": [\n    \"{{topicId}}\"\n  ],\n  \"examples\": [\n    {\n      \"hanzi\": \"我爱爸爸。\",\n      \"pinyin\": \"wǒ ài bàba\",\n      \"meaningVi\": \"Tôi yêu bố.\"\n    }\n  ],\n  \"notes\": \"Synthetic example\"\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code===201){const r=pm.response.json();pm.collectionVariables.set(\"wordId\",r.id);pm.collectionVariables.set(\"wordRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List words",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/words?draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get word",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}?draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"wordRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update word creates revision",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"hanzi\": \"爸爸\",\n  \"traditional\": \"爸爸\",\n  \"pinyin\": \"bàba\",\n  \"meaningVi\": \"Bố, cha\",\n  \"meaningEn\": \"Father\",\n  \"partOfSpeech\": [\n    \"NOUN\"\n  ],\n  \"topicIds\": [\n    \"{{topicId}}\"\n  ],\n  \"examples\": [\n    {\n      \"hanzi\": \"我爱爸爸。\",\n      \"pinyin\": \"wǒ ài bàba\",\n      \"meaningVi\": \"Tôi yêu bố.\"\n    }\n  ],\n  \"notes\": \"Synthetic example\",\n  \"expectedRevisionNo\": {{wordRevision}}\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"wordRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Public draft word must not exist",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/words/{{wordId}}",
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\",()=>pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create character (first run only)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/characters",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hanzi\": \"爸\",\n  \"readings\": [\n    {\n      \"pinyin\": \"bà\",\n      \"meaningVi\": \"Bố\"\n    }\n  ],\n  \"strokeCount\": 8,\n  \"meaningVi\": \"Bố\",\n  \"notes\": \"Synthetic\"\n}"
+            },
+            "description": "If 爸 already exists, use List characters/Get character and set characterId rather than creating a duplicate."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code===201){const r=pm.response.json();pm.collectionVariables.set(\"characterId\",r.id);pm.collectionVariables.set(\"characterRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List characters",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/characters",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get character",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/characters/{{characterId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"characterRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update character",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/admin/characters/{{characterId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"readings\": [\n    {\n      \"pinyin\": \"bà\",\n      \"meaningVi\": \"Bố\"\n    }\n  ],\n  \"strokeCount\": 8,\n  \"meaningVi\": \"Bố, cha\",\n  \"notes\": \"Synthetic\",\n  \"expectedRevisionNo\": {{characterRevision}}\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"characterRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Link repeated Han characters",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/characters",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedRevisionNo\": {{wordRevision}},\n  \"characters\": [\n    {\n      \"characterId\": \"{{characterId}}\",\n      \"position\": 0,\n      \"reading\": \"bà\"\n    },\n    {\n      \"characterId\": \"{{characterId}}\",\n      \"position\": 1,\n      \"reading\": \"bà\"\n    }\n  ]\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"wordRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revision history",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/revisions?draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revision detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/revisions/1?draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Compare revisions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/compare?from=1&to=2",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore as new revision",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/restore",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"revisionNo\": 1,\n  \"expectedRevisionNo\": {{wordRevision}},\n  \"reason\": \"Restore synthetic example\"\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.collectionVariables.set(\"wordRevision\",r.revisionNo);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stage import",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/imports",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{importKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaVersion\": \"1.0\",\n  \"draftId\": \"{{draftId}}\",\n  \"mode\": \"CREATE_ONLY\",\n  \"source\": {\n    \"name\": \"synthetic-demo\",\n    \"licenseReference\": \"internal-demo\"\n  },\n  \"items\": [\n    {\n      \"hanzi\": \"你好\",\n      \"pinyin\": \"nǐ hǎo\",\n      \"meaning_vi\": \"Xin chào\"\n    },\n    {\n      \"hanzi\": \"谢谢\",\n      \"pinyin\": \"xiè xie\",\n      \"meaning_vi\": \"Cảm ơn\"\n    }\n  ]\n}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"importKey\",pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\",()=>pm.response.to.have.status(202));",
+                  "if(pm.response.code===202){const r=pm.response.json();pm.collectionVariables.set(\"jobId\",r.id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List import jobs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/imports",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validate import",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/validate",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Validated\",()=>pm.expect(pm.response.json().status).to.eql(\"VALIDATED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Import diagnostics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/errors",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Queue apply",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/apply",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\",()=>pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Poll job until COMPLETED",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Run again until COMPLETED or FAILED. Local scheduler runs independently. Committed items are 0 until atomic commit."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Audit logs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/audit-logs?entityType=WORD&entityId={{wordId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200&&pm.response.json().items.length)pm.collectionVariables.set(\"auditId\",pm.response.json().items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Audit detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/audit-logs/{{auditId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "Validate import",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/validate",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          }
-        ]
-      },
-      "event": [
+      "name": "Optional state-dependent actions — run individually",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Import diagnostics",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/errors",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          }
-        ]
-      },
-      "event": [
+          "name": "Clone published demo level (once)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{legacyLevelId}}/drafts",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"managed-demo\"\n}"
+            },
+            "description": "Do not repeat if a managed draft already exists; use GET level to obtain its draftId."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Apply import",
-      "request": {
-        "method": "POST",
-        "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/apply",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          }
-        ]
-      },
-      "event": [
+          "name": "Remove word from draft",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/remove-from-draft",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedRevisionNo\": {{wordRevision}}\n}"
+            },
+            "description": "Use a disposable word; GET word first to refresh wordRevision."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"202\",()=>pm.response.to.have.status(202));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Poll import job",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          }
-        ]
-      },
-      "event": [
+          "name": "Archive empty topic",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/topics/{{topicId}}/archive",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"rowVersion\": {{topicRowVersion}}\n}"
+            },
+            "description": "Only when topic has no words; refresh rowVersion first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Audit logs",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/v1/admin/audit-logs?entityType=WORD",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{accessToken}}"
-          }
-        ]
-      },
-      "event": [
+          "name": "Archive empty never-published level",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/archive",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"rowVersion\": {{levelRowVersion}}\n}"
+            },
+            "description": "Use a separate empty level, not the populated main flow; refresh rowVersion."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
-            ]
-          }
+          "name": "Archive empty curriculum",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/curriculums/{{curriculumId}}/archive",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rowVersion\": {{curriculumRowVersion}}\n}"
+            },
+            "description": "Use a separate curriculum with no levels."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\",()=>pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry failed job",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/retry",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Set jobId to a retryable FAILED job, same validated draft version, fewer than three attempts."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\",()=>pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel uncommitted job",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Set jobId to a RECEIVED, VALIDATED, VALIDATION_FAILED, QUEUED or FAILED job; not PROCESSING or COMPLETED."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
