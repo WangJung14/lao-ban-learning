@@ -152,7 +152,8 @@
               "type": "string",
               "maxLength": 100,
               "default": ""
-            }
+            },
+            "description": "Literal substring; Hanzi, accent-insensitive Vietnamese and Pinyin (ignores Pinyin spaces). Blank lists all; nonblank input normalizing to blank returns 400."
           },
           {
             "name": "levelId",

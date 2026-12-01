@@ -59,6 +59,18 @@ class CatalogTest {
         mvc.perform(get("/api/v1/words").param("keyword","%")).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get("/api/v1/levels/00000000-0000-4000-8000-000000000999")).andExpect(status().isNotFound());
     }
+    @Test void queryBoundariesAndUnknownFilters() throws Exception {
+        mvc.perform(get("/api/v1/topics")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/topics").param("levelId","00000000-0000-4000-8000-000000000999")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/words").param("keyword","\u0301")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/words").param("keyword","a".repeat(101))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/words").param("keyword","' OR 1=1 --")).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/words").param("page","10001")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/words").param("page","10000").param("size","100")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(0)).andExpect(jsonPath("$.totalElements").value(20));
+        mvc.perform(get("/api/v1/words").param("levelId","00000000-0000-4000-8000-000000000999")).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/words").param("topicId","00000000-0000-4000-8000-000000000999")).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
     @Test void publicReadOnly() throws Exception {
         mvc.perform(post("/api/v1/words")).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/words")).andExpect(status().isForbidden());
