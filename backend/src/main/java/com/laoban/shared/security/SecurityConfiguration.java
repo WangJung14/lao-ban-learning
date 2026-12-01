@@ -30,7 +30,7 @@ public class SecurityConfiguration {
             var converter=new JwtAuthenticationConverter();converter.setJwtGrantedAuthoritiesConverter(roles);
             http.oauth2ResourceServer(o->o.jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter)));
             // These explicit JSON endpoints use bearer tokens or no authentication, never cookies.
-            http.csrf(c->c.ignoringRequestMatchers(PUBLIC_AUTH).ignoringRequestMatchers(PRIVATE_AUTH).ignoringRequestMatchers("/api/v1/admin/curriculums","/api/v1/admin/curriculums/**","/api/v1/admin/levels","/api/v1/admin/levels/**","/api/v1/admin/topics","/api/v1/admin/topics/**","/api/v1/admin/words","/api/v1/admin/words/**"));
+            http.csrf(c->c.ignoringRequestMatchers(PUBLIC_AUTH).ignoringRequestMatchers(PRIVATE_AUTH).ignoringRequestMatchers("/api/v1/admin/curriculums","/api/v1/admin/curriculums/**","/api/v1/admin/levels","/api/v1/admin/levels/**","/api/v1/admin/topics","/api/v1/admin/topics/**","/api/v1/admin/words","/api/v1/admin/words/**","/api/v1/admin/characters","/api/v1/admin/characters/**"));
         }
         return http.sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
@@ -41,7 +41,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST,PRIVATE_AUTH).hasAnyRole("USER","ADMIN")
                         .requestMatchers(HttpMethod.GET,"/api/v1/me").hasAnyRole("USER","ADMIN")
                         .requestMatchers(HttpMethod.GET,"/api/v1/admin/status").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/admin/curriculums","/api/v1/admin/curriculums/**","/api/v1/admin/levels","/api/v1/admin/levels/**","/api/v1/admin/topics","/api/v1/admin/topics/**","/api/v1/admin/words","/api/v1/admin/words/**").hasRole("ADMIN");
+                        .requestMatchers("/api/v1/admin/curriculums","/api/v1/admin/curriculums/**","/api/v1/admin/levels","/api/v1/admin/levels/**","/api/v1/admin/topics","/api/v1/admin/topics/**","/api/v1/admin/words","/api/v1/admin/words/**","/api/v1/admin/characters","/api/v1/admin/characters/**").hasRole("ADMIN");
                 }
                 a.anyRequest().denyAll();
             }).build();

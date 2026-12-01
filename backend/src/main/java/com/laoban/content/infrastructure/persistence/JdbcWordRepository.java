@@ -29,7 +29,7 @@ public class JdbcWordRepository implements WordRepository {
     }
     private WordDraft view(UUID draft,Row r){
         var topics=jdbc.query("SELECT topic_id FROM release_word_topics WHERE release_id=? AND word_id=? ORDER BY topic_id",(x,i)->x.getObject(1,UUID.class),draft,r.word());
-        return WordDraft.of(draft,revision(r),topics);
+        return WordDraft.of(draft,revision(r),topics,characterLinks(r.word(),r.revision()));
     }
     @Override public ContentPage<WordDraft> list(UUID draft,int page,int size){
         var rows=jdbc.query(SELECT+" ORDER BY w.word_id LIMIT ? OFFSET ?",this::row,draft,size,(long)page*size);
@@ -71,5 +71,13 @@ public class JdbcWordRepository implements WordRepository {
     @Override public void remove(UUID draft,UUID word){
         jdbc.update("DELETE FROM release_word_topics WHERE release_id=? AND word_id=?",draft,word);
         jdbc.update("DELETE FROM release_words WHERE release_id=? AND word_id=?",draft,word);
+    }
+    @Override public void insertCharacterLinks(UUID word,int revision,List<WordCharacterLink> links){
+        for(var link:links)jdbc.update("INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading) VALUES (?,?,?,?,?,?)",
+            word,revision,link.position(),link.characterId(),link.characterRevisionNo(),link.reading());
+    }
+    @Override public List<WordCharacterLink> characterLinks(UUID word,int revision){
+        return jdbc.query("SELECT character_id,character_revision_no,position,reading FROM word_character_links WHERE word_id=? AND revision_no=? ORDER BY position",
+            (r,i)->new WordCharacterLink(r.getObject(1,UUID.class),r.getInt(2),r.getInt(3),r.getString(4)),word,revision);
     }
 }

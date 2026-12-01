@@ -99,4 +99,16 @@ class ContentManagementTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?",Long.class,UUID.fromString(id))).isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE word_id=?",Long.class,UUID.fromString(id))).isZero();
     }
+    @Test void characterLinksPinRevisionAndRepeatedPositions()throws Exception{
+        var admin=actor("ADMIN");var level=newLevel(admin);String draft=level.get("draftId").asText();
+        var body=Map.of("hanzi","妈","traditional","媽","readings",List.of(Map.of("pinyin","mā","meaningVi","Mẹ")),"strokeCount",6,"meaningVi","Mẹ");
+        var character=postAdmin(admin,"characters",body,201);String cid=character.get("id").asText();
+        postAdmin(admin,"characters",body,409);
+        var word=postAdmin(admin,"words",Map.of("draftId",draft,"hanzi","妈妈","pinyin","māma","meaningVi","Mẹ"),201);String wid=word.get("id").asText();
+        var links=Map.of("draftId",draft,"expectedRevisionNo",1,"characters",List.of(Map.of("characterId",cid,"position",0,"reading","mā"),Map.of("characterId",cid,"position",1,"reading","mā")));
+        mvc.perform(put("/api/v1/admin/words/"+wid+"/characters").header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(links))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2)).andExpect(jsonPath("$.characters.length()").value(2));
+        var update=new HashMap<>(body);update.remove("hanzi");update.put("expectedRevisionNo",1);update.put("meaningVi","Mẹ, má");
+        mvc.perform(patch("/api/v1/admin/characters/"+cid).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(update))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2));
+        mvc.perform(get("/api/v1/admin/words/"+wid).param("draftId",draft).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.characters[0].characterRevisionNo").value(1));
+    }
 }

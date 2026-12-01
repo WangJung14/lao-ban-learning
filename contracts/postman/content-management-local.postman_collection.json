@@ -32,6 +32,10 @@
     {
       "key": "wordId",
       "value": ""
+    },
+    {
+      "key": "characterId",
+      "value": ""
     }
   ],
   "item": [
@@ -175,6 +179,71 @@
             "exec": [
               "pm.test(\"201\",()=>pm.response.to.have.status(201));",
               "if(pm.response.code===201)pm.collectionVariables.set(\"wordId\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create character",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/characters",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"hanzi\": \"爸\",\n  \"readings\": [\n    {\n      \"pinyin\": \"bà\",\n      \"meaningVi\": \"Bố\"\n    }\n  ],\n  \"strokeCount\": 8,\n  \"meaningVi\": \"Bố\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"201\",()=>pm.response.to.have.status(201));",
+              "if(pm.response.code===201)pm.collectionVariables.set(\"characterId\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Link characters",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/characters",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedRevisionNo\": 1,\n  \"characters\": [\n    {\n      \"characterId\": \"{{characterId}}\",\n      \"position\": 0,\n      \"reading\": \"bà\"\n    },\n    {\n      \"characterId\": \"{{characterId}}\",\n      \"position\": 1,\n      \"reading\": \"bà\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
             ]
           }
         }

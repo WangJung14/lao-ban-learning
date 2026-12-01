@@ -11,4 +11,6 @@ public interface WordRepository {
     void attach(UUID draft,UUID word,int revision);
     void replaceTopics(UUID draft,UUID level,UUID word,List<UUID> topics);
     void remove(UUID draft,UUID word);
+    void insertCharacterLinks(UUID word,int revision,List<WordCharacterLink> links);
+    List<WordCharacterLink> characterLinks(UUID word,int revision);
 }

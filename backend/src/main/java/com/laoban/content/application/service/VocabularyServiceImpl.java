@@ -41,7 +41,9 @@ public class VocabularyServiceImpl implements VocabularyService {
         return save(actor,level,id,content,ids,before);
     }
     private WordDraft save(UUID actor,LevelDraft level,UUID id,WordContent content,List<UUID> ids,WordDraft before){
-        UUID draft=level.draftId();int revision=words.append(id,content,actor);words.attach(draft,id,revision);
+        UUID draft=level.draftId();int revision=words.append(id,content,actor);
+        if(before!=null&&before.hanzi().equals(content.hanzi())&&before.pinyin().equals(content.pinyin()))words.insertCharacterLinks(id,revision,before.characters());
+        words.attach(draft,id,revision);
         words.replaceTopics(draft,level.id(),id,ids);drafts.bump(draft);var after=find(draft,id);
         audit.record(actor,before==null?"WORD_CREATED":"WORD_UPDATED","WORD",id,before,after,null);return after;
     }
