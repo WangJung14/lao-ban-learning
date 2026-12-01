@@ -36,6 +36,14 @@
     {
       "key": "characterId",
       "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "importKey",
+      "value": ""
     }
   ],
   "item": [
@@ -268,6 +276,52 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stage import",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/imports",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{importKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"schemaVersion\": \"1.0\",\n  \"draftId\": \"{{draftId}}\",\n  \"mode\": \"CREATE_ONLY\",\n  \"source\": {\n    \"name\": \"synthetic-demo\",\n    \"licenseReference\": \"internal-demo\"\n  },\n  \"items\": [\n    {\n      \"hanzi\": \"你好\",\n      \"pinyin\": \"nǐ hǎo\",\n      \"meaning_vi\": \"Xin chào\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if(!pm.collectionVariables.get(\"importKey\"))pm.collectionVariables.set(\"importKey\",pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"202\",()=>pm.response.to.have.status(202));",
+              "if(pm.response.code===202)pm.collectionVariables.set(\"jobId\",pm.response.json().id);"
             ]
           }
         }

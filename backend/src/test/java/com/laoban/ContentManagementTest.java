@@ -123,4 +123,22 @@ class ContentManagementTest {
         mvc.perform(get("/api/v1/admin/words/"+id+"/revisions").param("draftId",draft).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.items[0].currentDraft").value(true));
         postAdmin(admin,"words/"+id+"/restore",Map.of("draftId",draft,"revisionNo",1,"expectedRevisionNo",2,"reason","Stale"),409);
     }
+    Map<String,Object> importBody(String draft,List<?> items){
+        return Map.of("schemaVersion","1.0","draftId",draft,"mode","CREATE_ONLY","source",Map.of("name","synthetic","licenseReference","internal-demo"),"items",items);
+    }
+    JsonNode submit(Actor admin,UUID key,Object body,int expected)throws Exception{
+        var result=mvc.perform(post("/api/v1/admin/imports").header("Authorization","Bearer "+admin.token()).header("Idempotency-Key",key.toString()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
+        return result.isBlank()?null:json.readTree(result);
+    }
+    @Test void importStagingIsIdempotentAndDoesNotWriteVocabulary()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();UUID key=UUID.randomUUID();
+        var body=importBody(draft,List.of(Map.of("hanzi","你好","pinyin","nǐ hǎo","meaning_vi","Xin chào")));
+        var first=submit(admin,key,body,202);var second=submit(admin,key,body,202);
+        assertThat(first.get("id").asText()).isEqualTo(second.get("id").asText());
+        assertThat(first.get("status").asText()).isEqualTo("RECEIVED");
+        submit(admin,key,importBody(draft,List.of(Map.of("hanzi","谢谢"))),409);
+        submit(admin,UUID.randomUUID(),importBody(draft,List.of()),400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",Long.class,UUID.fromString(draft))).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM content_import_items WHERE job_id=?",Long.class,UUID.fromString(first.get("id").asText()))).isEqualTo(1L);
+    }
 }
