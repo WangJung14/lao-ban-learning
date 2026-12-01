@@ -41,6 +41,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST,PRIVATE_AUTH).hasAnyRole("USER","ADMIN")
                         .requestMatchers(HttpMethod.GET,"/api/v1/me").hasAnyRole("USER","ADMIN")
                         .requestMatchers(HttpMethod.GET,"/api/v1/admin/status").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET,"/api/v1/admin/audit-logs","/api/v1/admin/audit-logs/*").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/curriculums","/api/v1/admin/curriculums/**","/api/v1/admin/levels","/api/v1/admin/levels/**","/api/v1/admin/topics","/api/v1/admin/topics/**","/api/v1/admin/words","/api/v1/admin/words/**","/api/v1/admin/characters","/api/v1/admin/characters/**","/api/v1/admin/imports","/api/v1/admin/imports/**").hasRole("ADMIN");
                 }
                 a.anyRequest().denyAll();

@@ -422,6 +422,30 @@
           }
         }
       ]
+    },
+    {
+      "name": "Audit logs",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/audit-logs?entityType=WORD",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

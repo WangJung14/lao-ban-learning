@@ -212,4 +212,16 @@ class ContentManagementTest {
         assertThat(jdbc.queryForObject("SELECT status FROM content_import_jobs WHERE id=?",String.class,job)).isEqualTo("COMPLETED");
         assertThat(jdbc.queryForObject("SELECT attempt FROM content_import_jobs WHERE id=?",Integer.class,job)).isEqualTo(2);
     }
+    @Test void auditIsActorBoundFilterableAndAppendOnly()throws Exception{
+        var admin=actor("ADMIN");var user=actor("USER");var created=postAdmin(admin,"curriculums",curriculum(),201);String entity=created.get("id").asText();
+        mvc.perform(get("/api/v1/admin/audit-logs")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/audit-logs").header("Authorization","Bearer "+user.token())).andExpect(status().isForbidden());
+        var result=mvc.perform(get("/api/v1/admin/audit-logs").param("entityId",entity).param("actorId",admin.id().toString()).param("action","CURRICULUM_CREATED").header("Authorization","Bearer "+admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].actor.userId").value(admin.id().toString())).andExpect(jsonPath("$.items[0].actor.role").value("ADMIN"))
+            .andExpect(jsonPath("$.items[0].correlationId").isNotEmpty()).andReturn().getResponse().getContentAsString();
+        String id=json.readTree(result).get("items").get(0).get("id").asText();
+        mvc.perform(get("/api/v1/admin/audit-logs/"+id).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.after.id").value(entity));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->jdbc.update("DELETE FROM content_audit_logs WHERE id=?",UUID.fromString(id))).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        mvc.perform(get("/api/v1/admin/audit-logs/"+id).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk());
+    }
 }
