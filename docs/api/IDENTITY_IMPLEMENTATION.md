@@ -13,3 +13,6 @@ Request generic 202, verify OTP into a 5-minute HMAC-hashed one-time action toke
 
 ## Password change slice
 Authenticated current password proof, OTP and action grant tied to user + originating session. Only the current session may complete change; all sessions revoked after success. Reset and change tokens are not interchangeable. Request returns generic 400 for invalid proof/quota; valid resend cooldown returns 202. Login again after change.
+
+## Account deletion slice
+Soft delete: status DELETED, deleted_at set, password credential cleared; user ID/email row remains, sessions and outstanding OTP/grants revoked atomically. Current password and session-bound OTP/action grant required. Confirm is POST /api/v1/auth/account-deletion/confirm rather than DELETE with request body; explicit action for gateway compatibility. No restoration or email reuse until approved; no physical row deletion. Device cleanup remains mobile work, legal retention/anonymization remains a release gate. Only synthetic accounts for local testing.

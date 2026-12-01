@@ -66,6 +66,12 @@ public class AccountActionService {
         return verify(user.get(),purpose,session,otp,now);
     }
     @Transactional
+    public boolean confirmDeletion(UUID userId,UUID session,String raw,String ip){
+        Instant now=Instant.now();
+        if(!limits.quota("delete-confirm-ip",ip,60,now))return false;
+        return confirm(raw,Purpose.ACCOUNT_DELETION,userId,session,null,now);
+    }
+    @Transactional
     public boolean confirmChange(UUID userId,UUID session,String raw,String newPassword,String ip){
         Instant now=Instant.now();
         if(!IdentityCrypto.validPassword(newPassword) || !limits.quota("change-confirm-ip",ip,60,now))return false;
@@ -116,7 +122,11 @@ public class AccountActionService {
         var grant=grants.getFirst();
         if(grant.used() || !grant.expiry().isAfter(now) || !Objects.equals(expectedSession,grant.session()))return false;
         jdbc.update("UPDATE identity_action_grants SET consumed_at=? WHERE token_hash=?",ts(now),hash);
-        jdbc.update("UPDATE identity_users SET password_hash=?,updated_at=? WHERE id=?",passwords.encode(newPassword),ts(now),user.get().id());
+        if(purpose==Purpose.ACCOUNT_DELETION){
+            jdbc.update("UPDATE identity_users SET status='DELETED',deleted_at=?,updated_at=?,password_hash=NULL WHERE id=?",ts(now),ts(now),user.get().id());
+        }else{
+            jdbc.update("UPDATE identity_users SET password_hash=?,updated_at=? WHERE id=?",passwords.encode(newPassword),ts(now),user.get().id());
+        }
         revokeAll(user.get().id(),now);
         return true;
     }
