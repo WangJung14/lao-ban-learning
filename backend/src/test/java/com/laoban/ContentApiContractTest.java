@@ -85,6 +85,7 @@ class ContentApiContractTest {
                 if(apiPath>=0){
                     String path=raw.substring(apiPath).split("\\?",2)[0];
                     path=Pattern.compile("\\{\\{[^}]+\\}\\}").matcher(path).replaceAll("{id}");
+                    path=path.replaceAll("(/revisions/)\\d+$","$1{revisionNo}");
                     operations.add(request.path("method").asText().toUpperCase(Locale.ROOT)+" "+path);
                 }
             }
