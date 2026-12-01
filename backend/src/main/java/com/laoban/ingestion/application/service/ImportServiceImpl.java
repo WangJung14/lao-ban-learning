@@ -2,7 +2,7 @@ package com.laoban.ingestion.application.service;
 import com.laoban.ingestion.application.port.in.ImportService;
 import com.laoban.ingestion.application.port.out.*;
 import com.laoban.ingestion.domain.ImportJob;
-import com.laoban.content.application.port.out.DraftRepository;
+import com.laoban.content.application.port.in.DraftAccessService;
 import com.laoban.content.application.model.ContentPage;
 import com.laoban.content.domain.*;
 import com.laoban.audit.application.port.in.AuditService;
@@ -15,9 +15,9 @@ public class ImportServiceImpl implements ImportService {
     public static final int MAX_PAYLOAD=5*1024*1024;
     private final ImportRepository imports;
     private final ImportPayloadCodec codec;
-    private final DraftRepository drafts;
+    private final DraftAccessService drafts;
     private final AuditService audit;
-    public ImportServiceImpl(ImportRepository imports,ImportPayloadCodec codec,DraftRepository drafts,AuditService audit){this.imports=imports;this.codec=codec;this.drafts=drafts;this.audit=audit;}
+    public ImportServiceImpl(ImportRepository imports,ImportPayloadCodec codec,DraftAccessService drafts,AuditService audit){this.imports=imports;this.codec=codec;this.drafts=drafts;this.audit=audit;}
     @Override @Transactional
     public ImportJob submit(UUID actor,UUID key,byte[] payload){
         audit.requireAdmin(actor);
@@ -26,7 +26,7 @@ public class ImportServiceImpl implements ImportService {
         var existing=imports.byKey(actor,key);
         if(existing.isPresent())return replay(existing.get(),hash);
         var submission=codec.decode(payload);
-        drafts.find(submission.draftId(),true).orElseThrow(()->ContentException.missing("Managed draft not found"));
+        drafts.lockManagedDraft(submission.draftId());
         UUID id=UUID.randomUUID();
         if(!imports.insert(id,actor,key,hash,submission))return replay(imports.byKey(actor,key).orElseThrow(),hash);
         imports.stage(id,submission.rawItems());var job=get(id);

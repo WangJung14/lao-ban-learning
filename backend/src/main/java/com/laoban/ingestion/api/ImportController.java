@@ -18,6 +18,11 @@ public class ImportController {
     private static final int MAX_BYTES=5*1024*1024;
     private final ImportService service;
     public ImportController(ImportService service){this.service=service;}
+    // Documentation-only envelope; actual input is read with a hard byte limit.
+    public record Source(String name,String licenseReference){}
+    public record Envelope(String schemaVersion,UUID draftId,String mode,Source source,java.util.List<java.util.Map<String,Object>> items){}
+    @io.swagger.v3.oas.annotations.Operation(requestBody=@io.swagger.v3.oas.annotations.parameters.RequestBody(required=true,
+        content=@io.swagger.v3.oas.annotations.media.Content(mediaType="application/json",schema=@io.swagger.v3.oas.annotations.media.Schema(implementation=Envelope.class))))
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ImportJob> submit(@AuthenticationPrincipal Jwt jwt,@RequestHeader("Idempotency-Key") UUID key,HttpServletRequest request)throws IOException{
         if(request.getContentLengthLong()>MAX_BYTES)throw ContentException.invalid("Import payload too large");

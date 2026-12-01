@@ -30,6 +30,8 @@ class CatalogProductionTest {
         mvc.perform(get("/api/v1/status")).andExpect(status().isForbidden());
         mvc.perform(get("/v3/api-docs")).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/words")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/audit-logs")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/imports").contentType("application/json").content("{}")).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/status")).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/me")).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/auth/register").contentType("application/json").content("{\"email\":\"user@example.test\"}")).andExpect(status().isForbidden());

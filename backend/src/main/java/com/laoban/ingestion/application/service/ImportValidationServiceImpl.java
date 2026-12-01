@@ -4,7 +4,7 @@ import com.laoban.ingestion.application.port.out.*;
 import com.laoban.ingestion.application.model.ImportRowReport;
 import com.laoban.ingestion.domain.*;
 import com.laoban.content.application.port.in.VocabularyService;
-import com.laoban.content.application.port.out.DraftRepository;
+import com.laoban.content.application.port.in.DraftAccessService;
 import com.laoban.content.application.model.ContentPage;
 import com.laoban.content.domain.*;
 import com.laoban.audit.application.port.in.AuditService;
@@ -14,11 +14,11 @@ import java.util.*;
 @Service
 public class ImportValidationServiceImpl implements ImportValidationService {
     private final ImportRepository imports;
-    private final DraftRepository drafts;
+    private final DraftAccessService drafts;
     private final ImportRowCodec codec;
     private final VocabularyService vocabulary;
     private final AuditService audit;
-    public ImportValidationServiceImpl(ImportRepository imports,DraftRepository drafts,ImportRowCodec codec,VocabularyService vocabulary,AuditService audit){
+    public ImportValidationServiceImpl(ImportRepository imports,DraftAccessService drafts,ImportRowCodec codec,VocabularyService vocabulary,AuditService audit){
         this.imports=imports;this.drafts=drafts;this.codec=codec;this.vocabulary=vocabulary;this.audit=audit;
     }
     private ImportJob find(UUID id,boolean lock){return imports.find(id,lock).orElseThrow(()->ContentException.missing("Import job not found"));}
@@ -26,7 +26,7 @@ public class ImportValidationServiceImpl implements ImportValidationService {
     public ImportJob validate(UUID actor,UUID id){
         audit.requireAdmin(actor);var before=find(id,true);
         if(before.status()!=ImportJob.Status.RECEIVED)throw ContentException.conflict("Only received jobs may be validated");
-        var draft=drafts.find(before.draftId(),true).orElseThrow(()->ContentException.missing("Managed draft not found"));
+        var draft=drafts.lockManagedDraft(before.draftId());
         Set<WordContent.DuplicateKey> keys=new HashSet<>();Set<String> hanziSeen=new HashSet<>();
         int valid=0,invalid=0,warning=0;
         for(var staged:imports.items(id)){

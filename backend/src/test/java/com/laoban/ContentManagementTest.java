@@ -68,6 +68,11 @@ class ContentManagementTest {
         mvc.perform(patch("/api/v1/admin/levels/"+legacy).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(patchBody))).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("New private name"));
         mvc.perform(get("/api/v1/levels/"+legacy)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("HSK 1 · Demo"));
         postAdmin(admin,"levels/"+legacy+"/archive",Map.of("draftId",draftId,"rowVersion",2),409);
+        String wordId="00000000-0000-4000-8000-000000000108";
+        var edit=new HashMap<>(word(draftId));edit.put("expectedRevisionNo",1);edit.put("meaningVi","Private updated meaning");
+        mvc.perform(patch("/api/v1/admin/words/"+wordId).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(edit))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(3));
+        mvc.perform(get("/api/v1/words/"+wordId)).andExpect(status().isOk()).andExpect(jsonPath("$.meaningVi").value("Học tập"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->jdbc.update("UPDATE word_revisions SET meaning_vi='tampered' WHERE word_id=? AND revision_no=1",UUID.fromString(wordId))).isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
     JsonNode newLevel(Actor admin)throws Exception{
         var cur=postAdmin(admin,"curriculums",curriculum(),201);
@@ -223,5 +228,12 @@ class ContentManagementTest {
         mvc.perform(get("/api/v1/admin/audit-logs/"+id).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.after.id").value(entity));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->jdbc.update("DELETE FROM content_audit_logs WHERE id=?",UUID.fromString(id))).isInstanceOf(org.springframework.dao.DataAccessException.class);
         mvc.perform(get("/api/v1/admin/audit-logs/"+id).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk());
+    }
+    @Test void unsupportedRoutesAndInvalidStagingPayloadAreRejected()throws Exception{
+        var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();
+        postAdmin(admin,"words/"+UUID.randomUUID()+"/publish",Map.of(),403);
+        var body=importBody(draft,List.of(Map.of("hanzi","你好","pinyin","nǐ hǎo","meaning_vi","Invalid"+(char)0+"text")));
+        submit(admin,UUID.randomUUID(),body,400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM content_import_jobs WHERE draft_id=?",Long.class,UUID.fromString(draft))).isZero();
     }
 }

@@ -6,7 +6,7 @@ public final class ContentRules {
     public static String required(String value,int max,String field){
         if(value==null||value.isBlank())throw ContentException.invalid(field+" is required");
         String normalized=Normalizer.normalize(value.strip(),Normalizer.Form.NFC);
-        if(normalized.length()>max||normalized.codePoints().anyMatch(Character::isISOControl))throw ContentException.invalid("Invalid "+field);
+        if(normalized.length()>max||normalized.codePoints().anyMatch(cp->Character.isISOControl(cp)||(cp>=0xD800&&cp<=0xDFFF)))throw ContentException.invalid("Invalid "+field);
         return normalized;
     }
     public static String optional(String value,int max,String field){

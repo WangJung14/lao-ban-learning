@@ -3,7 +3,7 @@ import com.laoban.ingestion.application.port.in.ImportExecutionService;
 import com.laoban.ingestion.application.port.out.*;
 import com.laoban.ingestion.domain.ImportJob;
 import com.laoban.content.application.port.in.VocabularyService;
-import com.laoban.content.application.port.out.DraftRepository;
+import com.laoban.content.application.port.in.DraftAccessService;
 import com.laoban.content.domain.ContentException;
 import com.laoban.audit.application.port.in.AuditService;
 import org.springframework.stereotype.Service;
@@ -12,11 +12,11 @@ import java.util.*;
 @Service
 public class ImportExecutionServiceImpl implements ImportExecutionService {
     private final ImportRepository imports;
-    private final DraftRepository drafts;
+    private final DraftAccessService drafts;
     private final ImportRowCodec codec;
     private final VocabularyService vocabulary;
     private final AuditService audit;
-    public ImportExecutionServiceImpl(ImportRepository imports,DraftRepository drafts,ImportRowCodec codec,VocabularyService vocabulary,AuditService audit){
+    public ImportExecutionServiceImpl(ImportRepository imports,DraftAccessService drafts,ImportRowCodec codec,VocabularyService vocabulary,AuditService audit){
         this.imports=imports;this.drafts=drafts;this.codec=codec;this.vocabulary=vocabulary;this.audit=audit;
     }
     @Override @Transactional(propagation=Propagation.REQUIRES_NEW)
@@ -31,7 +31,7 @@ public class ImportExecutionServiceImpl implements ImportExecutionService {
         if(locked.isEmpty())return;
         var before=locked.get();UUID actor=before.applyActorId();
         audit.requireAdmin(actor);
-        var draft=drafts.find(before.draftId(),true).orElseThrow(()->ContentException.missing("Managed draft not found"));
+        var draft=drafts.lockManagedDraft(before.draftId());
         if(before.validatedDraftVersion()==null||draft.rowVersion()!=before.validatedDraftVersion()||before.invalidItems()!=0||before.validItems()!=before.totalItems())
             throw ContentException.conflict("Draft or validation changed");
         var rows=imports.items(before.id());
