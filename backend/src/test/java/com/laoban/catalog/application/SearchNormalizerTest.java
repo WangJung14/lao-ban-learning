@@ -1,4 +1,5 @@
 package com.laoban.catalog.application;
+import com.laoban.catalog.domain.SearchNormalizer;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;

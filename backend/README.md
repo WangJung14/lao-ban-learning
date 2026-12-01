@@ -11,4 +11,7 @@ Set a local-only password in deploy/.env before first start. Health: http://loca
 Local/test profiles seed 20 synthetic words; production has no seed and exposes only health and public catalog GET endpoints.
 To run Maven tests with Docker active: `cd backend; mvn -B verify`. Use Java 21.
 Import [Postman collection](../contracts/postman/catalog-local.postman_collection.json); run the whole collection against a clean local demo DB. Fixture counts are deliberate. Do not run against production.
-See [Backend-first roadmap](../docs/sprint/BACKEND_FIRST.md). Identity approval, Maven Wrapper, dependency review, content licensing remain open. No production deployment.
+See [Backend-first roadmap](../docs/sprint/BACKEND_FIRST.md). Identity production approval, Maven Wrapper, dependency review, content licensing remain open. No production deployment.
+
+## Identity local/test
+See [Identity local test guide](../docs/sprint/IDENTITY_TEST_GUIDE.md). Run PostgreSQL and Mailpit in Docker, Spring Boot with IntelliJ Java 21 and imported deploy/.env. Enable IDENTITY_ENABLED only locally and generate two independent random secrets. No need to rebuild backend container when running in IntelliJ. Production Identity remains disabled.

@@ -1,10 +1,8 @@
-# Sprint 2 readiness — Identity/Admin (draft)
-M02–M04 and A01: authentication remains blocked pending approval of email/password, verification/reset mail provider, refresh rotation, logout, admin bootstrap, offline expiry and account deletion. Proposed identity tables users/roles/user_roles/auth_sessions; hash passwords using Spring Security PasswordEncoder; store only hashed refresh token; never seed admin default password. Web cookie/CSRF policy and mobile secure token policy must be decided separately. A03–A05 CRUD draft only: GET/POST/PATCH /api/v1/admin/words, /admin/levels, /admin/topics, /admin/curriculums behind server RBAC; immutable published revisions; optimistic concurrency, validation and audit; no writes or authentication bypass implemented in S1. Final API and Flyway design pending review.
+# Identity/Admin review — implementation status
+Identity now has a local/test-only opt-in implementation: [IDENTITY_IMPLEMENTATION.md](IDENTITY_IMPLEMENTATION.md). This supersedes the earlier token-link proposal with six-digit email OTP and soft deletion. See [OpenAPI](../../contracts/openapi/identity.json), [Postman](../../contracts/postman/identity-local.postman_collection.json) and [local test guide](../sprint/IDENTITY_TEST_GUIDE.md).
 
-## Backend-first proposal — requires approval (not implemented)
-- Email/password registration, verify email before normal login; email-based single-use reset. Provider and delivery policy TBD. No plaintext passwords or tokens in logs.
-- USER assigned server-side at registration; ADMIN provisioned out-of-band by operator, no self-upgrade or default password. Draft CRUD denied until RBAC is tested.
-- JWT access token short-lived (proposed 15 minutes), opaque random refresh token hashed at rest (proposed 30-day absolute expiry). Rotation is atomic, detect replay and revoke session family; logout and reset revoke sessions. Decide immediate JWT revocation vs bounded expiry before implementation.
-- Mobile: SecureStore; offline access duration and account deletion local cleanup TBD. Admin browser: separate cookie/CSRF policy, no long-lived token in localStorage; decide transport before integration.
-- Password hashing via Spring Security adaptive encoder; rate limits, generic login/reset errors, unique normalized email; secure secrets from runtime config. No production mail stub or verification bypass.
-- Draft API: POST /api/v1/auth/register, /login, /refresh, /logout, /password-reset/request, /password-reset/confirm, /verify-email; GET /api/v1/me; DELETE /api/v1/me subject to approved deletion rules. Final schema and OpenAPI follow approval.
+## Still blocked for production
+- OPEN-01: production SMTP, offline session lifetime/device cleanup, secure admin provisioning, email reuse/restore, privacy retention/anonymization, browser cookie/CSRF. Local policy uses immediate access revocation and a 30-day refresh family; no offline grant yet.
+- Production abuse prevention, durable email delivery/retry/outbox, key rotation, session/OTP/rate-window retention cleanup, privacy and security review. Local fixed-window quotas are not production distributed protection.
+- Admin CRUD remains denied; only local ADMIN status probe is available. No default account, no self-role elevation. Draft management needs schema/revision/audit review before writes.
+- No client implementation in mobile/ or admin-web/. No deployment. Catalog GET remains public.

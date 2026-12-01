@@ -9,3 +9,7 @@
 - UI hiển thị 老板, Modern Chinese Minimalism; token gốc giữ tại design system; không sao chép thương hiệu Duolingo.
 
 - Backend-first (2026-12-01): giữ nguyên mobile/ và admin-web/ cho đến khi backend/API được nghiệm thu; mỗi module có OpenAPI, Postman và automated tests. CI frontend hiện hữu vẫn chạy, không bypass.
+
+- Mỗi nghiệp vụ là một commit nhỏ theo format `feat : login`, `fix : ...`; commit bao gồm implementation, JUnit tests và contract liên quan; CI không bypass; không gộp toàn bộ module vào một commit.
+
+- Backend package-by-feature: mỗi module nghiệp vụ có api, application (port/in service interfaces, port/out adapter contracts, service implementations, model), domain (business rules/value objects), infrastructure (persistence/security/mail). Controller constructor inject input interface; không inject implementation, repository, JdbcTemplate hay mailer. SQL/JWT encoding/SMTP nằm trong adapters. Application sở hữu transaction, domain không phụ thuộc Spring. ArchUnit kiểm tra ranh giới khi CI. Không tạo interface vô nghĩa cho helper nội bộ hoặc probe không có nghiệp vụ.

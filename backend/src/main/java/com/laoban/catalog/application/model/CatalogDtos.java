@@ -1,4 +1,4 @@
-package com.laoban.catalog.api;
+package com.laoban.catalog.application.model;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,3 +14,4 @@ public final class CatalogDtos {
     public record TopicRef(UUID id, String name) {}
     public record Page(List<Word> items, int page, int size, long totalElements, long totalPages) {}
 }
+

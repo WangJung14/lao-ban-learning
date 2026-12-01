@@ -14,11 +14,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+  mailpit:
+    image: ghcr.io/axllent/mailpit:v1.33.1
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
   backend:
     build:
       context: ../backend
     environment:
       SPRING_PROFILES_ACTIVE: local
+      IDENTITY_ENABLED: ${IDENTITY_ENABLED:-false}
+      IDENTITY_OTP_SECRET: ${IDENTITY_OTP_SECRET:-}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-no-reply@laoban.test}
+      LOCAL_SERVER_ADDRESS: 0.0.0.0
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-laoban}
       DB_USERNAME: ${POSTGRES_USER:-laoban}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}

@@ -1,4 +1,4 @@
-package com.laoban.catalog.application;
+package com.laoban.catalog.domain;
 
 import java.text.Normalizer;
 import java.util.Locale;
@@ -13,3 +13,4 @@ public final class SearchNormalizer {
         return normalize(value).replaceAll("\\s+", "");
     }
 }
+
