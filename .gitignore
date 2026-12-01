@@ -30,3 +30,9 @@ __pycache__/
 *.mp3
 *.wav
 *.zip
+
+# Expo generated native project
+/mobile/android/
+# JVM crash logs
+hs_err_pid*.log
+replay_pid*.log
