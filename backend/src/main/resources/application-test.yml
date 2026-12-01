@@ -16,3 +16,4 @@ identity:
   enabled: ${IDENTITY_ENABLED:false}
   otp-secret: ${IDENTITY_OTP_SECRET:}
   mail-from: ${MAIL_FROM:no-reply@laoban.test}
+  jwt-secret: ${IDENTITY_JWT_SECRET:}

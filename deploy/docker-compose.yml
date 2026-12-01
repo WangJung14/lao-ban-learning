@@ -26,6 +26,7 @@ services:
       SPRING_PROFILES_ACTIVE: local
       IDENTITY_ENABLED: ${IDENTITY_ENABLED:-false}
       IDENTITY_OTP_SECRET: ${IDENTITY_OTP_SECRET:-}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-}
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-laoban}
