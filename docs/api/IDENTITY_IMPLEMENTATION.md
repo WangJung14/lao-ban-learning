@@ -7,3 +7,6 @@ Access JWT 15 minutes, HMAC SHA-256 with independent key, DB-backed session chec
 
 ## Refresh slice
 30-day absolute session expiry; opaque 256-bit token, HMAC at rest; rotate atomically under user/session locks, replay revokes family, previous JWT invalid immediately. Access expiry capped at family expiry. V5 revokes pre-refresh sessions once. Client must serialize refresh calls. No offline authorization grant. Reuse policy and production cleanup still pending.
+
+## Password reset slice
+Request generic 202, verify OTP into a 5-minute HMAC-hashed one-time action token, confirm new password. User row lock serializes verification/confirmation; reset invalidates all sessions, pending OTPs and grants. No user status change or deleted account recovery. Rate limits local only, SMTP delivery failure generic. Test password reset with Mailpit and a synthetic account.
