@@ -1,4 +1,5 @@
 """Foundation validation of raw vocabulary input, not a final catalog contract."""
+
 import argparse
 import json
 import unicodedata
@@ -18,7 +19,9 @@ def validate(rows: object) -> list[str]:
         if any(not isinstance(row.get(k), str) or not row[k].strip() for k in required):
             issues.append(f"Row {i}: missing required text")
             continue
-        key = tuple(unicodedata.normalize("NFC", row[k].strip()).casefold() for k in required)
+        key = tuple(
+            unicodedata.normalize("NFC", row[k].strip()).casefold() for k in required
+        )
         if key in seen:
             issues.append(f"Row {i}: exact duplicate candidate")
         seen.add(key)

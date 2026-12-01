@@ -4,7 +4,10 @@ from laoban_pipeline.validate import validate
 
 class ValidationTests(unittest.TestCase):
     def test_valid(self):
-        self.assertEqual([], validate([{"hanzi": "你好", "pinyin": "nǐ hǎo", "meaning_vi": "Xin chào"}]))
+        self.assertEqual(
+            [],
+            validate([{"hanzi": "你好", "pinyin": "nǐ hǎo", "meaning_vi": "Xin chào"}]),
+        )
 
     def test_invalid(self):
         self.assertTrue(validate({"items": []}))

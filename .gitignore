@@ -36,3 +36,9 @@ __pycache__/
 # JVM crash logs
 hs_err_pid*.log
 replay_pid*.log
+
+# Pipeline local artifacts
+/data-pipeline/data/
+/data-pipeline/.pipeline/
+.ruff_cache/
+*.egg-info/

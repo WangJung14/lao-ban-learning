@@ -1,0 +1,16 @@
+[
+  {
+    "id": 1,
+    "hanzi": "你好",
+    "pinyin": "nǐ hǎo",
+    "meaning_vi": "Xin chào",
+    "meaning_en": "Hello"
+  },
+  {
+    "id": 2,
+    "hanzi": "谢谢",
+    "pinyin": "xiè xie",
+    "meaning_vi": "Cảm ơn",
+    "meaning_en": "Thank you"
+  }
+]
