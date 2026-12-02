@@ -38,6 +38,7 @@ public interface MediaRepository {
     boolean archive(UUID asset, long expectedVersion, UUID actor);
     Page<Reference> references(UUID asset, int page, int size);
 
+    com.laoban.media.application.model.MediaCoverage coverage(UUID level, UUID draft);
     List<WordLink> wordLinks(UUID word, int revision);
     List<CharacterLink> characterLinks(UUID character, int revision);
     void insertWordLink(WordLink link);
