@@ -138,7 +138,7 @@ def validate_evidence(value) -> None:
         elif isinstance(node, list):
             pending.extend((child, depth + 1) for child in node)
         elif isinstance(node, str) and (
-            "\\x00" in node or any(0xD800 <= ord(c) <= 0xDFFF for c in node)
+            chr(0) in node or any(0xD800 <= ord(c) <= 0xDFFF for c in node)
         ):
             raise PipelineError("Invalid Unicode in provenance")
     try:
