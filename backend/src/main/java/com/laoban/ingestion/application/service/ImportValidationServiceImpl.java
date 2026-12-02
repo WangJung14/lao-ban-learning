@@ -28,11 +28,21 @@ public class ImportValidationServiceImpl implements ImportValidationService {
         if(before.status()!=ImportJob.Status.RECEIVED)throw ContentException.conflict("Only received jobs may be validated");
         var draft=drafts.lockManagedDraft(before.draftId());
         Set<WordContent.DuplicateKey> keys=new HashSet<>();Set<String> hanziSeen=new HashSet<>();
+        Set<String> sourceIds = new HashSet<>();
         int valid=0,invalid=0,warning=0;
         for(var staged:imports.items(id)){
             List<ImportDiagnostic> errors=new ArrayList<>(),warnings=new ArrayList<>();
             try{
                 var row=codec.decode(staged.raw());
+                if (row.sourceId() != null) {
+                    if (!sourceIds.add(row.sourceId())) {
+                        errors.add(new ImportDiagnostic("sourceId", "DUPLICATE_SOURCE_ID",
+                            "Source ID occurs more than once in this batch"));
+                    } else if (imports.sourceMapping(before.sourceName(), row.sourceId()).isPresent()) {
+                        errors.add(new ImportDiagnostic("sourceId", "SOURCE_ID_EXISTS",
+                            "Source identity is already mapped; CREATE_ONLY cannot replace it"));
+                    }
+                }
                 if(!keys.add(row.content().duplicateKey()))errors.add(new ImportDiagnostic("item","DUPLICATE_IN_BATCH","Exact duplicate in batch"));
                 else{
                     var check=vocabulary.checkCreate(before.draftId(),row.content(),row.topicIds());

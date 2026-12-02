@@ -19,6 +19,12 @@ class QualityTests(unittest.TestCase):
             "items": [{"hanzi": "你", "pinyin": "nǐ", "meaning_vi": "Bạn"}],
         }
         require_valid_payload(payload)
-        payload["items"][0]["sourceId"] = "1"
+        payload["items"][0]["sourceId"] = "0001"
+        require_valid_payload(payload)
+        payload["items"][0]["sourceId"] = 1
+        with self.assertRaises(PipelineError):
+            require_valid_payload(payload)
+        payload["items"][0]["sourceId"] = "0001"
+        payload["items"][0]["unknownField"] = "1"
         with self.assertRaises(PipelineError):
             require_valid_payload(payload)

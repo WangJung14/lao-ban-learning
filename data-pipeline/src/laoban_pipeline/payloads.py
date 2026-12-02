@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -11,6 +13,8 @@ from .dataset import Diagnostic, PipelineError, Vocabulary
 from .deduplication import find_duplicates
 from .quality import DEFAULT_SCHEMA, require_valid_payload, validate_record
 from .reader import read_json, valid_source_id
+
+SOURCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 
 MAX_ITEMS = 1000
 MAX_BYTES = 5 * 1024 * 1024
@@ -82,7 +86,12 @@ def serialize(value: object) -> bytes:
 
 
 def build_item(record: Vocabulary, topics: dict[str, str]) -> dict:
+    if not isinstance(record.source_id, str) or not SOURCE_ID.fullmatch(
+        record.source_id
+    ):
+        raise PipelineError("Source ID must be 1–128 supported ASCII characters")
     item = {
+        "sourceId": record.source_id,
         "hanzi": record.hanzi,
         "pinyin": record.pinyin,
         "meaning_vi": record.meaning_vi,
@@ -108,7 +117,7 @@ def build_batches(
 ) -> list[Batch]:
     if not records or not 1 <= limit <= MAX_ITEMS:
         raise PipelineError("Invalid dataset or batch limit")
-    source_name = source_name.strip()
+    source_name = unicodedata.normalize("NFC", source_name.strip())
     license_reference = license_reference.strip()
     if not source_name or not license_reference:
         raise PipelineError("Source and license reference are required")

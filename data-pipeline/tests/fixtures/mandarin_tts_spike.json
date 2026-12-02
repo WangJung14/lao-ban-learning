@@ -1,0 +1,317 @@
+[
+  {
+    "id": "spike-01",
+    "category": "basic",
+    "hanzi": "你好",
+    "pinyin": "nǐ hǎo"
+  },
+  {
+    "id": "spike-02",
+    "category": "basic",
+    "hanzi": "谢谢",
+    "pinyin": "xièxie"
+  },
+  {
+    "id": "spike-03",
+    "category": "basic",
+    "hanzi": "学习",
+    "pinyin": "xuéxí"
+  },
+  {
+    "id": "spike-04",
+    "category": "basic",
+    "hanzi": "老师",
+    "pinyin": "lǎoshī"
+  },
+  {
+    "id": "spike-05",
+    "category": "basic",
+    "hanzi": "学生",
+    "pinyin": "xuésheng"
+  },
+  {
+    "id": "spike-06",
+    "category": "basic",
+    "hanzi": "学校",
+    "pinyin": "xuéxiào"
+  },
+  {
+    "id": "spike-07",
+    "category": "basic",
+    "hanzi": "苹果",
+    "pinyin": "píngguǒ"
+  },
+  {
+    "id": "spike-08",
+    "category": "basic",
+    "hanzi": "飞机",
+    "pinyin": "fēijī"
+  },
+  {
+    "id": "spike-09",
+    "category": "basic",
+    "hanzi": "医院",
+    "pinyin": "yīyuàn"
+  },
+  {
+    "id": "spike-10",
+    "category": "basic",
+    "hanzi": "电脑",
+    "pinyin": "diànnǎo"
+  },
+  {
+    "id": "spike-11",
+    "category": "basic",
+    "hanzi": "工作",
+    "pinyin": "gōngzuò"
+  },
+  {
+    "id": "spike-12",
+    "category": "basic",
+    "hanzi": "喝水",
+    "pinyin": "hē shuǐ"
+  },
+  {
+    "id": "spike-13",
+    "category": "basic",
+    "hanzi": "吃饭",
+    "pinyin": "chī fàn"
+  },
+  {
+    "id": "spike-14",
+    "category": "basic",
+    "hanzi": "今天",
+    "pinyin": "jīntiān"
+  },
+  {
+    "id": "spike-15",
+    "category": "basic",
+    "hanzi": "明天",
+    "pinyin": "míngtiān"
+  },
+  {
+    "id": "spike-16",
+    "category": "tones",
+    "hanzi": "妈",
+    "pinyin": "mā",
+    "phonemes": "ㄇㄚ1"
+  },
+  {
+    "id": "spike-17",
+    "category": "tones",
+    "hanzi": "麻",
+    "pinyin": "má",
+    "phonemes": "ㄇㄚ2"
+  },
+  {
+    "id": "spike-18",
+    "category": "tones",
+    "hanzi": "马",
+    "pinyin": "mǎ",
+    "phonemes": "ㄇㄚ3"
+  },
+  {
+    "id": "spike-19",
+    "category": "tones",
+    "hanzi": "骂",
+    "pinyin": "mà",
+    "phonemes": "ㄇㄚ4"
+  },
+  {
+    "id": "spike-20",
+    "category": "tones",
+    "hanzi": "吗",
+    "pinyin": "ma",
+    "phonemes": "ㄇㄚ5"
+  },
+  {
+    "id": "spike-21",
+    "category": "tones",
+    "hanzi": "书",
+    "pinyin": "shū"
+  },
+  {
+    "id": "spike-22",
+    "category": "tones",
+    "hanzi": "鱼",
+    "pinyin": "yú"
+  },
+  {
+    "id": "spike-23",
+    "category": "tones",
+    "hanzi": "雨",
+    "pinyin": "yǔ"
+  },
+  {
+    "id": "spike-24",
+    "category": "tones",
+    "hanzi": "四",
+    "pinyin": "sì"
+  },
+  {
+    "id": "spike-25",
+    "category": "tones",
+    "hanzi": "女",
+    "pinyin": "nǚ"
+  },
+  {
+    "id": "spike-26",
+    "category": "polyphonic",
+    "hanzi": "行",
+    "pinyin": "xíng",
+    "phonemes": "ㄒ应2"
+  },
+  {
+    "id": "spike-27",
+    "category": "polyphonic",
+    "hanzi": "行",
+    "pinyin": "háng",
+    "phonemes": "ㄏㄤ2"
+  },
+  {
+    "id": "spike-28",
+    "category": "polyphonic",
+    "hanzi": "乐",
+    "pinyin": "lè",
+    "phonemes": "ㄌㄜ4"
+  },
+  {
+    "id": "spike-29",
+    "category": "polyphonic",
+    "hanzi": "乐",
+    "pinyin": "yuè",
+    "phonemes": "月4"
+  },
+  {
+    "id": "spike-30",
+    "category": "polyphonic",
+    "hanzi": "长",
+    "pinyin": "cháng",
+    "phonemes": "ㄔㄤ2"
+  },
+  {
+    "id": "spike-31",
+    "category": "polyphonic",
+    "hanzi": "长",
+    "pinyin": "zhǎng",
+    "phonemes": "ㄓㄤ3"
+  },
+  {
+    "id": "spike-32",
+    "category": "polyphonic",
+    "hanzi": "重",
+    "pinyin": "zhòng",
+    "phonemes": "ㄓ中4"
+  },
+  {
+    "id": "spike-33",
+    "category": "polyphonic",
+    "hanzi": "重",
+    "pinyin": "chóng",
+    "phonemes": "ㄔ中2"
+  },
+  {
+    "id": "spike-34",
+    "category": "polyphonic",
+    "hanzi": "还",
+    "pinyin": "hái",
+    "phonemes": "ㄏㄞ2"
+  },
+  {
+    "id": "spike-35",
+    "category": "polyphonic",
+    "hanzi": "还",
+    "pinyin": "huán",
+    "phonemes": "ㄏ万2"
+  },
+  {
+    "id": "spike-36",
+    "category": "sandhi",
+    "hanzi": "一个",
+    "pinyin": "yī gè"
+  },
+  {
+    "id": "spike-37",
+    "category": "sandhi",
+    "hanzi": "不是",
+    "pinyin": "bù shì"
+  },
+  {
+    "id": "spike-38",
+    "category": "sandhi",
+    "hanzi": "很好",
+    "pinyin": "hěn hǎo"
+  },
+  {
+    "id": "spike-39",
+    "category": "sandhi",
+    "hanzi": "小狗",
+    "pinyin": "xiǎo gǒu"
+  },
+  {
+    "id": "spike-40",
+    "category": "sandhi",
+    "hanzi": "妈妈",
+    "pinyin": "māma"
+  },
+  {
+    "id": "spike-41",
+    "category": "sandhi",
+    "hanzi": "爸爸",
+    "pinyin": "bàba"
+  },
+  {
+    "id": "spike-42",
+    "category": "sandhi",
+    "hanzi": "朋友",
+    "pinyin": "péngyou"
+  },
+  {
+    "id": "spike-43",
+    "category": "sandhi",
+    "hanzi": "女儿",
+    "pinyin": "nǚ'ér"
+  },
+  {
+    "id": "spike-44",
+    "category": "sandhi",
+    "hanzi": "不对",
+    "pinyin": "bù duì"
+  },
+  {
+    "id": "spike-45",
+    "category": "sandhi",
+    "hanzi": "一年",
+    "pinyin": "yī nián"
+  },
+  {
+    "id": "spike-46",
+    "category": "sentence",
+    "hanzi": "我每天学习汉语。",
+    "pinyin": "wǒ měitiān xuéxí hànyǔ"
+  },
+  {
+    "id": "spike-47",
+    "category": "sentence",
+    "hanzi": "你叫什么名字？",
+    "pinyin": "nǐ jiào shénme míngzi"
+  },
+  {
+    "id": "spike-48",
+    "category": "sentence",
+    "hanzi": "我想喝水。",
+    "pinyin": "wǒ xiǎng hē shuǐ"
+  },
+  {
+    "id": "spike-49",
+    "category": "sentence",
+    "hanzi": "他在学校工作。",
+    "pinyin": "tā zài xuéxiào gōngzuò"
+  },
+  {
+    "id": "spike-50",
+    "category": "sentence",
+    "hanzi": "明天我们去北京。",
+    "pinyin": "míngtiān wǒmen qù běijīng"
+  }
+]

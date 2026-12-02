@@ -2,12 +2,14 @@
 
 Baseline develop 368d246. Python 3.11+, JSON, HTTPX, jsonschema, SQLite checkpoint.
 Local/test only. No direct PostgreSQL access, role elevation, media, crawler or publish.
+Task 03 extends this baseline with optional sourceId and immutable source mapping;
+see docs/database/SOURCE_ID_MAPPING.md. Existing checkpoints remain readable.
 Use synthetic fixtures; private source datasets and artifacts ignored by Git.
 
 ## Contracts and safety
 
 Raw JSON array: source id, hanzi, pinyin, meaning_vi, optional meaning_en.
-Preserve source row and id locally. NFC, strip/collapse whitespace; replace meaning
+Preserve source row locally and send source ID on new imports. NFC, strip/collapse whitespace; replace meaning
 line breaks with separators, reject other control characters; preserve tones.
 Exact duplicate candidates block; same Hanzi with different readings is allowed.
 Topic mapping is explicit operator-reviewed source ID to codes, not AI guesses.

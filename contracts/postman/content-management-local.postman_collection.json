@@ -912,7 +912,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"schemaVersion\": \"1.0\",\n  \"draftId\": \"{{draftId}}\",\n  \"mode\": \"CREATE_ONLY\",\n  \"source\": {\n    \"name\": \"synthetic-demo\",\n    \"licenseReference\": \"internal-demo\"\n  },\n  \"items\": [\n    {\n      \"hanzi\": \"你好\",\n      \"pinyin\": \"nǐ hǎo\",\n      \"meaning_vi\": \"Xin chào\"\n    },\n    {\n      \"hanzi\": \"谢谢\",\n      \"pinyin\": \"xiè xie\",\n      \"meaning_vi\": \"Cảm ơn\"\n    }\n  ]\n}"
+              "raw": "{\n  \"schemaVersion\": \"1.0\",\n  \"draftId\": \"{{draftId}}\",\n  \"mode\": \"CREATE_ONLY\",\n  \"source\": {\n    \"name\": \"synthetic-demo\",\n    \"licenseReference\": \"internal-demo\"\n  },\n  \"items\": [\n    {\n      \"hanzi\": \"你好\",\n      \"pinyin\": \"nǐ hǎo\",\n      \"meaning_vi\": \"Xin chào\",\n      \"sourceId\": \"1\"\n    },\n    {\n      \"hanzi\": \"谢谢\",\n      \"pinyin\": \"xiè xie\",\n      \"meaning_vi\": \"Cảm ơn\",\n      \"sourceId\": \"2\"\n    }\n  ]\n}"
             },
             "description": ""
           },
@@ -1063,6 +1063,34 @@
               }
             }
           ]
+        },
+        {
+          "name": "List committed source mappings",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/imports/{{jobId}}/mappings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "After job COMPLETED. Original revision IDs only."
+          }
+        },
+        {
+          "name": "Resolve source identity",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/imports/source-mappings?sourceName=synthetic-demo&sourceId=1",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Exact namespace and source ID; 404 if absent."
+          }
         },
         {
           "name": "Audit logs",

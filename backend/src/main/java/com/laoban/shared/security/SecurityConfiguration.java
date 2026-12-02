@@ -37,6 +37,8 @@ public class SecurityConfiguration {
         "/api/v1/admin/imports",
         "/api/v1/admin/imports/*",
         "/api/v1/admin/imports/*/errors",
+        "/api/v1/admin/imports/source-mappings",
+        "/api/v1/admin/imports/*/mappings",
         "/api/v1/admin/audit-logs",
         "/api/v1/admin/audit-logs/*"
     };
