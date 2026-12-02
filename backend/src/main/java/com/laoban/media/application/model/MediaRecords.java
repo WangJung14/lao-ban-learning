@@ -40,14 +40,13 @@ public final class MediaRecords {
 
     public record Reference(OwnerType ownerType, UUID ownerId, int revisionNo, UUID linkId, MediaType mediaType) {}
 
-    public record Page<T>(List<T> items, int page, int size, long totalElements) {
+    public record Page<T>(List<T> items, int page, int size, long totalElements, long totalPages) {
         public Page {
             items = List.copyOf(items);
         }
 
-        @com.fasterxml.jackson.annotation.JsonProperty("totalPages")
-        public long totalPages() {
-            return (totalElements + size - 1) / size;
+        public Page(List<T> items, int page, int size, long totalElements) {
+            this(items, page, size, totalElements, (totalElements + size - 1) / size);
         }
     }
 

@@ -43,6 +43,9 @@ class ModuleArchitectureTest {
     @ArchTest static final ArchRule mediaDoesNotUseContentInternals =
         noClasses().that().resideInAPackage("..media..").should().dependOnClassesThat()
             .resideInAnyPackage("..content.application.service..", "..content.infrastructure..", "..content.api..", "..content.domain..");
+    @ArchTest static final ArchRule mediaApplicationDoesNotSerializeJson =
+        noClasses().that().resideInAPackage("..media.application..").should().dependOnClassesThat()
+            .resideInAPackage("com.fasterxml.jackson..");
     @Test void businessControllersInjectOnlyInputInterfaces() {
         for (Class<?> controller : List.of(RegistrationController.class, LoginController.class,
                 PasswordResetController.class, PasswordChangeController.class, AccountDeletionController.class, CatalogController.class, com.laoban.content.api.CurriculumController.class, com.laoban.content.api.LevelController.class, com.laoban.content.api.TopicController.class, com.laoban.content.api.VocabularyController.class, com.laoban.content.api.CharacterController.class, com.laoban.content.api.RevisionController.class, com.laoban.ingestion.api.ImportController.class, com.laoban.ingestion.api.ImportValidationController.class, com.laoban.ingestion.api.ImportJobController.class, com.laoban.audit.api.AuditController.class, com.laoban.media.api.MediaUploadController.class, com.laoban.media.api.MediaAssetController.class, com.laoban.media.api.MediaAssociationController.class)) {

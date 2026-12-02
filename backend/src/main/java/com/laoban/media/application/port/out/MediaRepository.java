@@ -27,11 +27,13 @@ public interface MediaRepository {
     boolean complete(UUID upload, UUID asset);
     boolean fail(UUID upload, String code);
     boolean expire(UUID upload);
+    List<UUID> cleanupCandidates(UUID after, int limit);
 
     boolean insertObject(UUID id, StoredObject object);
     Optional<ObjectRow> object(StorageKey key);
     void insertAsset(UUID id, UUID object, UUID actor, MediaDeclaration declaration);
     Optional<AssetRow> asset(UUID id, boolean lock);
+    Optional<AssetRow> assetForPreview(UUID id);
     Page<AssetRow> assets(AssetFilter filter, int page, int size);
     boolean review(UUID asset, long expectedVersion, UUID actor, MediaAssetState.Review decision, String reason);
     boolean rights(UUID asset, long expectedVersion, UUID actor, MediaAssetState.Rights decision, String reason);
