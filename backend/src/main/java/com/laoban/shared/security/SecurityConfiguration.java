@@ -45,6 +45,8 @@ public class SecurityConfiguration {
         "/api/v1/admin/media/*/preview",
         "/api/v1/admin/media/*/references",
         "/api/v1/admin/levels/*/media-coverage",
+        "/api/v1/admin/words/*/media",
+        "/api/v1/admin/characters/*/media",
         "/api/v1/admin/audit-logs",
         "/api/v1/admin/audit-logs/*"
     };

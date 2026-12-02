@@ -119,6 +119,8 @@ class MediaSecurityAuditTest {
                 new EndpointCall("PUT", "/api/v1/admin/words/" + rand + "/images", Map.of("draftId", rand, "expectedRevisionNo", 1, "items", List.of()), null, false),
                 new EndpointCall("PUT", "/api/v1/admin/characters/" + rand + "/audio", Map.of("expectedRevisionNo", 1, "items", List.of()), null, false),
                 new EndpointCall("PUT", "/api/v1/admin/characters/" + rand + "/stroke-data", Map.of("expectedRevisionNo", 1, "items", List.of()), null, false),
+                new EndpointCall("GET", "/api/v1/admin/words/" + rand + "/media?draftId=" + rand, null, null, false),
+                new EndpointCall("GET", "/api/v1/admin/characters/" + rand + "/media", null, null, false),
                 new EndpointCall("GET", "/api/v1/admin/levels/" + rand + "/media-coverage?draftId=" + rand, null, null, false)
         );
 

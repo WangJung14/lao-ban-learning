@@ -153,10 +153,14 @@ class MediaRevisionCoverageE2EAuditTest {
         assertThat(tradChanged.get("revisionNo").asInt()).isEqualTo(7);
         assertThat(repository.wordLinks(wordId, 7)).isEmpty();
 
-        // Check WordDraft & RevisionView do NOT expose media fields (Gap verification)
-        var fetchedWord = call(admin, "GET", wPath + "?draftId=" + draft, null, 200);
-        assertThat(fetchedWord.has("audio")).isFalse();
-        assertThat(fetchedWord.has("images")).isFalse();
+        // Read current links after a potentially lost PUT response, plus historical revision.
+        var fetchedWord = call(admin, "GET", wPath + "/media?draftId=" + draft, null, 200);
+        var historical = call(admin, "GET", wPath + "/media?draftId=" + draft + "&revisionNo=6", null, 200);
+        assertThat(fetchedWord.get("revisionNo").asInt()).isGreaterThan(6);
+        assertThat(historical.get("revisionNo").asInt()).isEqualTo(6);
+        assertThat(historical.get("audio").size()).isGreaterThan(0);
+        assertThat(historical.get("images").size()).isGreaterThan(0);
+        call(admin, "GET", wPath + "/media?draftId=" + draft + "&revisionNo=99999", null, 404);
 
         // Restore rev 6 (rev 8), verify rev 6 media restored (manualAudio + img1)
         var restored = call(admin, "POST", wPath + "/restore",

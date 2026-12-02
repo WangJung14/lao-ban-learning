@@ -34,6 +34,18 @@ public class MediaAssociationController {
     public record CharacterAudio(@NotNull @Positive Integer expectedRevisionNo,@NotNull @Size(max=100) List<@NotNull @Valid AudioInput> items){}
     public record CharacterStroke(@NotNull @Positive Integer expectedRevisionNo,@NotNull @Size(max=1) List<@NotNull @Valid StrokeInput> items){}
     private static UUID actor(Jwt jwt){return UUID.fromString(jwt.getSubject());}
+    @GetMapping("/words/{id}/media")
+    public RevisionMediaView readWord(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+            @RequestParam UUID draftId, @RequestParam(required = false) Integer revisionNo) {
+        return service.readWord(actor(jwt), draftId, id, revisionNo);
+    }
+
+    @GetMapping("/characters/{id}/media")
+    public RevisionMediaView readCharacter(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+            @RequestParam(required = false) Integer revisionNo) {
+        return service.readCharacter(actor(jwt), id, revisionNo);
+    }
+
     @PutMapping("/words/{id}/audio") public RevisionMediaView wordAudio(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody WordAudio body){
         return service.wordAudio(actor(jwt),body.draftId(),id,body.expectedRevisionNo(),body.items().stream().map(AudioInput::value).toList());}
     @PutMapping("/words/{id}/images") public RevisionMediaView wordImages(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody WordImages body){

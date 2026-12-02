@@ -33,6 +33,13 @@ public class JdbcCharacterRepository implements CharacterRepository {
         if(lock&&jdbc.query("SELECT id FROM characters WHERE id=? FOR UPDATE",(r,i)->r.getObject(1,UUID.class),id).isEmpty())return Optional.empty();
         return jdbc.query(SELECT+" WHERE c.id=?",this::map,id).stream().findFirst();
     }
+    @Override
+    public Optional<CharacterRevision> revision(UUID id, int revisionNo) {
+        return jdbc.query("""
+            SELECT c.id,c.hanzi,r.* FROM characters c JOIN character_revisions r ON r.character_id=c.id
+            WHERE c.id=? AND r.revision_no=?
+            """, this::map, id, revisionNo).stream().findFirst();
+    }
     @Override public void insert(UUID id,String hanzi){
         try{jdbc.update("INSERT INTO characters(id,hanzi) VALUES (?,?)",id,hanzi);}
         catch(DuplicateKeyException e){throw ContentException.conflict("Character already exists");}

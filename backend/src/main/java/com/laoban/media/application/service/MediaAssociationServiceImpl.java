@@ -74,6 +74,32 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
             .map(l->new Audio(l.assetId(),l.reading(),l.locale(),l.isDefault())).toList(),List.of(),
             links.stream().filter(l->l.mediaType()==MediaType.STROKE_DATA).map(l->new Stroke(l.assetId(),l.strokeVersion())).toList());
     }
+    @Override
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public RevisionMediaView readWord(UUID actor, UUID draft, UUID word, Integer revisionNo) {
+        audit.requireAdmin(actor);
+        drafts.find(draft, false).orElseThrow(() -> missing("Managed draft not found"));
+        int current = words.currentRevision(draft, word).orElseThrow(() -> missing("Word not in draft"));
+        int revision = revisionNo == null ? current : revisionNo;
+        if (revision < 1) {
+            throw invalid("Revision number must be positive");
+        }
+        words.revision(word, revision).orElseThrow(() -> missing("Word revision not found"));
+        return wordView(word, revision, media.wordLinks(word, revision));
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public RevisionMediaView readCharacter(UUID actor, UUID character, Integer revisionNo) {
+        audit.requireAdmin(actor);
+        if (revisionNo != null && revisionNo < 1) {
+            throw invalid("Revision number must be positive");
+        }
+        var row = (revisionNo == null ? characters.latest(character, false) : characters.revision(character, revisionNo))
+            .orElseThrow(() -> missing("Character revision not found"));
+        return characterView(character, row.revisionNo(), media.characterLinks(character, row.revisionNo()));
+    }
+
     @Override @Transactional
     public RevisionMediaView wordAudio(UUID actor,UUID draft,UUID word,int expected,List<Audio> items){
         return word(actor,draft,word,expected,MediaType.AUDIO,items,List.of());

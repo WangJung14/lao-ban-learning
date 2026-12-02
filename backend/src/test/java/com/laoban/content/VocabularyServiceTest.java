@@ -10,7 +10,7 @@ import static org.mockito.Mockito.*;
 class VocabularyServiceTest {
     @Test void duplicateIsRejectedBeforeCreatingWordOrAudit(){
         var words=mock(WordRepository.class);var drafts=mock(DraftRepository.class);var topics=mock(TopicRepository.class);var audit=mock(AuditService.class);
-        var service=new VocabularyServiceImpl(words,drafts,topics,audit);
+        var service=new VocabularyServiceImpl(words,drafts,topics,audit, mock(com.laoban.media.application.port.in.RevisionMediaInheritance.class));
         UUID draft=UUID.randomUUID(),actor=UUID.randomUUID();
         var content=new WordContent("你好",null,"nǐ hǎo","Xin chào",null,null,null,null);
         when(drafts.find(draft,true)).thenReturn(Optional.of(new LevelDraft(UUID.randomUUID(),UUID.randomUUID(),"HSK1",draft,"HSK 1","",1,null,0,1,false)));

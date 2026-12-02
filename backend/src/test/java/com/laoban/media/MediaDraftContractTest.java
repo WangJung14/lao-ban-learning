@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MediaDraftContractTest {
 
     @Test
-    void plannedOperationsAreNotAdvertisedAsLiveAndRequireBearer() throws Exception {
+    void mediaDesignOperationsRequireBearer() throws Exception {
         var path = Path.of("..", "contracts/drafts/media-management.openapi.json");
         if (!Files.exists(path)) {
             path = Path.of("contracts/drafts/media-management.openapi.json");
@@ -35,6 +35,6 @@ class MediaDraftContractTest {
                 }
             }
         }
-        assertThat(operations).isEqualTo(16);
+        assertThat(operations).isEqualTo(18);
     }
 }

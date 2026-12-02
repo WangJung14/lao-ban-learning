@@ -1712,6 +1712,37 @@
           }
         }
       ]
+    },
+    {
+      "name": "Media reconciliation",
+      "item": [
+        {
+          "name": "Read word media",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/media?draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Read character media",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/characters/{{characterId}}/media",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
