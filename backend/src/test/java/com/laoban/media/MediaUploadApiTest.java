@@ -173,6 +173,9 @@ class MediaUploadApiTest {
             Map.of("assetId",audio,"reading","yù","locale","cmn","isDefault",true)));
         call(admin,"PUT",wordPath+"/audio",audioBody,409);
         approve(admin,audio);approve(admin,image);approve(admin,stroke);
+        var assets=call(admin,"GET",prefix+"/media?mediaType=IMAGE&sha256="+sha(picture)+"&size=1",null,200);
+        assertThat(assets.get("items").get(0).get("id").asText()).isEqualTo(image.toString());
+        assertThat(assets.get("totalPages").asInt()).isEqualTo(1);
         call(admin,"PUT",wordPath+"/audio",Map.of("draftId",draft,"expectedRevisionNo",1,"items",java.util.List.of(
             Map.of("assetId",audio,"reading","yú","locale","cmn","isDefault",true))),400);
         var attached=call(admin,"PUT",wordPath+"/audio",audioBody,200);
@@ -194,6 +197,10 @@ class MediaUploadApiTest {
         var charMedia=call(admin,"PUT",charPath+"/stroke-data",Map.of("expectedRevisionNo",2,"items",java.util.List.of(
             Map.of("assetId",stroke,"strokeVersion","fixture"))),200);
         assertThat(charMedia.get("audio").size()).isEqualTo(1);
+        var editedCharacter=call(admin,"PATCH",charPath,Map.of("expectedRevisionNo",3,"readings",
+            java.util.List.of(Map.of("pinyin","yù","meaningVi","Edited synthetic")),"meaningVi","Edited synthetic"),200);
+        assertThat(editedCharacter.get("revisionNo").asInt()).isEqualTo(4);
+        assertThat(repository.characterLinks(UUID.fromString(charId),4)).hasSize(2);
         call(admin,"PUT",wordPath+"/characters",Map.of("draftId",draft,"expectedRevisionNo",4,"characters",
             java.util.List.of(Map.of("characterId",charId,"position",0,"reading","yù"))),200);
         String coverage=prefix+"/levels/"+levelId+"/media-coverage?draftId="+draft;
@@ -216,6 +223,8 @@ class MediaUploadApiTest {
         call(admin,"POST",imagePath+"/archive",Map.of("reason","Synthetic archive","expectedRowVersion",3),200);
         mvc.perform(get(imagePath+"/preview").header("Authorization","Bearer "+admin)).andExpect(status().isConflict());
         assertThat(call(admin,"GET",coverage,null,200).get("wordsWithImages").asInt()).isZero();
+        var changedReading=call(admin,"PATCH",wordPath,Map.of("draftId",draft,"expectedRevisionNo",restored.get("revisionNo").asInt(),"hanzi","龥","pinyin","yú","meaningVi","Changed synthetic"),200);
+        assertThat(repository.wordLinks(UUID.fromString(wordId),changedReading.get("revisionNo").asInt())).isEmpty();
     }
 
     private UUID uploadFixture(String admin,byte[] bytes,String format,String source,String reference)throws Exception{

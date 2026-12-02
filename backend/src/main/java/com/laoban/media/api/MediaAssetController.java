@@ -39,10 +39,9 @@ public class MediaAssetController {
     @GetMapping("/{id}/preview") public ResponseEntity<byte[]> preview(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){
         var preview=service.preview(actor(jwt),id);
         String mime=switch(preview.format()){case MP3->"audio/mpeg";case PNG->"image/png";case JPEG->"image/jpeg";case WEBP->"image/webp";case HANZI_WRITER_JSON->"application/json";};
-        return ResponseEntity.ok().contentType(MediaTypeForHttp(mime)).cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType(mime)).cacheControl(CacheControl.noStore())
             .header("X-Content-Type-Options","nosniff").contentLength(preview.bytes().length).body(preview.bytes());
     }
-    private static org.springframework.http.MediaType MediaTypeForHttp(String mime){return org.springframework.http.MediaType.parseMediaType(mime);}
     @PostMapping("/{id}/review") public AssetView review(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody Review body){
         return service.review(actor(jwt),id,body.expectedRowVersion(),body.decision(),body.reason());}
     @PostMapping("/{id}/rights") public AssetView rights(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody Rights body){

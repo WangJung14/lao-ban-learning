@@ -51,9 +51,9 @@ def main():
 
     email = input("ADMIN email: ").strip()
     password = getpass.getpass("ADMIN password: ")
-    token = call("POST", "/api/v1/auth/login", 200, {"email": email, "password": password})[
-        "accessToken"
-    ]
+    token = call(
+        "POST", "/api/v1/auth/login", 200, {"email": email, "password": password}
+    )["accessToken"]
     del password
     prefix = "/api/v1/admin"
     uploads = prefix + "/media/uploads"
@@ -168,8 +168,7 @@ def main():
     assert updated["revisionNo"] == 4
     refs = call("GET", media + "/" + audio + "/references")
     assert any(
-        row["ownerId"] == word["id"] and row["revisionNo"] == 4
-        for row in refs["items"]
+        row["ownerId"] == word["id"] and row["revisionNo"] == 4 for row in refs["items"]
     )
     print("PASS word media and revision inheritance")
 
