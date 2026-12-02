@@ -80,6 +80,8 @@ def decode_mp3(raw: bytes) -> None:
                 [
                     "ffprobe",
                     *common,
+                    "-select_streams",
+                    "a:0",
                     "-show_entries",
                     "stream=codec_name:format=duration",
                     "-of",

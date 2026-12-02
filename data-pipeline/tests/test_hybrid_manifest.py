@@ -47,7 +47,11 @@ class HybridManifestTest(unittest.TestCase):
         )
         self.rows = [
             {
-                "request": {"id": row.source_id, "hanzi": row.hanzi, "pinyin": row.pinyin},
+                "request": {
+                    "id": row.source_id,
+                    "hanzi": row.hanzi,
+                    "pinyin": row.pinyin,
+                },
                 "downloadStatus": "DOWNLOADED",
                 "selected": {"provider": "AUDIO_CMN", "blob": "b" * 40},
                 "sha256": self.digest,
