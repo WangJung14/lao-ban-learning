@@ -5,6 +5,28 @@ Use synthetic or authorized source data; do not commit private datasets,
 checkpoint, credentials, reports or audio. Raw JSON must be an array of objects
 with id, hanzi, pinyin, meaning_vi and optional meaning_en. Source ID is local.
 
+## Source identity mapping (Task 03)
+
+New imports preserve each prepared source ID in the optional `sourceId` field.
+Use one stable `--source` namespace per ID namespace (for a list whose IDs are
+local to HSK1, e.g. `hanzii-hsk1`; do not assume IDs are global). IDs are
+case-sensitive strings; leading zeros are preserved. CREATE_ONLY rejects
+already mapped IDs. Resume the original run rather than start a new import.
+No automatic update, merge, legacy backfill or dedup across namespaces.
+
+After a successful authorized local import, export mappings without writing
+to the backend:
+
+```powershell
+python -m laoban_pipeline source-map --run-id RUN_UUID
+```
+
+The report is saved under `.pipeline/reports/RUN_UUID/source-mappings.json`.
+It verifies the original job, source IDs, row numbers, Hanzi and Pinyin
+against the checkpoint, and records original revision and backend word UUID.
+Do not use old jobs without source IDs; reconcile explicitly instead.
+Do not commit the report or private dataset.
+
 ## Install (Windows PowerShell)
 ```powershell
 cd data-pipeline

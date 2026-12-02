@@ -122,7 +122,27 @@ def smoke() -> None:
             main(["resume", "--run-id", run_id, *options]) == 0,
             "Resume failed",
         )
+        require(
+            main(["source-map", "--run-id", run_id, *options]) == 0,
+            "Source mapping export failed",
+        )
+        import json
+
+        mappings = json.loads(
+            (root / "reports" / run_id / "source-mappings.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        require(mappings["count"] == 2, "Expected two source mappings")
+        require(
+            {row["sourceId"] for row in mappings["items"]} == {"1", "2"},
+            "Unexpected source IDs",
+        )
         words = list(client.pages("/api/v1/admin/words", {"draftId": draft}))
+        require(
+            {row["wordId"] for row in mappings["items"]} == {word["id"] for word in words},
+            "Source mapping UUIDs differ from committed vocabulary",
+        )
         require(len(words) == 2, "Expected exactly two committed words")
         require(
             {word["hanzi"] for word in words} == {"你好", "谢谢"},

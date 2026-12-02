@@ -17,6 +17,7 @@ from .prepare import prepare
 from .quality import DEFAULT_SCHEMA
 from .reader import read_json
 from .workflow import execute_run
+from .source_mapping import export_mappings
 
 
 def parser() -> argparse.ArgumentParser:
@@ -47,6 +48,10 @@ def parser() -> argparse.ArgumentParser:
     resume.add_argument("--run-id", required=True)
     resume.add_argument("--retry-failed", action="store_true")
     connection_options(resume)
+
+    mapping = commands.add_parser("source-map")
+    mapping.add_argument("--run-id", required=True)
+    connection_options(mapping)
 
     status = commands.add_parser("status")
     status.add_argument("--run-id", required=True)
@@ -197,6 +202,17 @@ def resume_command(args) -> int:
         return run_command(args, client, store, run)
 
 
+def source_map_command(args) -> int:
+    with BackendClient(args.base_url) as client, Checkpoint(args.checkpoint) as store:
+        run = store.get(uuid_text(args.run_id))
+        authenticate(client)
+        output = args.checkpoint.parent / "reports" / run.id / "source-mappings.json"
+        count = export_mappings(client, store, run, output)
+        print(f"Exported source mappings: {count}")
+        print(f"Local report: {output}")
+    return 0
+
+
 def status_command(args) -> int:
     with Checkpoint(args.checkpoint) as store:
         run = store.get(uuid_text(args.run_id))
@@ -214,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         "import": import_command,
         "resume": resume_command,
         "status": status_command,
+        "source-map": source_map_command,
         "media": media_command,
     }
     try:

@@ -145,7 +145,9 @@ class BackendClient:
         )
         self._accept_tokens(response)
 
-    def request(self, method: str, path: str, *, expected: int, **kwargs) -> dict:
+    def request(
+        self, method: str, path: str, *, expected: int, expect_array: bool = False, **kwargs
+    ) -> dict | list[dict]:
         for attempt in range(3):
             try:
                 response = self._send(method, path, authenticated=True, **kwargs)
@@ -162,6 +164,18 @@ class BackendClient:
                 continue
             if response.status_code != expected:
                 raise ApiError(response.status_code)
+            if expect_array:
+                try:
+                    rows = response.json()
+                except ValueError:
+                    raise PipelineError("Backend returned invalid JSON") from None
+                if (
+                    not isinstance(rows, list)
+                    or len(rows) > 1000
+                    or any(not isinstance(row, dict) for row in rows)
+                ):
+                    raise PipelineError("Invalid source mapping response")
+                return rows
             return self._object(response)
         raise PipelineError("Request retry limit exceeded")
 
@@ -240,6 +254,11 @@ class BackendClient:
             "POST",
             self.job_path(job_id) + "/" + action,
             expected=statuses[action],
+        )
+
+    def source_mappings(self, job_id: str) -> list[dict]:
+        return self.request(
+            "GET", self.job_path(job_id) + "/mappings", expected=200, expect_array=True
         )
 
     def diagnostics(self, job_id: str) -> list[dict]:
