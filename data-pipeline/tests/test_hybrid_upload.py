@@ -1,0 +1,120 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+from uuid import UUID
+
+from laoban_pipeline.client import UncertainRequest
+from laoban_pipeline.dataset import PipelineError
+from laoban_pipeline.media.hybrid.checkpoint import HybridCheckpoint
+from laoban_pipeline.media.hybrid.upload import upload_item
+
+UPLOAD = str(UUID(int=1))
+ASSET = str(UUID(int=2))
+OBJECT = str(UUID(int=3))
+DECLARATION = {
+    "format": "MP3",
+    "sizeBytes": 3,
+    "sha256": "a" * 64,
+    "sourceType": "NATIVE",
+    "provider": "AUDIO_CMN",
+    "sourceReference": "synthetic",
+    "licenseReference": "synthetic",
+    "provenance": {},
+}
+
+
+def upload(status):
+    return {
+        "id": UPLOAD,
+        "status": status,
+        "format": "MP3",
+        "sizeBytes": 3,
+        "sha256": DECLARATION["sha256"],
+        "assetId": ASSET if status == "COMPLETED" else None,
+    }
+
+
+class HybridUploadTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name).resolve() / "hybrid.sqlite"
+        self.client = Mock()
+        self.client.assets_by_digest.return_value = []
+        self.client.initialize.return_value = upload("INITIATED")
+        self.client.stage.return_value = upload("UPLOADED")
+        self.client.complete.return_value = upload("COMPLETED")
+        self.client.asset.return_value = {
+            **DECLARATION,
+            "id": ASSET,
+            "objectId": OBJECT,
+            "mediaType": "AUDIO",
+            "status": "READY",
+        }
+        self.client.preview_hash.return_value = DECLARATION["sha256"]
+
+    def run_item(self, *, retry=False):
+        with HybridCheckpoint(self.path) as store:
+            store.bind({"scope": "test"}, {"001": DECLARATION})
+            upload_item(
+                self.client, store, "001", DECLARATION, b"abc", retry_terminal=retry
+            )
+            return store.item("001")
+
+    def test_success_and_replay_does_not_write(self):
+        self.assertEqual(self.run_item()["asset_id"], ASSET)
+        self.assertEqual(self.run_item()["asset_id"], ASSET)
+        self.client.initialize.assert_called_once()
+        self.client.stage.assert_called_once()
+        self.client.complete.assert_called_once()
+
+    def test_lost_initialize_replays_same_key(self):
+        self.client.initialize.side_effect = [
+            UncertainRequest("lost"),
+            upload("INITIATED"),
+        ]
+        with self.assertRaises(UncertainRequest):
+            self.run_item()
+        self.assertEqual(self.run_item()["asset_id"], ASSET)
+        calls = self.client.initialize.call_args_list
+        self.assertEqual(calls[0].args, calls[1].args)
+
+    def test_lost_complete_reconciles_without_new_asset(self):
+        self.client.complete.side_effect = UncertainRequest("lost")
+        with self.assertRaises(UncertainRequest):
+            self.run_item()
+        self.client.upload.return_value = upload("COMPLETED")
+        self.assertEqual(self.run_item()["asset_id"], ASSET)
+        self.client.complete.assert_called_once()
+        self.client.initialize.assert_called_once()
+
+    def test_lost_stage_reconciles_and_restages(self):
+        self.client.stage.side_effect = [UncertainRequest("lost"), upload("UPLOADED")]
+        with self.assertRaises(UncertainRequest):
+            self.run_item()
+        self.client.upload.return_value = upload("UPLOADED")
+        self.assertEqual(self.run_item()["asset_id"], ASSET)
+        self.client.initialize.assert_called_once()
+        self.assertEqual(self.client.stage.call_count, 2)
+
+    def test_matching_asset_reused_but_multiple_are_conflict(self):
+        asset = self.client.asset.return_value
+        self.client.assets_by_digest.return_value = [asset, asset]
+        with self.assertRaises(PipelineError):
+            self.run_item()
+        self.client.assets_by_digest.return_value = [asset]
+        self.assertEqual(self.run_item()["asset_id"], ASSET)
+        self.client.initialize.assert_not_called()
+
+    def test_preview_failure_does_not_mark_asset_verified(self):
+        self.client.preview_hash.return_value = "b" * 64
+        with self.assertRaises(PipelineError):
+            self.run_item()
+        with HybridCheckpoint(self.path) as store:
+            self.assertIsNone(store.item("001")["asset_id"])
+            self.assertEqual(store.item("001")["status"], "COMPLETED")
+        self.client.preview_hash.return_value = DECLARATION["sha256"]
+        self.client.upload.return_value = upload("COMPLETED")
+        self.assertEqual(self.run_item()["asset_id"], ASSET)
+        self.client.initialize.assert_called_once()

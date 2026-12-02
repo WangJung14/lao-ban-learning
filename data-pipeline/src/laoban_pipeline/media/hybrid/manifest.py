@@ -187,7 +187,7 @@ def classify(row: dict) -> tuple[str, dict, dict]:
 
 
 def inspect_manifest(
-    prepared: Path, manifest: Path, id_mode: str, *, decoder=decode_mp3
+    prepared: Path, manifest: Path, id_mode: str, *, decoder=decode_mp3, progress=None
 ) -> dict:
     prepared = ordinary_path(prepared)
     manifest = ordinary_path(manifest)
@@ -286,6 +286,8 @@ def inspect_manifest(
             errors.append(
                 {"manifestRow": index, "reason": "Invalid item or local file"}
             )
+        if progress is not None:
+            progress(index, len(data["items"]), len(errors))
     for request_id in sorted(by_request.keys() - seen):
         errors.append(
             {

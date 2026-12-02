@@ -9,8 +9,11 @@ from laoban_pipeline.dataset import PipelineError
 from laoban_pipeline.reader import read_json
 from laoban_pipeline.reports import write_json
 
+from .checkpoint import HybridCheckpoint
+from .client import MediaClient
 from .manifest import checksum, inspect_manifest, ordinary_path
 from .reconciliation import read_mapping, reconcile
+from .upload import batch_upload, declarations
 
 
 def add_hybrid_commands(actions) -> None:
@@ -18,13 +21,20 @@ def add_hybrid_commands(actions) -> None:
     commands = hybrid.add_subparsers(dest="hybrid_action", required=True)
     validate = commands.add_parser("validate")
     input_options(validate)
-    plan = commands.add_parser("plan")
-    input_options(plan)
-    plan.add_argument("--mappings", type=Path, required=True)
-    plan.add_argument("--source", required=True)
-    plan.add_argument("--level-id", required=True)
-    plan.add_argument("--draft-id", required=True)
-    plan.add_argument("--base-url", default="http://127.0.0.1:8080")
+    for action in ("plan", "upload", "resume"):
+        command = commands.add_parser(action)
+        input_options(command)
+        command.add_argument("--mappings", type=Path, required=True)
+        command.add_argument("--source", required=True)
+        command.add_argument("--level-id", required=True)
+        command.add_argument("--draft-id", required=True)
+        command.add_argument("--base-url", default="http://127.0.0.1:8080")
+        if action != "plan":
+            command.add_argument("--authorization", type=Path, required=True)
+            command.add_argument("--checkpoint", type=Path, required=True)
+            command.add_argument("--retry-terminal", action="store_true")
+    status = commands.add_parser("status")
+    status.add_argument("--checkpoint", type=Path, required=True)
 
 
 def input_options(command) -> None:
@@ -45,10 +55,30 @@ def report_directory(output: Path, *inputs: Path) -> Path:
 
 
 def hybrid_command(args) -> int:
-    report = inspect_manifest(args.prepared, args.manifest, args.id_mode)
+    if args.hybrid_action == "status":
+        ordinary_path(args.checkpoint)
+        with HybridCheckpoint(args.checkpoint) as store:
+            summary = store.summary()
+        print(
+            f"Verified assets: {summary['verifiedAssets']}/{summary['total']}; "
+            f"errors: {summary['errors']}"
+        )
+        for item in summary["items"]:
+            if item["error"]:
+                print(f"{item['source_id']}: {item['error']}")
+        return 0
+    def progress(done, total, errors):
+        if done == total or done % 25 == 0:
+            print(f"Validating {done}/{total}; errors: {errors}", flush=True)
+
+    report = inspect_manifest(
+        args.prepared, args.manifest, args.id_mode, progress=progress
+    )
     inputs = [args.prepared, args.manifest]
-    if args.hybrid_action == "plan":
+    if args.hybrid_action != "validate":
         inputs.append(args.mappings)
+    if args.hybrid_action in {"upload", "resume"}:
+        inputs.append(args.authorization)
     folder = report_directory(args.output, *inputs)
     write_json(folder / "validation.json", report)
     print(
@@ -64,7 +94,8 @@ def hybrid_command(args) -> int:
         return 0
     read_mapping(report, args.mappings, uuid_text(args.draft_id), args.source)
     uuid_text(args.level_id)
-    with BackendClient(args.base_url) as client:
+    factory = BackendClient if args.hybrid_action == "plan" else MediaClient
+    with factory(args.base_url) as client:
         email = os.environ.get("LAOBAN_ADMIN_EMAIL") or input("ADMIN email: ").strip()
         password = os.environ.get("LAOBAN_ADMIN_PASSWORD") or getpass.getpass(
             "ADMIN password: "
@@ -74,6 +105,41 @@ def hybrid_command(args) -> int:
         plan = reconcile(
             client, report, args.mappings, args.source, args.level_id, args.draft_id
         )
+        if args.hybrid_action in {"upload", "resume"}:
+            if not plan["valid"]:
+                write_json(folder / "source-reconciliation.json", plan)
+                return 1
+            authorized = declarations(plan, args.authorization)
+            if args.hybrid_action == "resume":
+                ordinary_path(args.checkpoint)
+            checkpoint_parent = ordinary_path(args.checkpoint.parent, directory=True)
+            checkpoint_path = checkpoint_parent / args.checkpoint.name
+            if any(
+                checkpoint_path.is_relative_to(path.resolve().parent) for path in inputs
+            ):
+                raise PipelineError("Checkpoint must be outside input directories")
+            for path, key in (
+                (args.prepared, "preparedChecksum"),
+                (args.manifest, "manifestChecksum"),
+                (args.mappings, "mappingChecksum"),
+            ):
+                if checksum(read_json(ordinary_path(path))[0]) != plan[key]:
+                    raise PipelineError("Input changed while planning")
+            write_json(folder / "source-reconciliation.json", plan)
+            with HybridCheckpoint(checkpoint_path) as store:
+                try:
+                    batch_upload(
+                        client,
+                        store,
+                        plan,
+                        authorized,
+                        args.manifest.resolve().parent,
+                        retry_terminal=args.retry_terminal,
+                    )
+                finally:
+                    write_json(folder / "upload-results.json", store.summary())
+            print("Authorized assets uploaded; review and rights are not approved.")
+            return 0
     # Refuse to report a usable snapshot if source inputs changed while planning.
     for path, key in (
         (args.prepared, "preparedChecksum"),
