@@ -1,6 +1,7 @@
 """V3: discover Lingua Libre audio, download missing words, merge local results."""
 
 import argparse
+import gzip
 import hashlib
 import html
 import json
@@ -360,6 +361,41 @@ def merge(paths, output):
     })
 
 
+def build_aliases(paths, source, output):
+    protected = {p.resolve() for p in [*paths, source]}
+    if output.resolve() in protected:
+        raise ValueError("Alias output would overwrite input")
+    wanted = {
+        key(row["request"]["hanzi"])
+        for row, _, _ in load_manifests(paths).values()
+        if row["downloadStatus"] != "DOWNLOADED"
+    }
+    mapping = {word: set() for word in wanted}
+    opener = gzip.open if source.suffix == ".gz" else open
+    with opener(source, "rt", encoding="utf-8-sig") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            if entry.get("lang_code") not in {"zh", "cmn"}:
+                continue
+            word = entry.get("word")
+            if not isinstance(word, str) or not word:
+                continue
+            forms = {key(word)}
+            for form in entry.get("forms", []):
+                if isinstance(form.get("form"), str) and set(form.get("tags", [])) & {
+                    "Simplified-Chinese", "Traditional-Chinese"
+                }:
+                    forms.add(key(form["form"]))
+            for target in wanted & forms:
+                mapping[target].update(forms - {target})
+    result = {word: sorted(forms) for word, forms in sorted(mapping.items()) if forms}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    atomic_json(output, result)
+    print(f"Aliases found for {len(result)} of {len(wanted)} missing words")
+
+
 def load_aliases(path):
     if not path:
         return {}
@@ -378,6 +414,11 @@ def main(argv=None):
     idx = commands.add_parser("index")
     idx.add_argument("--catalog", type=Path, required=True)
     idx.add_argument("--contact", required=True)
+    alias = commands.add_parser("aliases")
+    alias.add_argument("--v1", type=Path, required=True)
+    alias.add_argument("--v2", type=Path, required=True)
+    alias.add_argument("--source", type=Path, required=True)
+    alias.add_argument("--output", type=Path, required=True)
     for action in ("match", "download", "merge"):
         cmd = commands.add_parser(action)
         cmd.add_argument("--v1", type=Path, required=True)
@@ -392,7 +433,9 @@ def main(argv=None):
                 cmd.add_argument("--contact", required=True)
     args = parser.parse_args(argv)
     try:
-        if args.action == "merge":
+        if args.action == "aliases":
+            build_aliases([args.v1, args.v2], args.source, args.output)
+        elif args.action == "merge":
             merge([args.v1, args.v2, args.v3], args.output)
         elif args.action == "match":
             match([args.v1, args.v2], args.catalog, args.output, load_aliases(args.aliases))
