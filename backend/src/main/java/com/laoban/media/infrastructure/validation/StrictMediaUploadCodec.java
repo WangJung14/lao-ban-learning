@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 @Component
@@ -32,7 +31,8 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
 
     private JsonNode parse(byte[] bytes) throws Exception {
         return json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).readTree(bytes);
+            .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(bytes);
     }
 
     @Override
@@ -55,10 +55,7 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
             }
             var object = new StoredObject(new StorageKey(format, text(n,"sha256")), size.longValue());
             JsonNode provenance = n.has("provenance") ? n.get("provenance") : json.createObjectNode();
-            // PostgreSQL JSONB output may add separators; check its actual bound at persistence too.
-            if (!provenance.isObject() || provenance.toString().getBytes(StandardCharsets.UTF_8).length > 16000) {
-                throw new IllegalArgumentException();
-            }
+            ProvenanceJson.validate(provenance);
             return new MediaDeclaration(object, MediaDeclaration.SourceType.valueOf(text(n,"sourceType")),
                 text(n,"provider"), text(n,"sourceReference"), text(n,"licenseReference"), provenance.toString());
         } catch (Exception invalid) {

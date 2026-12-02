@@ -53,7 +53,12 @@ public class MediaUploadServiceImpl implements MediaUploadService {
         audit.requireAdmin(actor);
         var declaration = codec.decode(readBounded(body, length, MAX_DECLARATION));
         UUID id = UUID.randomUUID();
-        boolean created = repository.insertUpload(id, actor, key, declaration);
+        boolean created;
+        try {
+            created = repository.insertUpload(id, actor, key, declaration);
+        } catch (IllegalArgumentException invalid) {
+            throw new MediaException(MediaException.Kind.INVALID, "Invalid media declaration");
+        }
         var row = repository.uploadByKey(actor, key).orElseThrow();
         if (!repository.matchesDeclaration(row.id(), declaration)) {
             throw conflict("Idempotency key already used with another declaration");

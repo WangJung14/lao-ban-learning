@@ -38,6 +38,7 @@ public final class LocalMediaStorage implements MediaStorage {
         try {
             writeVerified(temporary, key, expectedSize, content);
             forceFile(temporary);
+            SafeMediaPaths.directories(target.getParent(), false);
             publish(temporary, target, key, expectedSize);
             return new StoredObject(key, expectedSize);
         } finally {
@@ -63,44 +64,17 @@ public final class LocalMediaStorage implements MediaStorage {
     }
 
     private Path resolve(StorageKey key, boolean create) throws IOException {
-        if (create) {
-            Files.createDirectories(root);
-        }
-        checkDirectory(root);
-        Path directory = root.resolve(key.format().directory());
-        Path partition = directory.resolve(key.sha256().substring(0, 2));
-        ensureDirectory(directory, create);
-        ensureDirectory(partition, create);
-
         Path target = root.resolve(key.relativePath()).normalize();
         if (!target.startsWith(root)) {
             throw new IOException("Invalid storage path");
         }
+        SafeMediaPaths.directories(target.getParent(), create);
         return target;
     }
 
-    private void ensureDirectory(Path path, boolean create) throws IOException {
-        if (create) {
-            try {
-                Files.createDirectory(path);
-            } catch (FileAlreadyExistsException ignored) {
-                // The existing object is checked without following symlinks below.
-            }
-        }
-        checkDirectory(path);
-    }
-
-    private void checkDirectory(Path path) throws IOException {
-        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                && !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Unsafe storage directory");
-        }
-    }
-
     private void requireRegularFile(Path file) throws IOException {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Missing or unsafe stored object");
-        }
+        SafeMediaPaths.directories(file.getParent(), false);
+        SafeMediaPaths.regular(file);
     }
 
     private void validateSize(StorageKey key, long size) {

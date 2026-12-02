@@ -152,7 +152,7 @@ class MediaUploadAndCodecAuditTest {
     }
 
     @Test
-    void detectsProvenanceNullByteAndJsonbExpansionBugs() throws Exception {
+    void rejectsInvalidPostgresProvenance() throws Exception {
         String admin = token("ADMIN");
         byte[] pngBytes = png(0x223344);
         String validSha = sha(pngBytes);
@@ -161,22 +161,9 @@ class MediaUploadAndCodecAuditTest {
         String nullByteDecl = "{\"format\":\"PNG\",\"sizeBytes\":" + pngBytes.length
                 + ",\"sha256\":\"" + validSha
                 + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"provenance\":{\"note\":\"a\\u0000b\"}}";
-        boolean nullByteCrashedWithDataIntegrity = false;
-        try {
-            MvcResult nullByteResult = mvc.perform(post(ROUTE)
-                    .header("Authorization", "Bearer " + admin)
-                    .header("Idempotency-Key", UUID.randomUUID())
-                    .contentType("application/json")
-                    .content(nullByteDecl.getBytes(StandardCharsets.UTF_8)))
-                    .andReturn();
-            if (nullByteResult.getResponse().getStatus() >= 500) {
-                nullByteCrashedWithDataIntegrity = true;
-            }
-        } catch (Exception ex) {
-            nullByteCrashedWithDataIntegrity = true;
-        }
-        System.out.println("QA_PROBE_NULL_BYTE_500=" + nullByteCrashedWithDataIntegrity);
-        assertThat(nullByteCrashedWithDataIntegrity).isTrue();
+        mvc.perform(post(ROUTE).header("Authorization", "Bearer " + admin)
+            .header("Idempotency-Key", UUID.randomUUID()).contentType("application/json")
+            .content(nullByteDecl.getBytes(StandardCharsets.UTF_8))).andExpect(status().isBadRequest());
 
         // Bug Probe 2: compact JSON provenance (~15,500 bytes <= 16000) expands in PostgreSQL jsonb::text > 16384 bytes -> 500 instead of 400
         StringBuilder sb = new StringBuilder("{");
@@ -194,22 +181,9 @@ class MediaUploadAndCodecAuditTest {
                 + ",\"sha256\":\"" + validSha
                 + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"provenance\":"
                 + sb + "}";
-        boolean expandedCrashedWithCheckViolation = false;
-        try {
-            MvcResult expandedResult = mvc.perform(post(ROUTE)
-                    .header("Authorization", "Bearer " + admin)
-                    .header("Idempotency-Key", UUID.randomUUID())
-                    .contentType("application/json")
-                    .content(expandedDecl.getBytes(StandardCharsets.UTF_8)))
-                    .andReturn();
-            if (expandedResult.getResponse().getStatus() >= 500) {
-                expandedCrashedWithCheckViolation = true;
-            }
-        } catch (Exception ex) {
-            expandedCrashedWithCheckViolation = true;
-        }
-        System.out.println("QA_PROBE_JSONB_EXPANSION_500=" + expandedCrashedWithCheckViolation);
-        assertThat(expandedCrashedWithCheckViolation).isTrue();
+        mvc.perform(post(ROUTE).header("Authorization", "Bearer " + admin)
+            .header("Idempotency-Key", UUID.randomUUID()).contentType("application/json")
+            .content(expandedDecl.getBytes(StandardCharsets.UTF_8))).andExpect(status().isBadRequest());
     }
 
     @Test

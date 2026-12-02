@@ -130,21 +130,32 @@ class MediaStorageRecoveryAuditTest {
                 .redirectErrorStream(true)
                 .start();
         int exit = process.waitFor();
-        if (exit != 0) {
-            return;
-        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(exit == 0, "NTFS junction creation unavailable");
         byte[] content = "junction-test".getBytes(StandardCharsets.UTF_8);
         StorageKey key = new StorageKey(MediaFormat.MP3, sha(content));
         var storage = new LocalMediaStorage(storageRoot);
-        boolean bypassedJunction;
         try {
-            storage.store(key, content.length, new ByteArrayInputStream(content));
-            bypassedJunction = Files.exists(outside.resolve(key.sha256().substring(0, 2)));
-        } catch (IOException blocked) {
-            bypassedJunction = false;
+            assertThatThrownBy(() -> storage.store(key, content.length, new ByteArrayInputStream(content)))
+                .isInstanceOf(IOException.class);
+            assertThat(outside.resolve(key.sha256().substring(0, 2))).doesNotExist();
+            Path stagingJunction = storageRoot.resolve("staging");
+            int stagingExit = new ProcessBuilder("cmd", "/c", "mklink", "/J",
+                stagingJunction.toString(), outside.toString()).redirectErrorStream(true).start().waitFor();
+            org.junit.jupiter.api.Assumptions.assumeTrue(stagingExit == 0, "Staging junction creation unavailable");
+            try {
+                var staging = new LocalMediaStaging(storageRoot);
+                var object = new com.laoban.media.domain.StoredObject(key, content.length);
+                UUID upload = UUID.randomUUID();
+                assertThatThrownBy(() -> staging.store(upload, object, content)).isInstanceOf(IOException.class);
+                assertThatThrownBy(() -> staging.open(upload, object)).isInstanceOf(IOException.class);
+                assertThatThrownBy(() -> staging.discard(upload, object)).isInstanceOf(IOException.class);
+                assertThat(outside.resolve(upload.toString())).doesNotExist();
+            } finally {
+                Files.deleteIfExists(stagingJunction);
+            }
+        } finally {
+            Files.deleteIfExists(junction);
         }
-        System.out.println("QA_PROBE_WINDOWS_JUNCTION_BYPASSED=" + bypassedJunction);
-        assertThat(bypassedJunction).isTrue(); // Proves CONFIRMED vulnerability on Windows NTFS Junctions
     }
 
     @Test

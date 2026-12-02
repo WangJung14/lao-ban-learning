@@ -7,7 +7,6 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -20,14 +19,9 @@ public final class LocalMediaStaging implements MediaStaging {
     }
 
     private Path directory(UUID upload) throws IOException {
-        Path parent = root.getParent();
-        for (Path path : new Path[]{parent, root, root.resolve(upload.toString())}) {
-            if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                    && !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IOException("Unsafe staging directory");
-            }
-        }
-        return root.resolve(upload.toString());
+        Path directory = root.resolve(upload.toString());
+        SafeMediaPaths.directories(directory, false);
+        return directory;
     }
 
     @Override
@@ -46,13 +40,12 @@ public final class LocalMediaStaging implements MediaStaging {
         Path dir = directory(upload);
         Path kind = dir.resolve(object.key().format().directory());
         Path partition = kind.resolve(object.key().sha256().substring(0, 2));
-        for (Path path : new Path[]{kind, partition}) {
-            if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                    && !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IOException("Unsafe staging directory");
-            }
+        SafeMediaPaths.directories(partition, false);
+        Path file = dir.resolve(object.key().relativePath());
+        if (Files.exists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            SafeMediaPaths.regular(file);
+            Files.delete(file);
         }
-        Files.deleteIfExists(dir.resolve(object.key().relativePath()));
         Files.deleteIfExists(partition);
         Files.deleteIfExists(kind);
         Files.deleteIfExists(dir);

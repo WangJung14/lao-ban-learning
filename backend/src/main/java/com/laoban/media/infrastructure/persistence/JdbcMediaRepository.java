@@ -351,10 +351,17 @@ public class JdbcMediaRepository implements MediaRepository {
     private JsonNode provenance(MediaDeclaration declaration) {
         try {
             JsonNode node = json.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .with(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                 .readTree(declaration.provenanceJson());
-            if (node == null || !node.isObject()
-                    || node.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 16384) {
-                throw new IllegalArgumentException("Invalid provenance object");
+            com.laoban.media.infrastructure.validation.ProvenanceJson.validate(node);
+            // PostgreSQL is the authority for its canonical textual byte length.
+            try {
+                Integer bytes = jdbc.queryForObject("SELECT octet_length(CAST(? AS jsonb)::text)", Integer.class, node.toString());
+                if (bytes == null || bytes > com.laoban.media.infrastructure.validation.ProvenanceJson.MAX_BYTES) {
+                    throw new IllegalArgumentException("Provenance exceeds size limit");
+                }
+            } catch (org.springframework.dao.DataIntegrityViolationException invalid) {
+                throw new IllegalArgumentException("Invalid JSONB provenance", invalid);
             }
             return node;
         } catch (JsonProcessingException invalid) {
