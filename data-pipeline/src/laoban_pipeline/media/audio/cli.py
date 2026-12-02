@@ -10,6 +10,7 @@ from .encoding import Mp3Encoder
 from .generator import generate_batch
 from .kokoro_provider import CANDIDATE_VOICES, KokoroProvider, model_files
 from .models import AudioRequest
+from .native import add_native_commands, native_command
 from .requests import read_requests
 
 
@@ -41,6 +42,7 @@ def add_media_commands(commands) -> None:
 
     validate = actions.add_parser("validate-audio")
     validate.add_argument("--input", type=Path, required=True)
+    add_native_commands(actions)
 
 
 def generation_requests(args) -> list[AudioRequest]:
@@ -102,4 +104,6 @@ def media_command(args: argparse.Namespace) -> int:
         return 0
     if args.media_action == "generate-audio":
         return generate_command(args)
-    return validate_command(args)
+    if args.media_action == "validate-audio":
+        return validate_command(args)
+    return native_command(args)
