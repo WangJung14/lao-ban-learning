@@ -119,6 +119,22 @@ class HybridManifestTest(unittest.TestCase):
         with self.assertRaises(PipelineError):
             ordinary_path(link, directory=True)
 
+    def test_invalid_unicode_and_nonfinite_provenance_are_rejected(self):
+        for metadata in (
+            {"bad": "\u0000"},
+            {"bad": "\ud800"},
+        ):
+            with self.subTest(metadata=repr(metadata)):
+                self.rows[0]["sourceMetadata"] = metadata
+                self.assertFalse(self.inspect()["valid"])
+        with self.assertRaises(PipelineError):
+            classify(
+                {
+                    "selected": {"provider": "AUDIO_CMN", "blob": "b" * 40},
+                    "sourceMetadata": {"bad": float("inf")},
+                }
+            )
+
     def test_provenance_classification(self):
         row = {
             "audioSourceType": "TTS",

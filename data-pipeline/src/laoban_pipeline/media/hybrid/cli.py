@@ -4,11 +4,10 @@ import getpass
 import os
 from pathlib import Path
 
-from laoban_pipeline.client import BackendClient
-
+from laoban_pipeline.client import BackendClient, uuid_text
 from laoban_pipeline.dataset import PipelineError
-from laoban_pipeline.reports import write_json
 from laoban_pipeline.reader import read_json
+from laoban_pipeline.reports import write_json
 
 from .manifest import checksum, inspect_manifest, ordinary_path
 from .reconciliation import read_mapping, reconcile
@@ -58,13 +57,11 @@ def hybrid_command(args) -> int:
         f"errors: {len(report['errors'])}"
     )
     print(f"Validation report: {folder / 'validation.json'}")
-    print("Offline only; no quality or rights approval.")
+    print("Technical validation only; no quality or rights approval.")
     if not report["valid"]:
         return 1
     if args.hybrid_action == "validate":
         return 0
-    from laoban_pipeline.client import uuid_text
-
     read_mapping(report, args.mappings, uuid_text(args.draft_id), args.source)
     uuid_text(args.level_id)
     with BackendClient(args.base_url) as client:

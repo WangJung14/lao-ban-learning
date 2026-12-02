@@ -3,7 +3,7 @@
 import unicodedata
 from pathlib import Path
 
-from laoban_pipeline.client import ApiError, uuid_text
+from laoban_pipeline.client import ApiError, UncertainRequest, uuid_text
 from laoban_pipeline.dataset import PipelineError
 from laoban_pipeline.reader import read_json
 
@@ -117,7 +117,8 @@ def reconcile(
                     or job.get("sourceName") != source
                     or job.get("status") != "COMPLETED"
                     or not positive(job.get("totalItems"))
-                    or job.get("committedItems") != job["totalItems"]
+                    or not positive(job.get("committedItems"))
+                    or job["committedItems"] != job["totalItems"]
                 ):
                     raise PipelineError("Import job is not completed for this draft")
                 jobs[job_id] = job["totalItems"]
@@ -167,8 +168,6 @@ def reconcile(
             errors.append({"sourceId": ident, "reason": f"Backend HTTP {exc.status}"})
         except PipelineError as exc:
             # Network uncertainty is not an item mismatch: stop the run.
-            from laoban_pipeline.client import UncertainRequest
-
             if isinstance(exc, UncertainRequest):
                 raise
             errors.append({"sourceId": ident, "reason": str(exc)})

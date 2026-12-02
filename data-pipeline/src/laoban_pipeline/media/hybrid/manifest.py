@@ -118,9 +118,33 @@ def decode_mp3(raw: bytes) -> None:
                 check=True,
             )
         except FileNotFoundError:
-            raise PipelineError("FFmpeg and ffprobe must be available on PATH") from None
+            raise PipelineError(
+                "FFmpeg and ffprobe must be available on PATH"
+            ) from None
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
             raise PipelineError("MP3 decode or duration validation failed") from None
+
+
+def validate_evidence(value) -> None:
+    """Reject invalid Unicode/non-finite metadata before writing a report."""
+    pending = [(value, 0)]
+    while pending:
+        node, depth = pending.pop()
+        if depth > 64:
+            raise PipelineError("Provenance nesting exceeds 64 levels")
+        if isinstance(node, dict):
+            pending.extend((key, depth + 1) for key in node)
+            pending.extend((child, depth + 1) for child in node.values())
+        elif isinstance(node, list):
+            pending.extend((child, depth + 1) for child in node)
+        elif isinstance(node, str) and (
+            "\\x00" in node or any(0xD800 <= ord(c) <= 0xDFFF for c in node)
+        ):
+            raise PipelineError("Invalid Unicode in provenance")
+    try:
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (ValueError, UnicodeError, TypeError):
+        raise PipelineError("Invalid provenance JSON") from None
 
 
 def classify(row: dict) -> tuple[str, dict, dict]:
@@ -156,6 +180,8 @@ def classify(row: dict) -> tuple[str, dict, dict]:
             raise PipelineError("Missing or inconsistent TTS configuration")
     else:
         raise PipelineError("Unknown or inconsistent audio source type")
+    validate_evidence(selected)
+    validate_evidence(metadata)
     # Keep evidence; no inferred rights or pronunciation approval.
     return kind, selected, metadata
 
@@ -218,6 +244,19 @@ def inspect_manifest(
             if row.get("downloadStatus") != "DOWNLOADED":
                 raise PipelineError("Audio is missing or failed")
             kind, selected, metadata = classify(row)
+            evidence = {
+                key: row[key]
+                for key in (
+                    "qualityStatus",
+                    "pipelineVersion",
+                    "generationStatus",
+                    "metrics",
+                    "phonemes",
+                    "pronunciationMode",
+                )
+                if key in row
+            }
+            validate_evidence(evidence)
             digest = row.get("sha256")
             raw = read_clip(manifest.parent, row.get("file"), digest)
             if digest not in decoded:
@@ -236,6 +275,7 @@ def inspect_manifest(
                     "sourceType": kind,
                     "selected": selected,
                     "sourceMetadata": metadata,
+                    "manifestEvidence": evidence,
                     "reviewStatus": "PENDING_REVIEW",
                     "rightsStatus": "PENDING",
                 }
@@ -243,7 +283,9 @@ def inspect_manifest(
         except PipelineError as exc:
             errors.append({"manifestRow": index, "reason": str(exc)})
         except (OSError, TypeError, ValueError, KeyError):
-            errors.append({"manifestRow": index, "reason": "Invalid item or local file"})
+            errors.append(
+                {"manifestRow": index, "reason": "Invalid item or local file"}
+            )
     for request_id in sorted(by_request.keys() - seen):
         errors.append(
             {
