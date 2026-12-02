@@ -2,6 +2,8 @@ package com.laoban.ingestion.application.service;
 import com.laoban.ingestion.application.port.in.ImportService;
 import com.laoban.ingestion.application.port.out.*;
 import com.laoban.ingestion.domain.ImportJob;
+import com.laoban.ingestion.domain.SourceIdentity;
+import com.laoban.ingestion.application.model.SourceMapping;
 import com.laoban.content.application.port.in.DraftAccessService;
 import com.laoban.content.application.model.ContentPage;
 import com.laoban.content.domain.*;
@@ -32,6 +34,29 @@ public class ImportServiceImpl implements ImportService {
         imports.stage(id,submission.rawItems());var job=get(id);
         audit.record(actor,"IMPORT_RECEIVED","IMPORT_JOB",id,null,job,null);return job;
     }
+    @Override
+    @Transactional(readOnly = true)
+    public SourceMapping sourceMapping(UUID actor, String sourceName, String sourceId) {
+        audit.requireAdmin(actor);
+        String name = ContentRules.required(sourceName, 150, "sourceName");
+        if (!SourceIdentity.validId(sourceId)) {
+            throw ContentException.invalid("Invalid sourceId");
+        }
+        return imports.sourceMapping(name, sourceId)
+            .orElseThrow(() -> ContentException.missing("Source mapping not found"));
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<SourceMapping> sourceMappings(UUID actor, UUID job) {
+        audit.requireAdmin(actor);
+        var existing = get(job);
+        if (existing.status() != ImportJob.Status.COMPLETED) {
+            throw ContentException.conflict("Import must be completed");
+        }
+        return imports.sourceMappings(job);
+    }
+
     private ImportJob replay(ImportRepository.Existing existing,String hash){
         if(!existing.payloadHash().equals(hash))throw ContentException.conflict("Idempotency key used for a different payload");
         return existing.job();

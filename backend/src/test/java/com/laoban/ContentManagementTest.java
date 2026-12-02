@@ -216,6 +216,101 @@ class ContentManagementTest {
         var result=mvc.perform(post("/api/v1/admin/imports").header("Authorization","Bearer "+admin.token()).header("Idempotency-Key",key.toString()).contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
         return result.isBlank()?null:json.readTree(result);
     }
+    @Test
+    void sourceIdentityMappingIsStableAndAdminOnly() throws Exception {
+        var admin = actor("ADMIN");
+        var user = actor("USER");
+        String draft = newLevel(admin).get("draftId").asText();
+        String sourceId = "fixture-" + UUID.randomUUID();
+        var row = Map.of("sourceId", sourceId, "hanzi", "学习", "pinyin", "xué xí",
+            "meaning_vi", "Synthetic learning");
+        var body = importBody(draft, List.of(row));
+        UUID key = UUID.randomUUID();
+        String job = submit(admin, key, body, 202).get("id").asText();
+        String lookup = "/api/v1/admin/imports/source-mappings";
+        String results = "/api/v1/admin/imports/" + job + "/mappings";
+
+        mvc.perform(get(results).header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isConflict());
+        assertThat(postAdmin(admin, "imports/" + job + "/validate", Map.of(), 200)
+            .get("status").asText()).isEqualTo("VALIDATED");
+        postAdmin(admin, "imports/" + job + "/apply", Map.of(), 202);
+        assertThat(worker.runOnce()).isTrue();
+        String mapped = mvc.perform(get(results).header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].sourceId").value(sourceId))
+            .andExpect(jsonPath("$[0].revisionNo").value(1))
+            .andExpect(jsonPath("$[0].hanzi").value("学习"))
+            .andExpect(jsonPath("$[0].pinyin").value("xué xí"))
+            .andReturn().getResponse().getContentAsString();
+        String wordId = json.readTree(mapped).get(0).get("wordId").asText();
+        mvc.perform(get(lookup).param("sourceName", "synthetic").param("sourceId", sourceId)
+                .header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.wordId").value(wordId));
+        mvc.perform(get(lookup).param("sourceName", "synthetic").param("sourceId", sourceId))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get(results).header("Authorization", "Bearer " + user.token()))
+            .andExpect(status().isForbidden());
+        assertThat(submit(admin, key, body, 202).get("id").asText()).isEqualTo(job);
+
+        String anotherDraft = newLevel(admin).get("draftId").asText();
+        String another = submit(admin, UUID.randomUUID(),
+            importBody(anotherDraft, List.of(row)), 202).get("id").asText();
+        assertThat(postAdmin(admin, "imports/" + another + "/validate", Map.of(), 200)
+            .get("status").asText()).isEqualTo("VALIDATION_FAILED");
+        mvc.perform(get("/api/v1/admin/imports/" + another + "/errors")
+                .header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].errors[0].code").value("SOURCE_ID_EXISTS"));
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM word_source_mappings WHERE source_name=? AND source_id=?",
+            Long.class, "synthetic", sourceId)).isEqualTo(1L);
+    }
+
+    @Test
+    void sourceMappingRollsBackWithFailedImport() throws Exception {
+        var admin = actor("ADMIN");
+        String draft = newLevel(admin).get("draftId").asText();
+        String sourceId = "rollback-" + UUID.randomUUID();
+        var first = Map.of("sourceId", sourceId, "hanzi", "学习", "pinyin", "xué xí",
+            "meaning_vi", "Synthetic learning");
+        var second = Map.of("sourceId", sourceId + "-2", "hanzi", "谢谢", "pinyin", "xiè xie",
+            "meaning_vi", "Synthetic thanks");
+        String job = submit(admin, UUID.randomUUID(), importBody(draft, List.of(first, second)),
+            202).get("id").asText();
+        postAdmin(admin, "imports/" + job + "/validate", Map.of(), 200);
+        postAdmin(admin, "imports/" + job + "/apply", Map.of(), 202);
+        jdbc.update("UPDATE content_import_items SET raw_data='{}'::jsonb WHERE job_id=? AND row_number=2",
+            UUID.fromString(job));
+        assertThat(worker.runOnce()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM content_import_jobs WHERE id=?",
+            String.class, UUID.fromString(job))).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM word_source_mappings WHERE import_job_id=?",
+            Long.class, UUID.fromString(job))).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM release_words WHERE release_id=?",
+            Long.class, UUID.fromString(draft))).isZero();
+    }
+
+    @Test
+    void duplicateAndMalformedSourceIdsFailValidation() throws Exception {
+        var admin = actor("ADMIN");
+        String draft = newLevel(admin).get("draftId").asText();
+        var rows = List.of(
+            Map.of("sourceId", "0001", "hanzi", "学习", "pinyin", "xué xí", "meaning_vi", "A"),
+            Map.of("sourceId", "0001", "hanzi", "谢谢", "pinyin", "xiè xie", "meaning_vi", "B"),
+            Map.of("sourceId", "../unsafe", "hanzi", "书", "pinyin", "shū", "meaning_vi", "C")
+        );
+        String job = submit(admin, UUID.randomUUID(), importBody(draft, rows), 202).get("id").asText();
+        var validated = postAdmin(admin, "imports/" + job + "/validate", Map.of(), 200);
+        assertThat(validated.get("status").asText()).isEqualTo("VALIDATION_FAILED");
+        assertThat(validated.get("invalidItems").asInt()).isEqualTo(2);
+        mvc.perform(get("/api/v1/admin/imports/" + job + "/errors")
+                .header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].errors[0].code").value("DUPLICATE_SOURCE_ID"))
+            .andExpect(jsonPath("$.items[1].errors[0].code").value("INVALID_SOURCE_ID"));
+    }
+
     @Test void importStagingIsIdempotentAndDoesNotWriteVocabulary()throws Exception{
         var admin=actor("ADMIN");String draft=newLevel(admin).get("draftId").asText();UUID key=UUID.randomUUID();
         var body=importBody(draft,List.of(Map.of("hanzi","你好","pinyin","nǐ hǎo","meaning_vi","Xin chào")));

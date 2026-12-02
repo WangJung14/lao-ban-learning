@@ -166,6 +166,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "Optional exact source identity in source.name namespace; leading zeros preserved."
           }
         }
       }

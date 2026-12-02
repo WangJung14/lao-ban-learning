@@ -38,7 +38,17 @@ public class ImportExecutionServiceImpl implements ImportExecutionService {
         if(rows.size()!=before.totalItems())throw ContentException.conflict("Staged item count changed");
         for(var staged:rows){
             var row=codec.decode(staged.raw());
-            vocabulary.create(actor,before.draftId(),row.content(),row.topicIds());
+            if (row.sourceId() != null
+                    && imports.sourceMapping(before.sourceName(), row.sourceId()).isPresent()) {
+                throw ContentException.conflict("Source identity already mapped");
+            }
+            var created = vocabulary.create(actor, before.draftId(), row.content(), row.topicIds());
+            if (row.sourceId() != null && !imports.insertSourceMapping(
+                    before.sourceName(), row.sourceId(), created.id(), created.revisionNo(),
+                    before.id(), staged.row())) {
+                // A concurrent import may have won after validation. Roll back the entire batch.
+                throw ContentException.conflict("Source identity already mapped");
+            }
         }
         imports.complete(before.id());
         audit.record(actor,"IMPORT_COMPLETED","IMPORT_JOB",before.id(),before,imports.find(before.id(),false).orElseThrow(),null);

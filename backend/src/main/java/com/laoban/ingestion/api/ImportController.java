@@ -1,6 +1,8 @@
 package com.laoban.ingestion.api;
 import com.laoban.ingestion.application.port.in.ImportService;
 import com.laoban.ingestion.domain.ImportJob;
+import com.laoban.ingestion.application.model.SourceMapping;
+import java.util.List;
 import com.laoban.content.application.model.ContentPage;
 import com.laoban.content.domain.ContentException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +32,18 @@ public class ImportController {
         if(payload.length>MAX_BYTES)throw ContentException.invalid("Import payload too large");
         return ResponseEntity.accepted().body(service.submit(UUID.fromString(jwt.getSubject()),key,payload));
     }
+    @GetMapping("/source-mappings")
+    public SourceMapping sourceMapping(@AuthenticationPrincipal Jwt jwt,
+                                       @RequestParam String sourceName,
+                                       @RequestParam String sourceId) {
+        return service.sourceMapping(UUID.fromString(jwt.getSubject()), sourceName, sourceId);
+    }
+
+    @GetMapping("/{id}/mappings")
+    public List<SourceMapping> sourceMappings(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return service.sourceMappings(UUID.fromString(jwt.getSubject()), id);
+    }
+
     @GetMapping public ContentPage<ImportJob> list(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return service.list(page,size);}
     @GetMapping("/{id}") public ImportJob get(@PathVariable UUID id){return service.get(id);}
 }

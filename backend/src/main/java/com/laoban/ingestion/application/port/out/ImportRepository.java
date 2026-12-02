@@ -1,6 +1,7 @@
 package com.laoban.ingestion.application.port.out;
 import com.laoban.ingestion.domain.ImportJob;
 import com.laoban.ingestion.application.model.ImportSubmission;
+import com.laoban.ingestion.application.model.SourceMapping;
 import com.laoban.content.application.model.ContentPage;
 import java.util.*;
 public interface ImportRepository {
@@ -21,6 +22,10 @@ public interface ImportRepository {
     Optional<UUID> lockExhausted();
     void claim(UUID job,UUID claim);
     Optional<ImportJob> lockClaim(UUID job,UUID claim,boolean requireLiveLease);
+    Optional<SourceMapping> sourceMapping(String sourceName, String sourceId);
+    List<SourceMapping> sourceMappings(UUID job);
+    boolean insertSourceMapping(String sourceName, String sourceId, UUID wordId,
+                                int revisionNo, UUID job, int row);
     void complete(UUID job);
     void fail(UUID job,String reason);
 }

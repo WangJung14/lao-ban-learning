@@ -1,6 +1,7 @@
 package com.laoban.ingestion.infrastructure.persistence;
 import com.laoban.ingestion.application.port.out.ImportRepository;
 import com.laoban.ingestion.application.model.ImportSubmission;
+import com.laoban.ingestion.application.model.SourceMapping;
 import com.laoban.ingestion.domain.ImportJob;
 import com.laoban.content.application.model.ContentPage;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -88,6 +89,45 @@ public class JdbcImportRepository implements ImportRepository {
     @Override public Optional<ImportJob> lockClaim(UUID job,UUID claim,boolean live){
         return jdbc.query("SELECT * FROM content_import_jobs WHERE id=? AND status='PROCESSING' AND claim_id=?"+(live?" AND lease_until>now()":"")+" FOR UPDATE",this::map,job,claim).stream().findFirst();
     }
+    private static final String SOURCE_MAPPING_SELECT = """
+        SELECT m.source_name, m.source_id, m.word_id, m.revision_no,
+               m.import_job_id, m.row_number, w.hanzi, w.pinyin
+        FROM word_source_mappings m
+        JOIN word_revisions w ON w.word_id = m.word_id AND w.revision_no = m.revision_no
+        """;
+
+    private SourceMapping mapSource(ResultSet row, int index) throws SQLException {
+        return new SourceMapping(
+            row.getString("source_name"), row.getString("source_id"),
+            row.getObject("word_id", UUID.class), row.getInt("revision_no"),
+            row.getObject("import_job_id", UUID.class), row.getInt("row_number"),
+            row.getString("hanzi"), row.getString("pinyin")
+        );
+    }
+
+    @Override
+    public Optional<SourceMapping> sourceMapping(String sourceName, String sourceId) {
+        return jdbc.query(SOURCE_MAPPING_SELECT + " WHERE m.source_name = ? AND m.source_id = ?",
+            this::mapSource, sourceName, sourceId).stream().findFirst();
+    }
+
+    @Override
+    public List<SourceMapping> sourceMappings(UUID job) {
+        return jdbc.query(SOURCE_MAPPING_SELECT + " WHERE m.import_job_id = ? ORDER BY m.row_number",
+            this::mapSource, job);
+    }
+
+    @Override
+    public boolean insertSourceMapping(String sourceName, String sourceId, UUID wordId,
+                                       int revisionNo, UUID job, int row) {
+        return jdbc.update("""
+            INSERT INTO word_source_mappings
+                (source_name, source_id, word_id, revision_no, import_job_id, row_number)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (source_name, source_id) DO NOTHING
+            """, sourceName, sourceId, wordId, revisionNo, job, row) == 1;
+    }
+
     @Override public void complete(UUID job){
         jdbc.update("UPDATE content_import_jobs SET status='COMPLETED',committed_items=total_items,completed_at=now(),claim_id=NULL,lease_until=NULL,last_error=NULL WHERE id=?",job);
     }
