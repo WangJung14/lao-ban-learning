@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-@SpringBootTest(properties = { "identity.enabled=true", "identity.otp-secret=synthetic-test-key-not-for-production-123",
+@SpringBootTest(properties = { "identity.enabled=true", "media.storage.enabled=true", "identity.otp-secret=synthetic-test-key-not-for-production-123",
         "identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456" })
 @ActiveProfiles("test")
 class ContentApiContractTest {

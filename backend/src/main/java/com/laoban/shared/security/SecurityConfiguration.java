@@ -39,6 +39,7 @@ public class SecurityConfiguration {
         "/api/v1/admin/imports/*/errors",
         "/api/v1/admin/imports/source-mappings",
         "/api/v1/admin/imports/*/mappings",
+        "/api/v1/admin/media/uploads/*",
         "/api/v1/admin/audit-logs",
         "/api/v1/admin/audit-logs/*"
     };
@@ -58,7 +59,9 @@ public class SecurityConfiguration {
         "/api/v1/admin/imports/*/validate",
         "/api/v1/admin/imports/*/apply",
         "/api/v1/admin/imports/*/retry",
-        "/api/v1/admin/imports/*/cancel"
+        "/api/v1/admin/imports/*/cancel",
+        "/api/v1/admin/media/uploads",
+        "/api/v1/admin/media/uploads/*/complete"
     };
     private static final String[] ADMIN_PATCH={
         "/api/v1/admin/curriculums/*",
@@ -68,7 +71,8 @@ public class SecurityConfiguration {
         "/api/v1/admin/characters/*"
     };
     private static final String[] ADMIN_PUT={
-        "/api/v1/admin/words/*/characters"
+        "/api/v1/admin/words/*/characters",
+        "/api/v1/admin/media/uploads/*/content"
     };
 
     @Bean

@@ -88,6 +88,26 @@
     {
       "key": "legacyLevelId",
       "value": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+      "key": "mediaUploadId",
+      "value": ""
+    },
+    {
+      "key": "mediaUploadKey",
+      "value": ""
+    },
+    {
+      "key": "mediaSha256",
+      "value": ""
+    },
+    {
+      "key": "mediaSizeBytes",
+      "value": ""
+    },
+    {
+      "key": "mediaFile",
+      "value": ""
     }
   ],
   "item": [
@@ -1362,6 +1382,97 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Media upload — synthetic local fixture, run individually",
+      "item": [
+        {
+          "name": "Initialize upload",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/media/uploads",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{mediaUploadKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"format\":\"PNG\",\"sizeBytes\":{{mediaSizeBytes}},\"sha256\":\"{{mediaSha256}}\",\"sourceType\":\"MANUAL\",\"provider\":\"local-fixture\",\"sourceReference\":\"synthetic-png\",\"licenseReference\":\"internal-fixture\",\"provenance\":{}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Created or replayed\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "if([200,201].includes(pm.response.code))pm.collectionVariables.set(\"mediaUploadId\",pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get upload",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/media/uploads/{{mediaUploadId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Stage binary",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/admin/media/uploads/{{mediaUploadId}}/content",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "{{mediaFile}}"
+              }
+            }
+          }
+        },
+        {
+          "name": "Complete upload",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/media/uploads/{{mediaUploadId}}/complete",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ]
+          }
         }
       ]
     }
