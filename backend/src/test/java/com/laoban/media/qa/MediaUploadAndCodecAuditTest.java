@@ -125,7 +125,7 @@ class MediaUploadAndCodecAuditTest {
                 "{\"format\":\"PNG\",\"sizeBytes\":10,\"sha256\":\"" + validSha + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"provenance\":[]}",
                 "{\"format\":\"PNG\",\"sizeBytes\":10,\"sha256\":\"" + validSha + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"format\":\"PNG\"}",
                 "{\"format\":\"PNG\",\"sizeBytes\":10,\"sha256\":\"" + validSha + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"extra\":1}",
-                "{\"format\":\"PNG\",\"sizeBytes\":10,\"sha256\":\"" + validSha + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"provenance\":{\"a\":\"" + "x".repeat(16001) + "\"}}",
+                "{\"format\":\"PNG\",\"sizeBytes\":10,\"sha256\":\"" + validSha + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"provenance\":{\"a\":\"" + "x".repeat(16385) + "\"}}",
                 "{\"format\":\"PNG\",\"sizeBytes\":10,\"sha256\":\"" + validSha + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"provenance\":" + "{\"a\":".repeat(1005) + "1" + "}".repeat(1005) + "}"
         };
 
