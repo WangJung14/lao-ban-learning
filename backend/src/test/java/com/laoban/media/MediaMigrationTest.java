@@ -80,7 +80,7 @@ class MediaMigrationTest {
         var flyway = Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
         flyway.migrate();
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("17");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("18");
     }
 
     @Test
@@ -156,8 +156,9 @@ class MediaMigrationTest {
         UUID upload = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO media_uploads(id,created_by,idempotency_key,declared_format,declared_sha256,
-                declared_size_bytes,expires_at)
-            VALUES (?,?,?,'MP3',?,100,clock_timestamp()+interval '1 second')
+                declared_size_bytes,expires_at,declaration)
+            VALUES (?,?,?,'MP3',?,100,clock_timestamp()+interval '1 second',
+                '{"sourceType":"NATIVE","provider":"synthetic","sourceReference":"upload-source","licenseReference":"internal-fixture","provenance":{}}'::jsonb)
             """, upload, ADMIN, UUID.randomUUID(), hash());
         jdbc.execute("SELECT pg_sleep(1.1)");
         rejects(() -> jdbc.update("UPDATE media_uploads SET status='UPLOADED',uploaded_at=now() WHERE id=?", upload));
@@ -326,8 +327,9 @@ class MediaMigrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO media_uploads(id,created_by,idempotency_key,declared_format,declared_sha256,
-                declared_size_bytes,expires_at)
-            VALUES (?,?,?,'MP3',?,?,now()+interval '1 hour')
+                declared_size_bytes,expires_at,declaration)
+            VALUES (?,?,?,'MP3',?,?,now()+interval '1 hour',
+                '{"sourceType":"NATIVE","provider":"synthetic","sourceReference":"upload-source","licenseReference":"internal-fixture","provenance":{}}'::jsonb)
             """, id, ADMIN, key, hash, bytes);
         return id;
     }
