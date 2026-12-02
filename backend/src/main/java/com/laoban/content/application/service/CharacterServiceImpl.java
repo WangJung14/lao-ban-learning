@@ -13,8 +13,9 @@ public class CharacterServiceImpl implements CharacterService {
     private final WordRepository words;
     private final DraftRepository drafts;
     private final AuditService audit;
-    public CharacterServiceImpl(CharacterRepository characters,WordRepository words,DraftRepository drafts,AuditService audit){
-        this.characters=characters;this.words=words;this.drafts=drafts;this.audit=audit;
+    private final com.laoban.media.application.port.in.RevisionMediaInheritance media;
+    public CharacterServiceImpl(CharacterRepository characters,WordRepository words,DraftRepository drafts,AuditService audit,com.laoban.media.application.port.in.RevisionMediaInheritance media){
+        this.characters=characters;this.words=words;this.drafts=drafts;this.audit=audit;this.media=media;
     }
     private CharacterRevision find(UUID id,boolean lock){return characters.latest(id,lock).orElseThrow(()->ContentException.missing("Character not found"));}
     @Override @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
@@ -29,7 +30,10 @@ public class CharacterServiceImpl implements CharacterService {
     @Override @Transactional
     public CharacterRevision update(UUID actor,UUID id,int expected,CharacterContent content){
         audit.requireAdmin(actor);var before=find(id,true);ContentRules.version(before.revisionNo(),expected);
-        characters.append(id,expected+1,content,actor);var result=find(id,false);
+        characters.append(id,expected+1,content,actor);
+        media.copyCharacter(id,expected,expected+1,content.readings().stream().map(CharacterContent.Reading::pinyin).collect(java.util.stream.Collectors.toSet()),
+            Objects.equals(before.traditional(),content.traditional())&&Objects.equals(before.strokeCount(),content.strokeCount()));
+        var result=find(id,false);
         audit.record(actor,"CHARACTER_UPDATED","CHARACTER",id,before,result,null);return result;
     }
     @Override @Transactional
@@ -50,7 +54,7 @@ public class CharacterServiceImpl implements CharacterService {
         }
         long count=Arrays.stream(codepoints).filter(cp->Character.UnicodeScript.of(cp)==Character.UnicodeScript.HAN).count();
         if(resolved.size()!=count)throw ContentException.invalid("Provide every Han character position");
-        int revision=words.append(word,before.content(),actor);words.insertCharacterLinks(word,revision,resolved);
+        int revision=words.append(word,before.content(),actor);words.insertCharacterLinks(word,revision,resolved);media.copyWord(word,before.revisionNo(),revision);
         words.attach(draft,word,revision);drafts.bump(draft);
         var result=words.find(draft,word).orElseThrow();audit.record(actor,"WORD_CHARACTERS_LINKED","WORD",word,before,result,null);return result;
     }

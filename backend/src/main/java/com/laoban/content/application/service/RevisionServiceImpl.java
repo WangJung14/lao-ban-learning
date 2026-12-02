@@ -12,7 +12,8 @@ public class RevisionServiceImpl implements RevisionService {
     private final WordRepository words;
     private final DraftRepository drafts;
     private final AuditService audit;
-    public RevisionServiceImpl(WordRepository words,DraftRepository drafts,AuditService audit){this.words=words;this.drafts=drafts;this.audit=audit;}
+    private final com.laoban.media.application.port.in.RevisionMediaInheritance media;
+    public RevisionServiceImpl(WordRepository words,DraftRepository drafts,AuditService audit,com.laoban.media.application.port.in.RevisionMediaInheritance media){this.words=words;this.drafts=drafts;this.audit=audit;this.media=media;}
     private WordRevision find(UUID word,int revision){return words.revision(word,revision).orElseThrow(()->ContentException.missing("Revision not found"));}
     private int current(UUID draft,UUID word){
         if(draft==null)return -1;
@@ -48,7 +49,7 @@ public class RevisionServiceImpl implements RevisionService {
         drafts.find(draft,true).orElseThrow(()->ContentException.missing("Managed draft not found"));
         var before=words.find(draft,word).orElseThrow(()->ContentException.missing("Word not in draft"));ContentRules.version(before.revisionNo(),expected);
         var source=find(word,revision);if(words.duplicate(draft,source.content(),word))throw ContentException.conflict("Duplicate vocabulary in draft");
-        int next=words.append(word,source.content(),actor);words.insertCharacterLinks(word,next,words.characterLinks(word,revision));words.attach(draft,word,next);drafts.bump(draft);
+        int next=words.append(word,source.content(),actor);words.insertCharacterLinks(word,next,words.characterLinks(word,revision));media.copyWord(word,revision,next);words.attach(draft,word,next);drafts.bump(draft);
         var result=words.find(draft,word).orElseThrow();audit.record(actor,"WORD_REVISION_RESTORED","WORD",word,before,result,reason);return result;
     }
 }
