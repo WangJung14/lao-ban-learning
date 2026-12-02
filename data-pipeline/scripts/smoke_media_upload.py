@@ -1,4 +1,5 @@
 """Local smoke test; uploads only a generated 1x1 PNG, never real vocabulary."""
+
 import argparse
 import getpass
 import hashlib
@@ -34,6 +35,7 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error("Invalid port")
     base = f"http://127.0.0.1:{args.port}"
+
     # No proxy or redirects: credentials must stay on the local backend.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
