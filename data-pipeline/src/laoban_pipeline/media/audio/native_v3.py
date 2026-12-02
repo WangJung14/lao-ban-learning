@@ -13,7 +13,7 @@ import tempfile
 import time
 import unicodedata
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
@@ -185,6 +185,36 @@ def match(paths, catalog, output, aliases=None):
     return result
 
 
+def commons_original_url(title, reported_url):
+    """Resolve only the verified file title on the fixed Commons upload host.
+
+    Commons uses the first two MD5 characters of the UTF-8 filename for
+    original-file directories. Never follow an unexpected API-supplied host.
+    """
+    if not isinstance(title, str) or not parse_title(title):
+        raise ValueError("Invalid Lingua Libre file title")
+    filename = title.removeprefix("File:").replace(" ", "_")
+    if any(ch in filename for ch in "/\\") or any(ord(ch) < 32 for ch in filename):
+        raise ValueError("Invalid Commons filename")
+    bucket = hashlib.md5(filename.encode("utf-8"), usedforsecurity=False).hexdigest()
+    path = f"/wikipedia/commons/{bucket[0]}/{bucket[:2]}/{quote(filename, safe='')}"
+    canonical = "https://upload.wikimedia.org" + path
+    if isinstance(reported_url, str):
+        try:
+            parsed = urlsplit(reported_url)
+            if (
+                parsed.scheme in ("https", "http", "")
+                and parsed.netloc.lower() == "upload.wikimedia.org"
+                and unquote(parsed.path) == unquote(path)
+            ):
+                return canonical, False
+        except ValueError:
+            pass
+    # Use only the documented fixed-host path, never the rejected URL.
+    # Size and original SHA1 are still checked before conversion.
+    return canonical, True
+
+
 def audio_info(http, candidate):
     data = request_json(http, {
         "action": "query", "titles": candidate["title"], "prop": "imageinfo",
@@ -194,12 +224,13 @@ def audio_info(http, candidate):
     if page.get("title", "").replace("_", " ") != candidate["title"].replace("_", " "):
         raise ValueError("Commons file identity differs")
     info = page["imageinfo"][0]
-    url = info["url"]
-    parsed = urlsplit(url)
-    if (parsed.scheme != "https" or parsed.netloc != "upload.wikimedia.org"
-            or not parsed.path.startswith("/wikipedia/commons/")
-            or parsed.query or parsed.fragment):
-        raise ValueError("Unexpected audio host")
+    url, rebuilt = commons_original_url(page["title"], info.get("url"))
+    if rebuilt:
+        print(
+            f"Rebuilt Commons original URL for {page['title']} "
+            f"(API URL: {info.get('url')!r})",
+            flush=True,
+        )
     if not str(info["mime"]).startswith(("audio/", "application/ogg")):
         raise ValueError("Not audio")
     if not 0 < info["size"] <= MAX_BYTES:
@@ -212,6 +243,7 @@ def audio_info(http, candidate):
     return url, info["size"], info["sha1"], {
         **meta, "descriptionUrl": info.get("descriptionurl"),
         "originalSha1": info["sha1"], "speaker": candidate["speaker"],
+        "originalUrl": url, "urlReconstructed": rebuilt,
     }
 
 
