@@ -401,12 +401,12 @@ def download(http, args):
     return int(bool(result["failed"]))
 
 
-def merge(base, supplement, output):
+def merge(base, supplement, output, *, schema=SCHEMA, pipeline_version=4):
     v3.protect(output, [base, supplement])
     originals = base_items(base)
     extra = v3.read(supplement)
-    if extra.get("schemaVersion") != SCHEMA or extra.get("baseSha256") != digest(base):
-        raise ValueError("V4 supplement belongs to a different base")
+    if extra.get("schemaVersion") != schema or extra.get("baseSha256") != digest(base):
+        raise ValueError("Supplement belongs to a different base")
     known = {str(row["request"]["id"]): row for row in originals}
     additions = {}
     for row in extra["items"]:
@@ -415,7 +415,7 @@ def merge(base, supplement, output):
                 or known[ident]["request"] != row["request"]
                 or known[ident]["downloadStatus"] == "DOWNLOADED"
                 or row["downloadStatus"] not in {"DOWNLOADED", "MISSING", "FAILED"}):
-            raise ValueError("Invalid V4 supplement row")
+            raise ValueError("Invalid supplement row")
         additions[ident] = row
     output.mkdir(parents=True, exist_ok=True)
     folder = output / "clips"
@@ -426,7 +426,7 @@ def merge(base, supplement, output):
         row = dict(replacement if replacement is not None else original)
         parent = supplement.parent if replacement is not None else base.parent
         if replacement is not None:
-            row["pipelineVersion"] = 4
+            row["pipelineVersion"] = pipeline_version
         if row["downloadStatus"] == "DOWNLOADED":
             name, sha = row["file"], row["sha256"]
             if not re.fullmatch(r"clips/[a-f0-9]{40,64}\.mp3", name):
