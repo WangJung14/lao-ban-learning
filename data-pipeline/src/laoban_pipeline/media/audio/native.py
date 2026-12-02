@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 import tempfile
+import time
 import unicodedata
 from contextlib import closing
 from dataclasses import asdict
@@ -87,14 +88,22 @@ def client() -> httpx.Client:
 
 
 def fetch_bytes(http: httpx.Client, url: str, limit: int) -> bytes:
-    with http.stream("GET", url) as response:
-        response.raise_for_status()
-        result = bytearray()
-        for chunk in response.iter_bytes():
-            result.extend(chunk)
-            if len(result) > limit:
-                raise PipelineError("Source response exceeds size limit")
-        return bytes(result)
+    for attempt in range(3):
+        with http.stream("GET", url) as response:
+            if response.status_code in {429, 502, 503, 504} and attempt < 2:
+                retry = response.headers.get("Retry-After", "")
+                if retry.isdigit() and int(retry) > 60:
+                    response.raise_for_status()
+                time.sleep(int(retry) if retry.isdigit() else 2 ** (attempt + 1))
+                continue
+            response.raise_for_status()
+            result = bytearray()
+            for chunk in response.iter_bytes():
+                result.extend(chunk)
+                if len(result) > limit:
+                    raise PipelineError("Source response exceeds size limit")
+            return bytes(result)
+    raise PipelineError("Source unavailable")
 
 
 def catalog(path: Path) -> sqlite3.Connection:
@@ -267,13 +276,21 @@ def download_one(http, db, encoder, root, candidate):
 
 def download_matches(source: Path, db_path: Path, output: Path) -> dict:
     _, raw = read_json(source)
-    if raw.get("schemaVersion") != "native-match-1" or raw.get("revision") != REVISION:
+    if (
+        not isinstance(raw, dict)
+        or raw.get("schemaVersion") != "native-match-1"
+        or raw.get("revision") != REVISION
+    ):
         raise PipelineError("Expected pinned native matching manifest")
     if source.resolve() == (output / "manifest.json").resolve():
         raise PipelineError("Output would overwrite source")
     encoder = Mp3Encoder()
     results = []
     with client() as http, closing(catalog(db_path)) as db:
+        if not db.execute(
+            "SELECT 1 FROM native_audio WHERE revision = ?", (REVISION,)
+        ).fetchone():
+            raise PipelineError("Run media index-sources first")
         for item in raw["items"]:
             request = AudioRequest(**item["request"])
             # Recompute matches rather than trust editable URLs or candidate order.
