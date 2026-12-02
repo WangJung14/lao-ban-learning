@@ -22,8 +22,9 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-@SpringBootTest(properties = { "identity.enabled=true", "identity.otp-secret=synthetic-test-key-not-for-production-123",
+@SpringBootTest(properties = { "identity.enabled=true", "media.storage.enabled=true", "identity.otp-secret=synthetic-test-key-not-for-production-123",
         "identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456" })
+@org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ContentApiContractTest {
     @Container
@@ -38,6 +39,9 @@ class ContentApiContractTest {
 
     @Autowired
     ObjectMapper json;
+
+    @Autowired
+    org.springframework.test.web.servlet.MockMvc mvc;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping handlerMapping;
@@ -81,6 +85,27 @@ class ContentApiContractTest {
             String[] parts = operation.split(" ", 2);
             assertThat(contractOperations).contains(parts[0] + " " + parts[1]);
         }
+    }
+
+    @Test
+    void runtimeMediaSwaggerDocumentsBoundedUploadAndPreview() throws Exception {
+        var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/v3/api-docs"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andReturn().getResponse();
+        var paths = json.readTree(response.getContentAsString()).path("paths");
+        var init = paths.path("/api/v1/admin/media/uploads").path("post");
+        assertThat(init.path("requestBody").path("content").has("application/json")).isTrue();
+        assertThat(init.path("responses").has("201")).isTrue();
+        var stage = paths.path("/api/v1/admin/media/uploads/{id}/content").path("put");
+        assertThat(stage.path("requestBody").path("content").path("application/octet-stream")
+            .path("schema").path("format").asText()).isEqualTo("binary");
+        var preview = paths.path("/api/v1/admin/media/{id}/preview").path("get")
+            .path("responses").path("200").path("content");
+        for (String mime : List.of("audio/mpeg", "image/png", "image/jpeg", "image/webp", "application/json")) {
+            assertThat(preview.has(mime)).as(mime).isTrue();
+        }
+        assertThat(paths.path("/api/v1/admin/words/{id}/media").has("get")).isTrue();
+        assertThat(paths.path("/api/v1/admin/characters/{id}/media").has("get")).isTrue();
     }
 
     private static Path repositoryFile(String relative) {

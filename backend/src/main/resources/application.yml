@@ -34,3 +34,8 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+media:
+  cleanup:
+    enabled: ${MEDIA_CLEANUP_ENABLED:false}
+    interval-ms: ${MEDIA_CLEANUP_INTERVAL_MS:60000}

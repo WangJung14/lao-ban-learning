@@ -26,7 +26,7 @@ class DatabaseMigrationCompatibilityTest {
     private static final UUID RELEASE_ID = UUID.fromString("20000000-0000-4000-8000-000000000005");
 
     @Test
-    void upgradesExistingV7IdentityAndPublishedCatalogToV17WithoutChangingPublicBehavior() {
+    void upgradesExistingV7IdentityAndPublishedCatalogToV18WithoutChangingPublicBehavior() {
         try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")) {
             postgres.start();
             var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -61,7 +61,7 @@ class DatabaseMigrationCompatibilityTest {
             assertThat(catalog.topics(LEVEL_ID)).isEqualTo(topicsBefore);
             assertThat(catalog.words(new CatalogSearch("", LEVEL_ID, null, 0, 20))).isEqualTo(wordsBefore);
             assertThat(catalog.detail(WORD_ID)).isEqualTo(detailBefore);
-            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("17");
+            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("18");
         }
     }
 

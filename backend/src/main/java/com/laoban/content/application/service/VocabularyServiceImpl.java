@@ -13,8 +13,9 @@ public class VocabularyServiceImpl implements VocabularyService {
     private final DraftRepository drafts;
     private final TopicRepository topics;
     private final AuditService audit;
-    public VocabularyServiceImpl(WordRepository words,DraftRepository drafts,TopicRepository topics,AuditService audit){
-        this.words=words;this.drafts=drafts;this.topics=topics;this.audit=audit;
+    private final com.laoban.content.application.port.out.RevisionMediaInheritance media;
+    public VocabularyServiceImpl(WordRepository words,DraftRepository drafts,TopicRepository topics,AuditService audit,com.laoban.content.application.port.out.RevisionMediaInheritance media){
+        this.words=words;this.drafts=drafts;this.topics=topics;this.audit=audit;this.media=media;
     }
     private LevelDraft draft(UUID id,boolean lock){return drafts.find(id,lock).orElseThrow(()->ContentException.missing("Managed draft not found"));}
     private WordDraft find(UUID draft,UUID word){return words.find(draft,word).orElseThrow(()->ContentException.missing("Word not in draft"));}
@@ -49,7 +50,10 @@ public class VocabularyServiceImpl implements VocabularyService {
     }
     private WordDraft save(UUID actor,LevelDraft level,UUID id,WordContent content,List<UUID> ids,WordDraft before){
         UUID draft=level.draftId();int revision=words.append(id,content,actor);
-        if(before!=null&&before.hanzi().equals(content.hanzi())&&before.pinyin().equals(content.pinyin()))words.insertCharacterLinks(id,revision,before.characters());
+        if(before!=null&&before.hanzi().equals(content.hanzi())&&before.pinyin().equals(content.pinyin())){
+            words.insertCharacterLinks(id,revision,before.characters());
+            if(Objects.equals(before.traditional(),content.traditional()))media.copyWord(id,before.revisionNo(),revision);
+        }
         words.attach(draft,id,revision);
         words.replaceTopics(draft,level.id(),id,ids);drafts.bump(draft);var after=find(draft,id);
         audit.record(actor,before==null?"WORD_CREATED":"WORD_UPDATED","WORD",id,before,after,null);return after;

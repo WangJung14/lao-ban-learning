@@ -24,6 +24,8 @@ services:
       context: ../backend
     environment:
       SPRING_PROFILES_ACTIVE: local
+      MEDIA_STORAGE_ENABLED: ${MEDIA_STORAGE_ENABLED:-false}
+      MEDIA_STORAGE_ROOT: /app/private-data/media
       IDENTITY_ENABLED: ${IDENTITY_ENABLED:-false}
       IDENTITY_OTP_SECRET: ${IDENTITY_OTP_SECRET:-}
       IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-}
@@ -36,8 +38,11 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     ports:
       - '${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8080}:8080'
+    volumes:
+      - media-data:/app/private-data/media
     depends_on:
       postgres:
         condition: service_healthy
 volumes:
   pgdata:
+  media-data:
