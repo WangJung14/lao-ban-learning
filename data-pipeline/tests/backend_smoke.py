@@ -8,6 +8,9 @@ from uuid import uuid4
 from laoban_pipeline.checkpoint import Checkpoint
 from laoban_pipeline.cli import main
 from laoban_pipeline.client import BackendClient
+from laoban_pipeline.media.hybrid.client import MediaClient
+
+from hybrid_backend_smoke import hybrid_smoke
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -53,7 +56,7 @@ def create_target(client: BackendClient) -> tuple[str, str, str]:
 
 def smoke() -> None:
     base_url = "http://127.0.0.1:18080"
-    with BackendClient(base_url) as client, tempfile.TemporaryDirectory() as folder:
+    with MediaClient(base_url) as client, tempfile.TemporaryDirectory() as folder:
         client.login(
             os.environ["LAOBAN_ADMIN_EMAIL"],
             os.environ["LAOBAN_ADMIN_PASSWORD"],
@@ -163,6 +166,14 @@ def smoke() -> None:
         require(
             ids <= {entry["entityId"] for entry in logs},
             "Import audit records missing",
+        )
+        hybrid_smoke(
+            client,
+            root,
+            output,
+            root / "reports" / run_id / "source-mappings.json",
+            level,
+            draft,
         )
     print(
         "REAL BACKEND SMOKE PASSED: two batches, resume, topics, audit, draft isolation"
