@@ -34,6 +34,48 @@ class NativeV3Test(unittest.TestCase):
         self.assertIsNone(v3.parse_title("File:LL-Q9186 (yue)-A-手機.wav"))
         self.assertIsNone(v3.parse_title("File:LL-Q9192 (cmn)-A-手機.jpg"))
 
+    def test_commons_original_url_normalizes_and_rebuilds(self):
+        title = "File:LL-Q150 (cmn)-A-手機.wav"
+        filename = "LL-Q150_(cmn)-A-手機.wav"
+        bucket = hashlib.md5(filename.encode(), usedforsecurity=False).hexdigest()
+        expected = (
+            f"https://upload.wikimedia.org/wikipedia/commons/{bucket[0]}/{bucket[:2]}/"
+            "LL-Q150_%28cmn%29-A-%E6%89%8B%E6%A9%9F.wav"
+        )
+        for url in (expected, expected.removeprefix("https:"), expected + "?download=1"):
+            with self.subTest(url=url):
+                self.assertEqual(v3.commons_original_url(title, url), (expected, False))
+        for url in ("https://example.org/test.wav", None, expected + "/wrong"):
+            with self.subTest(url=url):
+                self.assertEqual(v3.commons_original_url(title, url), (expected, True))
+        with self.assertRaises(ValueError):
+            v3.commons_original_url("File:LL-Q150 (yue)-A-手機.wav", expected)
+        with self.assertRaises(ValueError):
+            v3.commons_original_url("File:LL-Q150 (cmn)-A-../手機.wav", expected)
+
+    def test_audio_info_uses_verified_title_not_untrusted_url(self):
+        title = "File:LL-Q9192 (cmn)-A-手機.wav"
+        response = {
+            "query": {"pages": [{
+                "title": title,
+                "imageinfo": [{
+                    "url": "https://example.org/incorrect.wav",
+                    "size": 100,
+                    "mime": "audio/wav",
+                    "sha1": "a" * 40,
+                    "extmetadata": {
+                        "LicenseShortName": {"value": "CC0"},
+                        "LicenseUrl": {"value": "https://creativecommons.org/publicdomain/zero/1.0/"},
+                    },
+                }],
+            }]},
+        }
+        with patch.object(v3, "request_json", return_value=response):
+            url, size, sha, meta = v3.audio_info(None, v3.parse_title(title))
+        self.assertTrue(url.startswith("https://upload.wikimedia.org/wikipedia/commons/"))
+        self.assertEqual((size, sha), (100, "a" * 40))
+        self.assertTrue(meta["urlReconstructed"])
+
     def manifests(self, root):
         paths = [root / name / "manifest.json" for name in ("v1", "v2", "v3")]
         requests = [request("1", "書"), request("2", "北京"), request("3", "手机")]
