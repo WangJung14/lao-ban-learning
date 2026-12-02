@@ -146,7 +146,13 @@ class BackendClient:
         self._accept_tokens(response)
 
     def request(
-        self, method: str, path: str, *, expected: int, expect_array: bool = False, **kwargs
+        self,
+        method: str,
+        path: str,
+        *,
+        expected: int,
+        expect_array: bool = False,
+        **kwargs,
     ) -> dict | list[dict]:
         for attempt in range(3):
             try:

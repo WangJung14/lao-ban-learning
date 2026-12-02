@@ -140,7 +140,8 @@ def smoke() -> None:
         )
         words = list(client.pages("/api/v1/admin/words", {"draftId": draft}))
         require(
-            {row["wordId"] for row in mappings["items"]} == {word["id"] for word in words},
+            {row["wordId"] for row in mappings["items"]}
+            == {word["id"] for word in words},
             "Source mapping UUIDs differ from committed vocabulary",
         )
         require(len(words) == 2, "Expected exactly two committed words")
