@@ -33,24 +33,27 @@ class TtsFallbackTest(unittest.TestCase):
         path = self.base.parent / "clips" / (self.sha + ".mp3")
         path.parent.mkdir(parents=True)
         path.write_bytes(self.audio)
-        write_json(self.base, {
-            "schemaVersion": tts.v4.BASE_SCHEMA,
-            "items": [
-                {
-                    "request": self.native_request,
-                    "downloadStatus": "DOWNLOADED",
-                    "pipelineVersion": 1,
-                    "sha256": self.sha,
-                    "file": f"clips/{self.sha}.mp3",
-                },
-                {"request": self.missing_request, "downloadStatus": "MISSING"},
-                {"request": self.failed_request, "downloadStatus": "FAILED"},
-            ],
-        })
+        write_json(
+            self.base,
+            {
+                "schemaVersion": tts.v4.BASE_SCHEMA,
+                "items": [
+                    {
+                        "request": self.native_request,
+                        "downloadStatus": "DOWNLOADED",
+                        "pipelineVersion": 1,
+                        "sha256": self.sha,
+                        "file": f"clips/{self.sha}.mp3",
+                    },
+                    {"request": self.missing_request, "downloadStatus": "MISSING"},
+                    {"request": self.failed_request, "downloadStatus": "FAILED"},
+                ],
+            },
+        )
         self.before = self.base.read_bytes()
 
     def fake_generate(self, requests, provider, encoder, engine):
-        self.assertEqual([r.id for r in requests], ["2", "3"][:len(requests)])
+        self.assertEqual([r.id for r in requests], ["2", "3"][: len(requests)])
         audio = b"synthetic generated fixture"
         sha = hashlib.sha256(audio).hexdigest()
         clip = engine / "clips" / (sha + ".mp3")
@@ -58,15 +61,18 @@ class TtsFallbackTest(unittest.TestCase):
         clip.write_bytes(audio)
         return {
             "configuration": {"provider": {"voiceId": "zf_001", "speed": 0.8}},
-            "items": [{
-                "request": asdict(req),
-                "generationStatus": "GENERATED",
-                "file": f"clips/{sha}.mp3",
-                "sha256": sha,
-                "metrics": {},
-                "phonemes": "fixture",
-                "pronunciationMode": "AUTO_G2P",
-            } for req in requests],
+            "items": [
+                {
+                    "request": asdict(req),
+                    "generationStatus": "GENERATED",
+                    "file": f"clips/{sha}.mp3",
+                    "sha256": sha,
+                    "metrics": {},
+                    "phonemes": "fixture",
+                    "pronunciationMode": "AUTO_G2P",
+                }
+                for req in requests
+            ],
         }
 
     def test_only_unresolved_requests(self):

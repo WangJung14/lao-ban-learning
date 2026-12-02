@@ -42,7 +42,11 @@ class NativeV3Test(unittest.TestCase):
             f"https://upload.wikimedia.org/wikipedia/commons/{bucket[0]}/{bucket[:2]}/"
             "LL-Q150_%28cmn%29-A-%E6%89%8B%E6%A9%9F.wav"
         )
-        for url in (expected, expected.removeprefix("https:"), expected + "?download=1"):
+        for url in (
+            expected,
+            expected.removeprefix("https:"),
+            expected + "?download=1",
+        ):
             with self.subTest(url=url):
                 self.assertEqual(v3.commons_original_url(title, url), (expected, False))
         for url in ("https://example.org/test.wav", None, expected + "/wrong"):
@@ -56,23 +60,33 @@ class NativeV3Test(unittest.TestCase):
     def test_audio_info_uses_verified_title_not_untrusted_url(self):
         title = "File:LL-Q9192 (cmn)-A-手機.wav"
         response = {
-            "query": {"pages": [{
-                "title": title,
-                "imageinfo": [{
-                    "url": "https://example.org/incorrect.wav",
-                    "size": 100,
-                    "mime": "audio/wav",
-                    "sha1": "a" * 40,
-                    "extmetadata": {
-                        "LicenseShortName": {"value": "CC0"},
-                        "LicenseUrl": {"value": "https://creativecommons.org/publicdomain/zero/1.0/"},
-                    },
-                }],
-            }]},
+            "query": {
+                "pages": [
+                    {
+                        "title": title,
+                        "imageinfo": [
+                            {
+                                "url": "https://example.org/incorrect.wav",
+                                "size": 100,
+                                "mime": "audio/wav",
+                                "sha1": "a" * 40,
+                                "extmetadata": {
+                                    "LicenseShortName": {"value": "CC0"},
+                                    "LicenseUrl": {
+                                        "value": "https://creativecommons.org/publicdomain/zero/1.0/"
+                                    },
+                                },
+                            }
+                        ],
+                    }
+                ]
+            },
         }
         with patch.object(v3, "request_json", return_value=response):
             url, size, sha, meta = v3.audio_info(None, v3.parse_title(title))
-        self.assertTrue(url.startswith("https://upload.wikimedia.org/wikipedia/commons/"))
+        self.assertTrue(
+            url.startswith("https://upload.wikimedia.org/wikipedia/commons/")
+        )
         self.assertEqual((size, sha), (100, "a" * 40))
         self.assertTrue(meta["urlReconstructed"])
 
@@ -123,17 +137,13 @@ class NativeV3Test(unittest.TestCase):
             target = Path(temp) / "index.json"
             first = {
                 "query": {
-                    "categorymembers": [
-                        {"title": "File:LL-Q9192 (cmn)-A-手機.wav"}
-                    ]
+                    "categorymembers": [{"title": "File:LL-Q9192 (cmn)-A-手機.wav"}]
                 },
                 "continue": {"cmcontinue": "next", "continue": "-||"},
             }
             second = {
                 "query": {
-                    "categorymembers": [
-                        {"title": "File:LL-Q9192 (cmn)-B-手機.wav"}
-                    ]
+                    "categorymembers": [{"title": "File:LL-Q9192 (cmn)-B-手機.wav"}]
                 }
             }
             with patch.object(v3, "request_json", side_effect=[first, second]):
@@ -153,9 +163,7 @@ class NativeV3Test(unittest.TestCase):
                     "items": [{"title": title}, {"title": title}],
                 },
             )
-            result = v3.match(
-                paths[:2], catalog, root / "out", {"手机": ["手機"]}
-            )
+            result = v3.match(paths[:2], catalog, root / "out", {"手机": ["手機"]})
             self.assertEqual(len(result["items"]), 1)
             self.assertEqual(result["items"][0]["request"]["id"], "3")
             candidates = result["items"][0]["candidates"]
@@ -172,9 +180,7 @@ class NativeV3Test(unittest.TestCase):
                 {
                     "word": "手機",
                     "lang_code": "zh",
-                    "forms": [
-                        {"form": "手机", "tags": ["Simplified-Chinese"]}
-                    ],
+                    "forms": [{"form": "手机", "tags": ["Simplified-Chinese"]}],
                 },
             )
             output = root / "aliases.json"

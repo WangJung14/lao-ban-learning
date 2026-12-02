@@ -118,13 +118,17 @@ def supplement(base, output, provider, encoder, *, limit=None):
 
 def merge(base, tts, output):
     manifest = v3.read(tts)
-    if manifest.get("schemaVersion") != SCHEMA or manifest.get("sampleOnly") is not False:
+    if (
+        manifest.get("schemaVersion") != SCHEMA
+        or manifest.get("sampleOnly") is not False
+    ):
         raise ValueError("Generate the full fallback batch before merge")
     wanted = {r.id: asdict(r) for r in unresolved(base)}
     rows = manifest["items"]
-    if len(rows) != len(wanted) or {
-        row["request"]["id"]: row["request"] for row in rows
-    } != wanted:
+    if (
+        len(rows) != len(wanted)
+        or {row["request"]["id"]: row["request"] for row in rows} != wanted
+    ):
         raise ValueError("Fallback does not cover all unresolved requests")
     if any(
         row.get("audioSourceType") != "TTS"
@@ -143,7 +147,9 @@ def merge(base, tts, output):
             synthetic += 1
         else:
             native += 1
-    print(f"Native: {native}; TTS: {synthetic}; unresolved: {len(combined['items']) - native - synthetic}")
+    print(
+        f"Native: {native}; TTS: {synthetic}; unresolved: {len(combined['items']) - native - synthetic}"
+    )
 
 
 def main(argv=None):
@@ -168,7 +174,9 @@ def main(argv=None):
             merge(args.base, args.tts, args.output)
             return 0
         if not args.confirm_license:
-            raise PipelineError("Confirm permission to use source text with --confirm-license")
+            raise PipelineError(
+                "Confirm permission to use source text with --confirm-license"
+            )
         v3.protect(args.output, [args.base])
         if not unresolved(args.base):
             print("No unresolved vocabulary; no TTS required")

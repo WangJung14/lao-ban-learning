@@ -77,7 +77,8 @@ class NativeV2Test(unittest.TestCase):
             result = v2.match(manifest, catalog, p / "v2")
             self.assertEqual(len(result["items"]), 2)
             self.assertEqual(
-                result["items"][0]["candidates"][0]["matchType"], "HANZI_PINYIN_FILENAME"
+                result["items"][0]["candidates"][0]["matchType"],
+                "HANZI_PINYIN_FILENAME",
             )
             self.assertFalse(result["items"][1]["candidates"])
             self.assertEqual(manifest.read_bytes(), before)

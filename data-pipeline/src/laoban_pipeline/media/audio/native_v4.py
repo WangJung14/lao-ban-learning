@@ -41,7 +41,9 @@ def base_items(base):
     ids = [str(row["request"]["id"]) for row in rows]
     if len(set(ids)) != len(ids):
         raise ValueError("Duplicate vocabulary IDs")
-    if any(row["downloadStatus"] not in {"DOWNLOADED", "MISSING", "FAILED"} for row in rows):
+    if any(
+        row["downloadStatus"] not in {"DOWNLOADED", "MISSING", "FAILED"} for row in rows
+    ):
         raise ValueError("Unknown base download status")
     return rows
 
@@ -77,7 +79,8 @@ def entry_forms(entry):
     forms = {word_key(word)}
     for form in entry.get("forms", []):
         if isinstance(form.get("form"), str) and set(form.get("tags", [])) & {
-            "Simplified-Chinese", "Traditional-Chinese"
+            "Simplified-Chinese",
+            "Traditional-Chinese",
         }:
             forms.add(word_key(form["form"]))
     return forms
@@ -118,7 +121,15 @@ def scan_kaikki(source, wanted, hits):
                 # Mandarin evidence and use the original Commons recording.
                 if "Mandarin" not in tags or not filename_ok(name):
                     continue
-                if tags & {"Cantonese", "Hakka", "Min-Nan", "Wu", "Gan", "Jin", "Xiang"}:
+                if tags & {
+                    "Cantonese",
+                    "Hakka",
+                    "Min-Nan",
+                    "Wu",
+                    "Gan",
+                    "Jin",
+                    "Xiang",
+                }:
                     continue
                 for form in relevant:
                     for req in wanted[form]:
@@ -127,15 +138,20 @@ def scan_kaikki(source, wanted, hits):
                             # Numeric vs diacritic conventions may differ.
                             # Conservative: leave for another source.
                             continue
-                        add_hit(hits, req, {
-                            "provider": "KAIKKI_COMMONS",
-                            "title": "File:" + name.replace("_", " "),
-                            "speaker": "",
-                            "matchType": "HANZI_MANDARIN_METADATA",
-                            "sourceReadings": sorted(readings),
-                            "sourceTags": sorted(tags),
-                            "source": "https://en.wiktionary.org/wiki/" + quote(entry["word"]),
-                        })
+                        add_hit(
+                            hits,
+                            req,
+                            {
+                                "provider": "KAIKKI_COMMONS",
+                                "title": "File:" + name.replace("_", " "),
+                                "speaker": "",
+                                "matchType": "HANZI_MANDARIN_METADATA",
+                                "sourceReadings": sorted(readings),
+                                "sourceTags": sorted(tags),
+                                "source": "https://en.wiktionary.org/wiki/"
+                                + quote(entry["word"]),
+                            },
+                        )
 
 
 def title_probes(wanted):
@@ -153,33 +169,56 @@ def probe_commons(http, wanted, hits):
     probes = title_probes(wanted)
     titles = sorted(probes)
     for start in range(0, len(titles), 40):
-        batch = titles[start:start + 40]
-        data = v3.request_json(http, {
-            "action": "query", "titles": "|".join(batch),
-            "prop": "imageinfo", "iiprop": "mime|size",
-        })
+        batch = titles[start : start + 40]
+        data = v3.request_json(
+            http,
+            {
+                "action": "query",
+                "titles": "|".join(batch),
+                "prop": "imageinfo",
+                "iiprop": "mime|size",
+            },
+        )
         for page in data["query"]["pages"]:
             title = page.get("title", "").replace("_", " ")
             info = page.get("imageinfo", [])
             if title not in probes or not info:
                 continue
-            if not str(info[0].get("mime", "")).startswith(("audio/", "application/ogg")):
+            if not str(info[0].get("mime", "")).startswith(
+                ("audio/", "application/ogg")
+            ):
                 continue
             for req in probes[title]:
-                add_hit(hits, req, {
-                    "provider": "COMMONS_EXACT_TITLE",
-                    "title": title,
-                    "speaker": "",
-                    "matchType": "HANZI_TITLE_UNVERIFIED",
-                    "source": "https://commons.wikimedia.org/wiki/" + quote(title.replace(" ", "_")),
-                })
+                add_hit(
+                    hits,
+                    req,
+                    {
+                        "provider": "COMMONS_EXACT_TITLE",
+                        "title": title,
+                        "speaker": "",
+                        "matchType": "HANZI_TITLE_UNVERIFIED",
+                        "source": "https://commons.wikimedia.org/wiki/"
+                        + quote(title.replace(" ", "_")),
+                    },
+                )
 
 
 def pack_tags(path):
     proc = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags",
-         "-of", "json", str(path)],
-        capture_output=True, text=True, timeout=15, check=True,
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format_tags:stream_tags",
+            "-of",
+            "json",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
     )
     data = json.loads(proc.stdout)
     tags = dict(data.get("format", {}).get("tags", {}))
@@ -193,7 +232,11 @@ def scan_pack(root, kind, wanted, hits):
     if not root.is_dir():
         raise ValueError("Pack must be an extracted local directory")
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.is_symlink() or path.suffix.lower() not in EXTENSIONS:
+        if (
+            not path.is_file()
+            or path.is_symlink()
+            or path.suffix.lower() not in EXTENSIONS
+        ):
             continue
         if not path.resolve().is_relative_to(root) or path.stat().st_size > MAX_BYTES:
             continue
@@ -213,16 +256,20 @@ def scan_pack(root, kind, wanted, hits):
             if not HANZI.fullmatch(word):
                 word = word_key(path.stem)
         for req in wanted.get(word, []):
-            add_hit(hits, req, {
-                "provider": kind,
-                "relativePath": path.relative_to(root).as_posix(),
-                "originalSha256": digest(path),
-                "speaker": tags.get("SWAC_SPEAKER_NAME", tags.get("ARTIST", "")),
-                "license": tags.get("SWAC_LICENSE", tags.get("LICENSE", "")),
-                "matchType": "LOCAL_HANZI_METADATA",
-                "source": SOURCE_PAGES[kind],
-                "rightsStatus": "PENDING_REVIEW",
-            })
+            add_hit(
+                hits,
+                req,
+                {
+                    "provider": kind,
+                    "relativePath": path.relative_to(root).as_posix(),
+                    "originalSha256": digest(path),
+                    "speaker": tags.get("SWAC_SPEAKER_NAME", tags.get("ARTIST", "")),
+                    "license": tags.get("SWAC_LICENSE", tags.get("LICENSE", "")),
+                    "matchType": "LOCAL_HANZI_METADATA",
+                    "source": SOURCE_PAGES[kind],
+                    "rightsStatus": "PENDING_REVIEW",
+                },
+            )
 
 
 def protect(base, output, source=None, pack=None):
@@ -247,9 +294,12 @@ def discover(http, args):
     if args.pack:
         scan_pack(args.pack, args.pack_kind, wanted, hits)
     items = [
-        {"request": row["request"],
-         "candidates": list(hits.get(str(row["request"]["id"]), {}).values())}
-        for row in rows if row["downloadStatus"] != "DOWNLOADED"
+        {
+            "request": row["request"],
+            "candidates": list(hits.get(str(row["request"]["id"]), {}).values()),
+        }
+        for row in rows
+        if row["downloadStatus"] != "DOWNLOADED"
     ]
     coverage = Counter()
     for item in items:
@@ -266,8 +316,10 @@ def discover(http, args):
     }
     args.output.mkdir(parents=True, exist_ok=True)
     atomic_json(args.output / "matches.json", result)
-    atomic_json(args.output / "missing.json",
-                [i["request"] for i in items if not i["candidates"]])
+    atomic_json(
+        args.output / "missing.json",
+        [i["request"] for i in items if not i["candidates"]],
+    )
     print(f"Matched: {matched}; missing: {len(items) - matched}")
     print("Coverage by source (may overlap):", dict(coverage))
     return result
@@ -275,10 +327,15 @@ def discover(http, args):
 
 def commons_info(http, candidate):
     title = candidate["title"]
-    data = v3.request_json(http, {
-        "action": "query", "titles": title,
-        "prop": "imageinfo", "iiprop": "url|size|mime|sha1|extmetadata",
-    })
+    data = v3.request_json(
+        http,
+        {
+            "action": "query",
+            "titles": title,
+            "prop": "imageinfo",
+            "iiprop": "url|size|mime|sha1|extmetadata",
+        },
+    )
     page = data["query"]["pages"][0]
     actual = page["title"].replace("_", " ")
     if actual != title.replace("_", " ") or not actual.startswith("File:"):
@@ -298,14 +355,23 @@ def commons_info(http, candidate):
         + quote(filename, safe="")
     )
     ext = info.get("extmetadata", {})
-    meta = {k: ext.get(k, {}).get("value") for k in
-            ("Artist", "Credit", "LicenseShortName", "LicenseUrl")}
+    meta = {
+        k: ext.get(k, {}).get("value")
+        for k in ("Artist", "Credit", "LicenseShortName", "LicenseUrl")
+    }
     if not meta["LicenseShortName"] or not meta["LicenseUrl"]:
         raise ValueError("Missing license metadata")
-    return url, size, info["sha1"], {
-        **meta, "originalUrl": url, "originalSha1": info["sha1"],
-        "descriptionUrl": info.get("descriptionurl"),
-    }
+    return (
+        url,
+        size,
+        info["sha1"],
+        {
+            **meta,
+            "originalUrl": url,
+            "originalSha1": info["sha1"],
+            "descriptionUrl": info.get("descriptionurl"),
+        },
+    )
 
 
 def get_original(http, candidate, args, pending):
@@ -314,7 +380,11 @@ def get_original(http, candidate, args, pending):
             raise ValueError("Local pack required")
         root = args.pack.resolve()
         path = (root / candidate["relativePath"]).resolve()
-        if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size > MAX_BYTES:
+        if (
+            not path.is_relative_to(root)
+            or not path.is_file()
+            or path.stat().st_size > MAX_BYTES
+        ):
             raise ValueError("Invalid local recording")
         shutil.copyfile(path, pending)
         if digest(pending) != candidate["originalSha256"]:
@@ -357,10 +427,29 @@ def clip(http, candidate, args):
         pending = Path(temp) / "clip.mp3"
         meta = get_original(http, candidate, args, original)
         subprocess.run(
-            ["ffmpeg", "-v", "error", "-xerror", "-i", str(original),
-             "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "24000",
-             "-c:a", "libmp3lame", "-b:a", "64k", str(pending)],
-            capture_output=True, timeout=60, check=True,
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-xerror",
+                "-i",
+                str(original),
+                "-map",
+                "0:a:0",
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "24000",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "64k",
+                str(pending),
+            ],
+            capture_output=True,
+            timeout=60,
+            check=True,
         )
         duration = validate_mp3(pending)
         sha = digest(pending)
@@ -378,19 +467,31 @@ def download(http, args):
         for candidate in entry["candidates"]:
             try:
                 target, sha, duration, meta = clip(http, candidate, args)
-            except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError,
-                    subprocess.SubprocessError) as exc:
+            except (
+                httpx.HTTPError,
+                OSError,
+                ValueError,
+                KeyError,
+                IndexError,
+                subprocess.SubprocessError,
+            ) as exc:
                 error = v3.describe_failure(exc)
                 row.update(downloadStatus="FAILED", error=error)
-                row.setdefault("attemptErrors", []).append({
-                    "candidate": candidate, "error": error,
-                })
+                row.setdefault("attemptErrors", []).append(
+                    {
+                        "candidate": candidate,
+                        "error": error,
+                    }
+                )
                 print(f"{entry['request']['id']}: {error}", flush=True)
                 continue
             row.update(
-                downloadStatus="DOWNLOADED", selected=candidate,
-                file=f"clips/{target.name}", sha256=sha,
-                metrics={"duration_seconds": duration}, sourceMetadata=meta,
+                downloadStatus="DOWNLOADED",
+                selected=candidate,
+                file=f"clips/{target.name}",
+                sha256=sha,
+                metrics={"duration_seconds": duration},
+                sourceMetadata=meta,
             )
             row.pop("error", None)
             break
@@ -411,10 +512,13 @@ def merge(base, supplement, output, *, schema=SCHEMA, pipeline_version=4):
     additions = {}
     for row in extra["items"]:
         ident = str(row["request"]["id"])
-        if (ident in additions or ident not in known
-                or known[ident]["request"] != row["request"]
-                or known[ident]["downloadStatus"] == "DOWNLOADED"
-                or row["downloadStatus"] not in {"DOWNLOADED", "MISSING", "FAILED"}):
+        if (
+            ident in additions
+            or ident not in known
+            or known[ident]["request"] != row["request"]
+            or known[ident]["downloadStatus"] == "DOWNLOADED"
+            or row["downloadStatus"] not in {"DOWNLOADED", "MISSING", "FAILED"}
+        ):
             raise ValueError("Invalid supplement row")
         additions[ident] = row
     output.mkdir(parents=True, exist_ok=True)
@@ -444,12 +548,15 @@ def merge(base, supplement, output, *, schema=SCHEMA, pipeline_version=4):
                     pending.replace(dst)
             row["file"] = f"clips/{dst.name}"
         items.append(row)
-    v3.summarize(output, {
-        "schemaVersion": BASE_SCHEMA,
-        "inputs": [digest(base), digest(supplement)],
-        "publicationApproved": False,
-        "items": items,
-    })
+    v3.summarize(
+        output,
+        {
+            "schemaVersion": BASE_SCHEMA,
+            "inputs": [digest(base), digest(supplement)],
+            "publicationApproved": False,
+            "items": items,
+        },
+    )
 
 
 def main(argv=None):
@@ -478,15 +585,25 @@ def main(argv=None):
                 raise ValueError("Use --pack and --pack-kind together")
             if args.no_commons and not args.kaikki and not args.pack:
                 raise ValueError("No source selected")
-            with httpx.Client(timeout=30, follow_redirects=False,
-                              headers={"User-Agent": f"LaoBanNativeV4/0.1 ({args.contact})"}) as http:
+            with httpx.Client(
+                timeout=30,
+                follow_redirects=False,
+                headers={"User-Agent": f"LaoBanNativeV4/0.1 ({args.contact})"},
+            ) as http:
                 if args.action == "match":
                     discover(None if args.no_commons else http, args)
                 else:
                     return download(http, args)
         return 0
-    except (ValueError, OSError, KeyError, TypeError, IndexError,
-            httpx.HTTPError, subprocess.SubprocessError) as exc:
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        TypeError,
+        IndexError,
+        httpx.HTTPError,
+        subprocess.SubprocessError,
+    ) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

@@ -27,14 +27,22 @@ class NativeV4Test(unittest.TestCase):
         clip = self.base.parent / name
         clip.parent.mkdir(parents=True)
         clip.write_bytes(self.audio)
-        write(self.base, {
-            "schemaVersion": v4.BASE_SCHEMA,
-            "items": [
-                {"request": self.req, "downloadStatus": "MISSING"},
-                {"request": self.existing, "downloadStatus": "DOWNLOADED",
-                 "file": name, "sha256": self.sha, "pipelineVersion": 1},
-            ],
-        })
+        write(
+            self.base,
+            {
+                "schemaVersion": v4.BASE_SCHEMA,
+                "items": [
+                    {"request": self.req, "downloadStatus": "MISSING"},
+                    {
+                        "request": self.existing,
+                        "downloadStatus": "DOWNLOADED",
+                        "file": name,
+                        "sha256": self.sha,
+                        "pipelineVersion": 1,
+                    },
+                ],
+            },
+        )
 
     def wanted(self):
         return v4.requests_by_form(v4.base_items(self.base), {"说话": ["說話"]})
@@ -45,15 +53,19 @@ class NativeV4Test(unittest.TestCase):
 
     def test_kaikki_accepts_explicit_mandarin_without_standard_or_mp3(self):
         source = self.root / "words.jsonl"
-        write(source, {
-            "word": "說話", "lang_code": "zh",
-            "sounds": [
-                {"zh_pron": "shuōhuà", "tags": ["Mandarin", "Pinyin"]},
-                {"audio": "Zh-shuohua.ogg", "tags": ["Mandarin"]},
-                {"audio": "Yue-example.ogg", "tags": ["Cantonese"]},
-                {"audio": "wrong.wav", "tags": ["Mandarin", "Cantonese"]},
-            ],
-        })
+        write(
+            source,
+            {
+                "word": "說話",
+                "lang_code": "zh",
+                "sounds": [
+                    {"zh_pron": "shuōhuà", "tags": ["Mandarin", "Pinyin"]},
+                    {"audio": "Zh-shuohua.ogg", "tags": ["Mandarin"]},
+                    {"audio": "Yue-example.ogg", "tags": ["Cantonese"]},
+                    {"audio": "wrong.wav", "tags": ["Mandarin", "Cantonese"]},
+                ],
+            },
+        )
         hits = {}
         v4.scan_kaikki(source, self.wanted(), hits)
         candidates = list(hits["1"].values())
@@ -62,23 +74,34 @@ class NativeV4Test(unittest.TestCase):
 
     def test_kaikki_rejects_different_pinyin(self):
         source = self.root / "words.jsonl"
-        write(source, {
-            "word": "说话", "lang_code": "zh",
-            "sounds": [
-                {"zh_pron": "shuòhuà", "tags": ["Mandarin", "Pinyin"]},
-                {"audio": "wrong.ogg", "tags": ["Mandarin"]},
-            ],
-        })
+        write(
+            source,
+            {
+                "word": "说话",
+                "lang_code": "zh",
+                "sounds": [
+                    {"zh_pron": "shuòhuà", "tags": ["Mandarin", "Pinyin"]},
+                    {"audio": "wrong.ogg", "tags": ["Mandarin"]},
+                ],
+            },
+        )
         hits = {}
         v4.scan_kaikki(source, self.wanted(), hits)
         self.assertFalse(hits)
 
     def test_commons_probe_requires_exact_title_and_audio(self):
-        payload = {"query": {"pages": [
-            {"title": "File:Zh-说话.ogg", "imageinfo": [{"mime": "audio/ogg"}]},
-            {"title": "File:Zh-other.ogg", "imageinfo": [{"mime": "audio/ogg"}]},
-            {"title": "File:Zh-說話.wav", "imageinfo": [{"mime": "image/png"}]},
-        ]}}
+        payload = {
+            "query": {
+                "pages": [
+                    {"title": "File:Zh-说话.ogg", "imageinfo": [{"mime": "audio/ogg"}]},
+                    {
+                        "title": "File:Zh-other.ogg",
+                        "imageinfo": [{"mime": "audio/ogg"}],
+                    },
+                    {"title": "File:Zh-說話.wav", "imageinfo": [{"mime": "image/png"}]},
+                ]
+            }
+        }
         hits = {}
         with patch.object(v4.v3, "request_json", return_value=payload):
             v4.probe_commons(None, self.wanted(), hits)
@@ -90,9 +113,15 @@ class NativeV4Test(unittest.TestCase):
         file = pack / "說話.mp3"
         file.write_bytes(self.audio)
         hits = {}
-        with patch.object(v4, "pack_tags", return_value={
-            "SWAC_LANG": "cmn", "SWAC_TEXT": "說話", "SWAC_SPEAKER_NAME": "speaker"
-        }):
+        with patch.object(
+            v4,
+            "pack_tags",
+            return_value={
+                "SWAC_LANG": "cmn",
+                "SWAC_TEXT": "說話",
+                "SWAC_SPEAKER_NAME": "speaker",
+            },
+        ):
             v4.scan_pack(pack, "SHTOOKA", self.wanted(), hits)
         self.assertEqual(len(hits["1"]), 1)
         hits = {}
@@ -108,9 +137,16 @@ class NativeV4Test(unittest.TestCase):
         clip.parent.mkdir(parents=True)
         clip.write_bytes(self.audio)
         data = {
-            "schemaVersion": v4.SCHEMA, "baseSha256": v4.digest(self.base),
-            "items": [{"request": self.req, "downloadStatus": "DOWNLOADED",
-                       "file": name, "sha256": self.sha}],
+            "schemaVersion": v4.SCHEMA,
+            "baseSha256": v4.digest(self.base),
+            "items": [
+                {
+                    "request": self.req,
+                    "downloadStatus": "DOWNLOADED",
+                    "file": name,
+                    "sha256": self.sha,
+                }
+            ],
         }
         write(supplement, data)
         before = self.base.read_bytes()

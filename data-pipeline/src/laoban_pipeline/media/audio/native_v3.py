@@ -94,8 +94,11 @@ def index(http, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     atomic_json(
         output,
-        {"schemaVersion": "lingua-libre-index-1", "category": CATEGORY,
-         "items": sorted(records.values(), key=lambda r: r["title"])},
+        {
+            "schemaVersion": "lingua-libre-index-1",
+            "category": CATEGORY,
+            "items": sorted(records.values(), key=lambda r: r["title"]),
+        },
     )
     print(f"Indexed {len(records)} recordings")
 
@@ -137,7 +140,10 @@ def protect(output, paths):
 
 def match(paths, catalog, output, aliases=None):
     protect(output, paths)
-    if output.resolve() == catalog.resolve() or catalog.resolve().parent == output.resolve():
+    if (
+        output.resolve() == catalog.resolve()
+        or catalog.resolve().parent == output.resolve()
+    ):
         raise ValueError("Keep catalog outside output")
     original = load_manifests(paths)
     data = read(catalog)
@@ -160,13 +166,18 @@ def match(paths, catalog, output, aliases=None):
         hits = {}
         for form in forms:
             for candidate in by_word.get(key(form), []):
-                hits.setdefault(candidate["title"], {
-                    **candidate, "provider": "LINGUA_LIBRE",
-                    "matchType": "HANZI_ONLY" if form == word else "ALIAS_HANZI_ONLY",
-                    "source": "https://commons.wikimedia.org/wiki/" + quote(
-                        candidate["title"].replace(" ", "_")
-                    ),
-                })
+                hits.setdefault(
+                    candidate["title"],
+                    {
+                        **candidate,
+                        "provider": "LINGUA_LIBRE",
+                        "matchType": "HANZI_ONLY"
+                        if form == word
+                        else "ALIAS_HANZI_ONLY",
+                        "source": "https://commons.wikimedia.org/wiki/"
+                        + quote(candidate["title"].replace(" ", "_")),
+                    },
+                )
         items.append({"request": req, "candidates": list(hits.values())})
     result = {
         "schemaVersion": "native-match-3-supplement",
@@ -178,8 +189,9 @@ def match(paths, catalog, output, aliases=None):
     }
     output.mkdir(parents=True, exist_ok=True)
     atomic_json(output / "matches.json", result)
-    atomic_json(output / "missing.json",
-                [i["request"] for i in items if not i["candidates"]])
+    atomic_json(
+        output / "missing.json", [i["request"] for i in items if not i["candidates"]]
+    )
     count = sum(bool(i["candidates"]) for i in items)
     print(f"Matched: {count}; missing: {len(items) - count}")
     return result
@@ -216,10 +228,15 @@ def commons_original_url(title, reported_url):
 
 
 def audio_info(http, candidate):
-    data = request_json(http, {
-        "action": "query", "titles": candidate["title"], "prop": "imageinfo",
-        "iiprop": "url|size|mime|sha1|extmetadata",
-    })
+    data = request_json(
+        http,
+        {
+            "action": "query",
+            "titles": candidate["title"],
+            "prop": "imageinfo",
+            "iiprop": "url|size|mime|sha1|extmetadata",
+        },
+    )
     page = data["query"]["pages"][0]
     if page.get("title", "").replace("_", " ") != candidate["title"].replace("_", " "):
         raise ValueError("Commons file identity differs")
@@ -236,15 +253,25 @@ def audio_info(http, candidate):
     if not 0 < info["size"] <= MAX_BYTES:
         raise ValueError("Unexpected file size")
     ext = info.get("extmetadata", {})
-    meta = {name: ext.get(name, {}).get("value") for name in
-            ("Artist", "Credit", "LicenseShortName", "LicenseUrl")}
+    meta = {
+        name: ext.get(name, {}).get("value")
+        for name in ("Artist", "Credit", "LicenseShortName", "LicenseUrl")
+    }
     if not meta["LicenseShortName"] or not meta["LicenseUrl"]:
         raise ValueError("Missing license metadata")
-    return url, info["size"], info["sha1"], {
-        **meta, "descriptionUrl": info.get("descriptionurl"),
-        "originalSha1": info["sha1"], "speaker": candidate["speaker"],
-        "originalUrl": url, "urlReconstructed": rebuilt,
-    }
+    return (
+        url,
+        info["size"],
+        info["sha1"],
+        {
+            **meta,
+            "descriptionUrl": info.get("descriptionurl"),
+            "originalSha1": info["sha1"],
+            "speaker": candidate["speaker"],
+            "originalUrl": url,
+            "urlReconstructed": rebuilt,
+        },
+    )
 
 
 def sha1_matches(path, expected):
@@ -282,10 +309,29 @@ def clip(http, candidate, output):
         if received != size or not sha1_matches(source, original_sha):
             raise ValueError("Original recording checksum differs")
         subprocess.run(
-            ["ffmpeg", "-v", "error", "-xerror", "-i", str(source),
-             "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "24000",
-             "-c:a", "libmp3lame", "-b:a", "64k", str(pending)],
-            capture_output=True, timeout=60, check=True,
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-xerror",
+                "-i",
+                str(source),
+                "-map",
+                "0:a:0",
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "24000",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "64k",
+                str(pending),
+            ],
+            capture_output=True,
+            timeout=60,
+            check=True,
         )
         duration = validate_mp3(pending)
         checksum = digest(pending)
@@ -303,8 +349,13 @@ def review(output, items):
         audio = ""
         if re.fullmatch(r"clips/[a-f0-9]{40,64}\.mp3", src):
             audio = f'<audio controls preload="none" src="{src}"></audio>'
-        values = (req["hanzi"], req["pinyin"], row["downloadStatus"],
-                  selected.get("provider", ""), selected.get("speaker", ""))
+        values = (
+            req["hanzi"],
+            req["pinyin"],
+            row["downloadStatus"],
+            selected.get("provider", ""),
+            selected.get("speaker", ""),
+        )
         cells = "".join(f"<td>{html.escape(str(v))}</td>" for v in values)
         rows.append(f"<tr>{cells}<td>{audio}</td></tr>")
     (output / "review.html").write_text(
@@ -315,7 +366,9 @@ def review(output, items):
         "<p>Technical success is not pronunciation or publication approval.</p>"
         "<table><tr><th>Hanzi</th><th>Pinyin</th><th>Status</th>"
         "<th>Source</th><th>Speaker</th><th>Audio</th></tr>"
-        + "".join(rows) + "</table></html>", encoding="utf-8",
+        + "".join(rows)
+        + "</table></html>",
+        encoding="utf-8",
     )
 
 
@@ -336,12 +389,22 @@ def download(http, paths, catalog, output, aliases):
     subprocess.run(["ffprobe", "-version"], capture_output=True, check=True)
     items = []
     for entry in data["items"]:
-        record = {**entry, "qualityStatus": "PENDING_REVIEW", "downloadStatus": "MISSING"}
+        record = {
+            **entry,
+            "qualityStatus": "PENDING_REVIEW",
+            "downloadStatus": "MISSING",
+        }
         for candidate in entry["candidates"]:
             try:
                 target, sha, duration, meta = clip(http, candidate, output)
-            except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError,
-                    subprocess.SubprocessError) as exc:
+            except (
+                httpx.HTTPError,
+                OSError,
+                ValueError,
+                KeyError,
+                IndexError,
+                subprocess.SubprocessError,
+            ) as exc:
                 detail = describe_failure(exc)
                 record.update(downloadStatus="FAILED", error=detail)
                 record.setdefault("attemptErrors", []).append(
@@ -353,9 +416,12 @@ def download(http, paths, catalog, output, aliases):
                 )
                 continue
             record.update(
-                downloadStatus="DOWNLOADED", selected=candidate,
-                file=f"clips/{target.name}", sha256=sha,
-                metrics={"duration_seconds": duration}, sourceMetadata=meta,
+                downloadStatus="DOWNLOADED",
+                selected=candidate,
+                file=f"clips/{target.name}",
+                sha256=sha,
+                metrics={"duration_seconds": duration},
+                sourceMetadata=meta,
             )
             record.pop("error", None)
             break
@@ -368,13 +434,19 @@ def download(http, paths, catalog, output, aliases):
 
 def summarize(output, result):
     for status in ("DOWNLOADED", "MISSING", "FAILED"):
-        result[status.lower()] = sum(i["downloadStatus"] == status for i in result["items"])
+        result[status.lower()] = sum(
+            i["downloadStatus"] == status for i in result["items"]
+        )
     atomic_json(output / "manifest.json", result)
-    atomic_json(output / "missing.json",
-                [i["request"] for i in result["items"] if i["downloadStatus"] != "DOWNLOADED"])
+    atomic_json(
+        output / "missing.json",
+        [i["request"] for i in result["items"] if i["downloadStatus"] != "DOWNLOADED"],
+    )
     review(output, result["items"])
-    print(f"Downloaded: {result['downloaded']}; missing: {result['missing']}; "
-          f"failed: {result['failed']}")
+    print(
+        f"Downloaded: {result['downloaded']}; missing: {result['missing']}; "
+        f"failed: {result['failed']}"
+    )
 
 
 def merge(paths, output):
@@ -406,10 +478,15 @@ def merge(paths, output):
                     pending.replace(dest)
             record["file"] = f"clips/{dest.name}"
         items.append(record)
-    summarize(output, {
-        "schemaVersion": "native-audio-merged-1", "publicationApproved": False,
-        "inputs": [digest(p) for p in paths], "items": items,
-    })
+    summarize(
+        output,
+        {
+            "schemaVersion": "native-audio-merged-1",
+            "publicationApproved": False,
+            "inputs": [digest(p) for p in paths],
+            "items": items,
+        },
+    )
 
 
 def build_aliases(paths, source, output):
@@ -436,7 +513,8 @@ def build_aliases(paths, source, output):
             forms = {key(word)}
             for form in entry.get("forms", []):
                 if isinstance(form.get("form"), str) and set(form.get("tags", [])) & {
-                    "Simplified-Chinese", "Traditional-Chinese"
+                    "Simplified-Chinese",
+                    "Traditional-Chinese",
                 }:
                     forms.add(key(form["form"]))
             for target in wanted & forms:
@@ -489,18 +567,38 @@ def main(argv=None):
         elif args.action == "merge":
             merge([args.v1, args.v2, args.v3], args.output)
         elif args.action == "match":
-            match([args.v1, args.v2], args.catalog, args.output, load_aliases(args.aliases))
+            match(
+                [args.v1, args.v2],
+                args.catalog,
+                args.output,
+                load_aliases(args.aliases),
+            )
         else:
-            with httpx.Client(timeout=30, follow_redirects=False,
-                              headers={"User-Agent": f"LaoBanNativeV3/0.1 ({args.contact})"}) as http:
+            with httpx.Client(
+                timeout=30,
+                follow_redirects=False,
+                headers={"User-Agent": f"LaoBanNativeV3/0.1 ({args.contact})"},
+            ) as http:
                 if args.action == "index":
                     index(http, args.catalog)
                 else:
-                    return download(http, [args.v1, args.v2], args.catalog,
-                                    args.output, load_aliases(args.aliases))
+                    return download(
+                        http,
+                        [args.v1, args.v2],
+                        args.catalog,
+                        args.output,
+                        load_aliases(args.aliases),
+                    )
         return 0
-    except (ValueError, OSError, KeyError, TypeError, IndexError,
-            httpx.HTTPError, subprocess.SubprocessError) as exc:
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        TypeError,
+        IndexError,
+        httpx.HTTPError,
+        subprocess.SubprocessError,
+    ) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

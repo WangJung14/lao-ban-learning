@@ -146,11 +146,7 @@ def missing_items(manifest):
     ids = [i["request"]["id"] for i in items]
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate vocabulary IDs in V1")
-    return [
-        i["request"]
-        for i in items
-        if i["downloadStatus"] in {"MISSING", "FAILED"}
-    ]
+    return [i["request"] for i in items if i["downloadStatus"] in {"MISSING", "FAILED"}]
 
 
 def lookup(db, request):
@@ -208,8 +204,7 @@ def match(v1, catalog, output):
         db.row_factory = sqlite3.Row
         fingerprint = db.execute("SELECT sha256 FROM meta").fetchone()[0]
         items = [
-            {"request": r, "candidates": lookup(db, r)}
-            for r in missing_items(original)
+            {"request": r, "candidates": lookup(db, r)} for r in missing_items(original)
         ]
     data = {
         "schemaVersion": "native-match-2-supplement",
@@ -311,7 +306,10 @@ def download_clip(http, candidate, output):
     sidecar = clips / (key + ".json")
     if target.is_file() and sidecar.is_file():
         previous = json.loads(sidecar.read_text(encoding="utf-8"))
-        if previous.get("sha256") == digest(target) and previous.get("metadata") == meta:
+        if (
+            previous.get("sha256") == digest(target)
+            and previous.get("metadata") == meta
+        ):
             return target, previous["sha256"], validate_mp3(target), meta
     with tempfile.TemporaryDirectory(dir=clips) as tmp:
         pending = Path(tmp) / "clip.mp3"
@@ -426,7 +424,9 @@ def main(argv=None):
         cmd.add_argument("--catalog", type=Path, required=True)
         cmd.add_argument("--output", type=Path, required=True)
         if name == "download":
-            cmd.add_argument("--contact", required=True, help="Wikimedia user agent contact")
+            cmd.add_argument(
+                "--contact", required=True, help="Wikimedia user agent contact"
+            )
     args = parser.parse_args(argv)
     try:
         if args.action == "index":
