@@ -35,7 +35,8 @@ public class ImportServiceImpl implements ImportService {
         audit.record(actor,"IMPORT_RECEIVED","IMPORT_JOB",id,null,job,null);return job;
     }
     @Override
-    @Transactional(readOnly = true)
+    // requireAdmin takes a PostgreSQL row-share lock; this transaction must permit it.
+    @Transactional
     public SourceMapping sourceMapping(UUID actor, String sourceName, String sourceId) {
         audit.requireAdmin(actor);
         String name = ContentRules.required(sourceName, 150, "sourceName");
@@ -47,7 +48,7 @@ public class ImportServiceImpl implements ImportService {
     }
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public List<SourceMapping> sourceMappings(UUID actor, UUID job) {
         audit.requireAdmin(actor);
         var existing = get(job);

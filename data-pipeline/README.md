@@ -3,7 +3,7 @@
 Python 3.11+. Local/test only. No publishing, no direct DB writes.
 Use synthetic or authorized source data; do not commit private datasets,
 checkpoint, credentials, reports or audio. Raw JSON must be an array of objects
-with id, hanzi, pinyin, meaning_vi and optional meaning_en. Source ID is local.
+with id, hanzi, pinyin, meaning_vi and optional meaning_en. Source IDs are sent in new imports; checkpoints remain local.
 
 ## Source identity mapping (Task 03)
 
@@ -77,14 +77,14 @@ Explicit --retry-failed on resume requests a retry only with operator approval;
 backend enforces current draft version and attempt limit. Completed batches are
 not replayed. Batches execute sequentially, atomic per batch, not across entire
 dataset. Checkpoint remains private; do not remove it while a job is unresolved.
-Current scope: CREATE_ONLY, no source-ID synchronization, no media/character
+Current scope: CREATE_ONLY, no source-ID upserts, no media/character
 creation or publish. Character report is an extraction inventory only.
 
 ## Real backend CI smoke
 The backend job runs its existing Maven verify first, then starts an isolated
 PostgreSQL container and the verified backend jar, seeds only a disposable ADMIN
 fixture, and runs a two-batch CLI import and resume with synthetic data. It checks
-real topic links, committed count, audit and public draft isolation. No user DB.
+real topic links, committed count, source mapping export, audit and public draft isolation. No user DB.
 
 ## Mandarin TTS benchmark (BE-07.09, experimental)
 Use Python 3.11 or 3.12 for optional AI dependencies. Install FFmpeg with

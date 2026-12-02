@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -116,7 +117,7 @@ def build_batches(
 ) -> list[Batch]:
     if not records or not 1 <= limit <= MAX_ITEMS:
         raise PipelineError("Invalid dataset or batch limit")
-    source_name = source_name.strip()
+    source_name = unicodedata.normalize("NFC", source_name.strip())
     license_reference = license_reference.strip()
     if not source_name or not license_reference:
         raise PipelineError("Source and license reference are required")
