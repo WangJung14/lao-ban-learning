@@ -13,8 +13,8 @@ public class VocabularyServiceImpl implements VocabularyService {
     private final DraftRepository drafts;
     private final TopicRepository topics;
     private final AuditService audit;
-    private final com.laoban.media.application.port.in.RevisionMediaInheritance media;
-    public VocabularyServiceImpl(WordRepository words,DraftRepository drafts,TopicRepository topics,AuditService audit,com.laoban.media.application.port.in.RevisionMediaInheritance media){
+    private final com.laoban.content.application.port.out.RevisionMediaInheritance media;
+    public VocabularyServiceImpl(WordRepository words,DraftRepository drafts,TopicRepository topics,AuditService audit,com.laoban.content.application.port.out.RevisionMediaInheritance media){
         this.words=words;this.drafts=drafts;this.topics=topics;this.audit=audit;this.media=media;
     }
     private LevelDraft draft(UUID id,boolean lock){return drafts.find(id,lock).orElseThrow(()->ContentException.missing("Managed draft not found"));}

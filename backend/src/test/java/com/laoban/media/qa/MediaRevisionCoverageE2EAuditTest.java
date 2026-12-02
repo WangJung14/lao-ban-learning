@@ -81,7 +81,8 @@ class MediaRevisionCoverageE2EAuditTest {
     void wordAndCharacterRevisionMatrixAndPinnedRevisionBehavior() throws Exception {
         String admin = token("ADMIN");
         byte[] realMp3 = generateFfmpegMp3();
-        UUID nativeAudio = approve(admin, upload(admin, "MP3", "NATIVE", realMp3 != null ? realMp3 : frames(1)));
+        assertThat(realMp3).as("FFmpeg fixture must be available").isNotNull();
+        UUID nativeAudio = approve(admin, upload(admin, "MP3", "NATIVE", realMp3));
         UUID ttsAudio = approve(admin, upload(admin, "MP3", "TTS", frames(2)));
         UUID manualAudio = approve(admin, upload(admin, "MP3", "MANUAL", frames(3)));
         UUID img1 = approve(admin, upload(admin, "PNG", "MANUAL", png(0x111111)));
@@ -106,8 +107,8 @@ class MediaRevisionCoverageE2EAuditTest {
         assertThat(emptyCov.get("totalWords").asLong()).isZero();
         assertThat(emptyCov.get("totalLinkedCharacters").asLong()).isZero();
 
-        // Draft not belonging to level -> 404
-        call(admin, "GET", PREFIX + "/levels/" + UUID.randomUUID() + "/media-coverage?draftId=" + draft, null, 404);
+        // Draft not belonging to level -> 409
+        call(admin, "GET", PREFIX + "/levels/" + UUID.randomUUID() + "/media-coverage?draftId=" + draft, null, 409);
 
         // Word creation (rev 1) -> attach multi audio (rev 2) -> attach image (rev 3)
         var word = call(admin, "POST", PREFIX + "/words",

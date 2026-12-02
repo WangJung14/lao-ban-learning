@@ -1,4 +1,4 @@
-package com.laoban.media.application.port.in;
+package com.laoban.content.application.port.out;
 
 import java.util.Set;
 import java.util.UUID;

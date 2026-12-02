@@ -12,8 +12,8 @@ public class RevisionServiceImpl implements RevisionService {
     private final WordRepository words;
     private final DraftRepository drafts;
     private final AuditService audit;
-    private final com.laoban.media.application.port.in.RevisionMediaInheritance media;
-    public RevisionServiceImpl(WordRepository words,DraftRepository drafts,AuditService audit,com.laoban.media.application.port.in.RevisionMediaInheritance media){this.words=words;this.drafts=drafts;this.audit=audit;this.media=media;}
+    private final com.laoban.content.application.port.out.RevisionMediaInheritance media;
+    public RevisionServiceImpl(WordRepository words,DraftRepository drafts,AuditService audit,com.laoban.content.application.port.out.RevisionMediaInheritance media){this.words=words;this.drafts=drafts;this.audit=audit;this.media=media;}
     private WordRevision find(UUID word,int revision){return words.revision(word,revision).orElseThrow(()->ContentException.missing("Revision not found"));}
     private int current(UUID draft,UUID word){
         if(draft==null)return -1;

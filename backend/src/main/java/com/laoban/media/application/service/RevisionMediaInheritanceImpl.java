@@ -1,7 +1,7 @@
 package com.laoban.media.application.service;
 
 import com.laoban.media.application.model.MediaRecords.*;
-import com.laoban.media.application.port.in.RevisionMediaInheritance;
+import com.laoban.content.application.port.out.RevisionMediaInheritance;
 import com.laoban.media.application.port.out.MediaRepository;
 import com.laoban.media.domain.MediaType;
 import org.springframework.stereotype.Service;

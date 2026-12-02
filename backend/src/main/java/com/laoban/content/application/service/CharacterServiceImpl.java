@@ -13,8 +13,8 @@ public class CharacterServiceImpl implements CharacterService {
     private final WordRepository words;
     private final DraftRepository drafts;
     private final AuditService audit;
-    private final com.laoban.media.application.port.in.RevisionMediaInheritance media;
-    public CharacterServiceImpl(CharacterRepository characters,WordRepository words,DraftRepository drafts,AuditService audit,com.laoban.media.application.port.in.RevisionMediaInheritance media){
+    private final com.laoban.content.application.port.out.RevisionMediaInheritance media;
+    public CharacterServiceImpl(CharacterRepository characters,WordRepository words,DraftRepository drafts,AuditService audit,com.laoban.content.application.port.out.RevisionMediaInheritance media){
         this.characters=characters;this.words=words;this.drafts=drafts;this.audit=audit;this.media=media;
     }
     private CharacterRevision find(UUID id,boolean lock){return characters.latest(id,lock).orElseThrow(()->ContentException.missing("Character not found"));}

@@ -1,8 +1,7 @@
 package com.laoban.media.application.service;
 
 import com.laoban.audit.application.port.in.AuditService;
-import com.laoban.content.application.port.out.*;
-import com.laoban.content.domain.ContentRules;
+import com.laoban.content.application.port.in.RevisionAssembly;
 import com.laoban.media.application.model.*;
 import com.laoban.media.application.model.MediaRecords.*;
 import com.laoban.media.application.model.RevisionMediaView.*;
@@ -21,16 +20,17 @@ import java.util.*;
 @ConditionalOnProperty(name={"identity.enabled","media.storage.enabled"},havingValue="true")
 public class MediaAssociationServiceImpl implements MediaAssociationService {
     private final MediaRepository media;
-    private final WordRepository words;
-    private final CharacterRepository characters;
-    private final DraftRepository drafts;
+    private final RevisionAssembly content;
     private final AuditService audit;
-    public MediaAssociationServiceImpl(MediaRepository media,WordRepository words,CharacterRepository characters,DraftRepository drafts,AuditService audit){
-        this.media=media;this.words=words;this.characters=characters;this.drafts=drafts;this.audit=audit;
+
+    public MediaAssociationServiceImpl(MediaRepository media, RevisionAssembly content, AuditService audit) {
+        this.media = media;
+        this.content = content;
+        this.audit = audit;
     }
+
     private static MediaException invalid(String m){return new MediaException(MediaException.Kind.INVALID,m);}
     private static MediaException conflict(String m){return new MediaException(MediaException.Kind.CONFLICT,m);}
-    private static MediaException missing(String m){return new MediaException(MediaException.Kind.NOT_FOUND,m);}
     private static void size(List<?> items,int limit){
         if(items==null||items.size()>limit||items.stream().anyMatch(Objects::isNull))throw invalid("Invalid media items");
     }
@@ -50,7 +50,7 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
     private static void imageRules(List<Image> items){
         size(items,100);Set<UUID> ids=new HashSet<>();Set<Integer> positions=new HashSet<>();
         for(var i:items)if(i.assetId()==null||i.position()<0||!ids.add(i.assetId())||!positions.add(i.position())
-            ||(i.altText()!=null&&(i.altText().length()>500||i.altText().codePoints().anyMatch(Character::isISOControl))))
+            ||(i.altText()!=null&&(i.altText().isBlank()||!i.altText().equals(i.altText().strip())||i.altText().length()>500||i.altText().codePoints().anyMatch(Character::isISOControl))))
             throw invalid("Invalid image or duplicate position");
     }
     private Map<UUID,AssetRow> lockAssets(Collection<UUID> ids){
@@ -78,13 +78,7 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public RevisionMediaView readWord(UUID actor, UUID draft, UUID word, Integer revisionNo) {
         audit.requireAdmin(actor);
-        drafts.find(draft, false).orElseThrow(() -> missing("Managed draft not found"));
-        int current = words.currentRevision(draft, word).orElseThrow(() -> missing("Word not in draft"));
-        int revision = revisionNo == null ? current : revisionNo;
-        if (revision < 1) {
-            throw invalid("Revision number must be positive");
-        }
-        words.revision(word, revision).orElseThrow(() -> missing("Word revision not found"));
+        int revision = content.wordRevision(draft, word, revisionNo);
         return wordView(word, revision, media.wordLinks(word, revision));
     }
 
@@ -92,12 +86,8 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public RevisionMediaView readCharacter(UUID actor, UUID character, Integer revisionNo) {
         audit.requireAdmin(actor);
-        if (revisionNo != null && revisionNo < 1) {
-            throw invalid("Revision number must be positive");
-        }
-        var row = (revisionNo == null ? characters.latest(character, false) : characters.revision(character, revisionNo))
-            .orElseThrow(() -> missing("Character revision not found"));
-        return characterView(character, row.revisionNo(), media.characterLinks(character, row.revisionNo()));
+        int revision = content.characterRevision(character, revisionNo);
+        return characterView(character, revision, media.characterLinks(character, revision));
     }
 
     @Override @Transactional
@@ -110,20 +100,32 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
     }
     private RevisionMediaView word(UUID actor,UUID draft,UUID word,int expected,MediaType slot,List<Audio> audio,List<Image> images){
         audit.requireAdmin(actor);
-        drafts.find(draft,true).orElseThrow(()->missing("Managed draft not found"));
-        var before=words.find(draft,word).orElseThrow(()->missing("Word not in draft"));
-        ContentRules.version(before.revisionNo(),expected);
-        audioRules(audio,Set.of(before.pinyin()),true);imageRules(images);
-        var old=media.wordLinks(word,expected);
-        int next=words.append(word,before.content(),actor);
-        var ids=new ArrayList<UUID>();old.forEach(l->ids.add(l.assetId()));audio.forEach(l->ids.add(l.assetId()));images.forEach(l->ids.add(l.assetId()));
-        var assets=lockAssets(ids);
-        audio.forEach(l->require(assets,l.assetId(),MediaType.AUDIO));images.forEach(l->require(assets,l.assetId(),MediaType.IMAGE));
-        for(var l:old)if(l.mediaType()!=slot&&eligible(assets,l.assetId(),l.mediaType()))
-            media.insertWordLink(new WordLink(UUID.randomUUID(),word,next,l.assetId(),l.mediaType(),l.reading(),l.locale(),l.isDefault(),l.position(),l.altText()));
-        for(var l:audio)media.insertWordLink(new WordLink(UUID.randomUUID(),word,next,l.assetId(),MediaType.AUDIO,l.reading(),l.locale(),l.isDefault(),null,null));
-        for(var l:images)media.insertWordLink(new WordLink(UUID.randomUUID(),word,next,l.assetId(),MediaType.IMAGE,null,null,false,l.position(),l.altText()));
-        words.insertCharacterLinks(word,next,before.characters());words.attach(draft,word,next);drafts.bump(draft);
+        var old = media.wordLinks(word, expected);
+        int next = content.reviseWord(actor, draft, word, expected, (revision, pinyin) -> {
+            audioRules(audio, Set.of(pinyin), true);
+            imageRules(images);
+            var ids = new ArrayList<UUID>();
+            old.forEach(l -> ids.add(l.assetId()));
+            audio.forEach(l -> ids.add(l.assetId()));
+            images.forEach(l -> ids.add(l.assetId()));
+            var assets = lockAssets(ids);
+            audio.forEach(l -> require(assets, l.assetId(), MediaType.AUDIO));
+            images.forEach(l -> require(assets, l.assetId(), MediaType.IMAGE));
+            for (var l : old) {
+                if (l.mediaType() != slot && eligible(assets, l.assetId(), l.mediaType())) {
+                    media.insertWordLink(new WordLink(UUID.randomUUID(), word, revision, l.assetId(),
+                        l.mediaType(), l.reading(), l.locale(), l.isDefault(), l.position(), l.altText()));
+                }
+            }
+            for (var l : audio) {
+                media.insertWordLink(new WordLink(UUID.randomUUID(), word, revision, l.assetId(),
+                    MediaType.AUDIO, l.reading(), l.locale(), l.isDefault(), null, null));
+            }
+            for (var l : images) {
+                media.insertWordLink(new WordLink(UUID.randomUUID(), word, revision, l.assetId(),
+                    MediaType.IMAGE, null, null, false, l.position(), l.altText()));
+            }
+        });
         var result=wordView(word,next,media.wordLinks(word,next));
         audit.record(actor,"WORD_MEDIA_REPLACED","WORD",word,wordView(word,expected,old),result,slot.name());
         return result;
@@ -137,26 +139,50 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
         return character(actor,id,expected,MediaType.STROKE_DATA,List.of(),items);
     }
     private RevisionMediaView character(UUID actor,UUID id,int expected,MediaType slot,List<Audio> audio,List<Stroke> stroke){
-        audit.requireAdmin(actor);var before=characters.latest(id,true).orElseThrow(()->missing("Character not found"));
-        ContentRules.version(before.revisionNo(),expected);
-        audioRules(audio,before.readings().stream().map(r->r.pinyin()).collect(java.util.stream.Collectors.toSet()),false);
-        size(stroke,1);for(var s:stroke){if(s.assetId()==null)throw invalid("Stroke asset required");text(s.strokeVersion(),100);}
-        var old=media.characterLinks(id,expected);
-        var ids=new ArrayList<UUID>();old.forEach(l->ids.add(l.assetId()));audio.forEach(l->ids.add(l.assetId()));stroke.forEach(l->ids.add(l.assetId()));
-        var assets=lockAssets(ids);audio.forEach(l->require(assets,l.assetId(),MediaType.AUDIO));stroke.forEach(l->require(assets,l.assetId(),MediaType.STROKE_DATA));
-        int next=expected+1;characters.append(id,next,before.content(),actor);
-        for(var l:old)if(l.mediaType()!=slot&&eligible(assets,l.assetId(),l.mediaType()))
-            media.insertCharacterLink(new CharacterLink(UUID.randomUUID(),id,next,l.assetId(),l.mediaType(),l.reading(),l.locale(),l.isDefault(),l.strokeVersion()));
-        for(var l:audio)media.insertCharacterLink(new CharacterLink(UUID.randomUUID(),id,next,l.assetId(),MediaType.AUDIO,l.reading(),l.locale(),l.isDefault(),null));
-        for(var l:stroke)media.insertCharacterLink(new CharacterLink(UUID.randomUUID(),id,next,l.assetId(),MediaType.STROKE_DATA,null,null,false,l.strokeVersion()));
+        audit.requireAdmin(actor);
+        var old = media.characterLinks(id, expected);
+        int next = content.reviseCharacter(actor, id, expected, (revision, readings) -> {
+            audioRules(audio, readings, false);
+            size(stroke, 1);
+            for (var s : stroke) {
+                if (s.assetId() == null) {
+                    throw invalid("Stroke asset required");
+                }
+                text(s.strokeVersion(), 100);
+                if (!s.strokeVersion().equals(s.strokeVersion().strip())) {
+                    throw invalid("Stroke version contains outer whitespace");
+                }
+            }
+            var ids = new ArrayList<UUID>();
+            old.forEach(l -> ids.add(l.assetId()));
+            audio.forEach(l -> ids.add(l.assetId()));
+            stroke.forEach(l -> ids.add(l.assetId()));
+            var assets = lockAssets(ids);
+            audio.forEach(l -> require(assets, l.assetId(), MediaType.AUDIO));
+            stroke.forEach(l -> require(assets, l.assetId(), MediaType.STROKE_DATA));
+            for (var l : old) {
+                if (l.mediaType() != slot && eligible(assets, l.assetId(), l.mediaType())) {
+                    media.insertCharacterLink(new CharacterLink(UUID.randomUUID(), id, revision, l.assetId(),
+                        l.mediaType(), l.reading(), l.locale(), l.isDefault(), l.strokeVersion()));
+                }
+            }
+            for (var l : audio) {
+                media.insertCharacterLink(new CharacterLink(UUID.randomUUID(), id, revision, l.assetId(),
+                    MediaType.AUDIO, l.reading(), l.locale(), l.isDefault(), null));
+            }
+            for (var l : stroke) {
+                media.insertCharacterLink(new CharacterLink(UUID.randomUUID(), id, revision, l.assetId(),
+                    MediaType.STROKE_DATA, null, null, false, l.strokeVersion()));
+            }
+        });
         var result=characterView(id,next,media.characterLinks(id,next));
         audit.record(actor,"CHARACTER_MEDIA_REPLACED","CHARACTER",id,characterView(id,expected,old),result,slot.name());
         return result;
     }
     @Override @Transactional(isolation=Isolation.REPEATABLE_READ)
     public MediaCoverage coverage(UUID actor,UUID level,UUID draft){
-        audit.requireAdmin(actor);var target=drafts.find(draft,false).orElseThrow(()->missing("Managed draft not found"));
-        if(!target.id().equals(level))throw missing("Draft does not belong to level");
+        audit.requireAdmin(actor);
+        content.requireDraftLevel(draft, level);
         return media.coverage(level,draft);
     }
 }
