@@ -139,9 +139,8 @@ class HybridCheckpoint:
                     )
             else:
                 run_id = uuid_text(row["id"])
-                if (
-                    row["identity"] != raw
-                    or row["identity_hash"] != fingerprint(identity)
+                if row["identity"] != raw or row["identity_hash"] != fingerprint(
+                    identity
                 ):
                     raise PipelineError("Checkpoint scope changed; refuse resume")
                 saved = self.rows()
@@ -149,10 +148,9 @@ class HybridCheckpoint:
                     raise PipelineError("Checkpoint item set changed")
                 for item in saved:
                     declaration = declarations[item["source_id"]]
-                    if (
-                        item["declaration"] != canonical(declaration)
-                        or item["declaration_hash"] != fingerprint(declaration)
-                    ):
+                    if item["declaration"] != canonical(declaration) or item[
+                        "declaration_hash"
+                    ] != fingerprint(declaration):
                         raise PipelineError("Checkpoint declaration changed")
         return run_id
 

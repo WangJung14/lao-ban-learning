@@ -65,9 +65,7 @@ def inspect_item(client, store, item, draft, root, authorized):
     result["assetId"] = asset["id"]
     result["reviewStatus"] = asset["reviewStatus"]
     result["rightsStatus"] = asset["rightsStatus"]
-    result["linked"] = any(
-        link["assetId"] == asset["id"] for link in media["audio"]
-    )
+    result["linked"] = any(link["assetId"] == asset["id"] for link in media["audio"])
     if not eligible(asset):
         result["status"] = "REVIEW_OR_RIGHTS_PENDING_OR_RESTRICTED"
     elif not result["linked"]:

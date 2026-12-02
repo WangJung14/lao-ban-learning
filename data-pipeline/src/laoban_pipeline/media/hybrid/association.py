@@ -152,9 +152,7 @@ def associate_item(client, store, item, draft):
         store.association_verified(ident, current["revision"])
         return "VERIFIED"
     if verified is not None:
-        raise PipelineError(
-            "Previously verified association changed; do not overwrite"
-        )
+        raise PipelineError("Previously verified association changed; do not overwrite")
     if (
         current["revision"] != intent["baseRevision"]
         or current["audio"] != intent["before"]
