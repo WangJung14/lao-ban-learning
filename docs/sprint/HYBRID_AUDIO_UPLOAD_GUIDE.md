@@ -29,7 +29,10 @@ Authorization file schema example (replace values with actual evidence):
 }
 ```
 
-Only include explicitly authorized recordings. Start with a small subset;
+The plan command generates storage-authorization-template.json with every
+allowStorage set to false and empty evidence. Copy it to the private
+authorizations directory; set true only for recordings you have verified.
+Rows explicitly false are skipped. Start with a small subset;
 the entire authorization set is frozen for that checkpoint. Do not expand or
 modify it on resume; a separate run with disjoint authorized items requires
 a separate checkpoint. Do not run two imports at once against the same target.

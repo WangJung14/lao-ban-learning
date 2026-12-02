@@ -137,7 +137,9 @@ def apply_decision(client, store, decision):
         raise PipelineError("Invalid asset rowVersion")
     key, applied = store.decision_intent(ident, decision)
     if applied:
-        if not decision_matches(asset, decision, client.actor_id):
+        if actual_version < version + 1 or not decision_matches(
+            asset, decision, client.actor_id
+        ):
             raise PipelineError("Previously applied decision has since changed")
         return
     # Reconcile a lost response only when version, actor, decision and reason agree.

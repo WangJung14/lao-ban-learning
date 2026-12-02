@@ -60,17 +60,21 @@ def declarations(plan: dict, authorization: Path) -> dict:
         raise PipelineError("Authorization must bind the validated manifest")
     items = {item["sourceId"]: item for item in plan["items"]}
     result = {}
+    seen = set()
     for permission in document["items"]:
         if not isinstance(permission, dict):
             raise PipelineError("Invalid authorization row")
         ident = permission.get("sourceId")
-        if not isinstance(ident, str) or ident not in items or ident in result:
+        if not isinstance(ident, str) or ident not in items or ident in seen:
             raise PipelineError("Unknown or duplicate authorization source ID")
+        seen.add(ident)
         item = items[ident]
         if permission.get("sha256") != item["sha256"]:
             raise PipelineError("Authorization checksum mismatch")
+        if permission.get("allowStorage") is False:
+            continue
         if permission.get("allowStorage") is not True:
-            raise PipelineError("Explicit permission to store is required")
+            raise PipelineError("Explicit boolean permission to store is required")
         license_ref = required_text(permission.get("licenseReference"), 2000)
         reason = required_text(permission.get("evidence"), 2000)
         provider = required_text(item["selected"].get("provider"), 100)

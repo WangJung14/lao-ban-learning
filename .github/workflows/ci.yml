@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary']
+    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import']
 permissions:
   contents: read
 jobs:

@@ -132,7 +132,9 @@ def verify(client, store, plan, authorized, root, output):
     if (
         coverage.get("levelId") != plan["levelId"]
         or coverage.get("draftId") != plan["draftId"]
-        or any(type(coverage.get(key)) is not int or coverage[key] < 0 for key in fields)
+        or any(
+            type(coverage.get(key)) is not int or coverage[key] < 0 for key in fields
+        )
     ):
         raise PipelineError("Invalid backend coverage response")
     defaults = Counter(
@@ -159,9 +161,12 @@ def verify(client, store, plan, authorized, root, output):
         "verifiedDefaultCounts": dict(defaults),
         "backendCoverage": coverage,
         "backendCoverageMatchesMappedScope": backend_agrees,
-        "scopePassed": verified == len(authorized),
+        "scopePassed": verified == len(authorized)
+        and (not full_scope or backend_agrees),
         "fullAcceptance": full_scope and verified == len(results) and backend_agrees,
-        "snapshotWarning": "Read-only per-item checks; not a global database transaction.",
+        "snapshotWarning": (
+            "Read-only per-item checks; not a global database transaction."
+        ),
         "items": results,
     }
     write_json(output / "coverage.json", report)

@@ -53,7 +53,11 @@ CREATE TABLE IF NOT EXISTS hybrid_associations (
 
 def canonical(value) -> str:
     return json.dumps(
-        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
     )
 
 
@@ -82,6 +86,8 @@ class HybridCheckpoint:
 
     def __enter__(self):
         try:
+            if self.path.suffix != ".sqlite":
+                raise PipelineError("Hybrid checkpoint requires .sqlite extension")
             self.path = safe_database(self.path)
             self.lock = sqlite3.connect(
                 safe_database(Path(str(self.path) + ".lock")), timeout=0
@@ -89,6 +95,14 @@ class HybridCheckpoint:
             self.lock.execute("BEGIN IMMEDIATE")
             self.db = sqlite3.connect(self.path, timeout=0)
             self.db.row_factory = sqlite3.Row
+            tables = {
+                row[0]
+                for row in self.db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            if tables and "hybrid_run" not in tables:
+                raise PipelineError("Checkpoint belongs to another workflow")
             self.db.execute("PRAGMA foreign_keys=ON")
             self.db.execute("PRAGMA synchronous=FULL")
             self.db.executescript(SCHEMA)
@@ -305,6 +319,9 @@ class HybridCheckpoint:
             "verifiedAssets": sum(
                 row["status"] == "ASSET_CREATED" and not row["error"] for row in rows
             ),
+            "associatedLocal": self.db.execute(
+                "SELECT count(*) FROM hybrid_associations WHERE verified_revision IS NOT NULL"
+            ).fetchone()[0],
             "errors": sum(bool(row["error"]) for row in rows),
             "items": [
                 {

@@ -1,4 +1,4 @@
-"""Hybrid commands: offline validation and read-only backend planning."""
+"""Hybrid import CLI with explicit storage and review permissions."""
 
 import getpass
 import os
@@ -76,7 +76,8 @@ def hybrid_command(args) -> int:
             summary = store.summary()
         print(
             f"Verified assets: {summary['verifiedAssets']}/{summary['total']}; "
-            f"errors: {summary['errors']}"
+            f"errors: {summary['errors']}; "
+            f"associated (local snapshot): {summary['associatedLocal']}"
         )
         for item in summary["items"]:
             if item["error"]:
@@ -190,6 +191,24 @@ def hybrid_command(args) -> int:
         if checksum(read_json(ordinary_path(path))[0]) != report[key]:
             raise PipelineError("Input changed while planning")
     write_json(folder / "source-reconciliation.json", plan)
+    if plan["valid"]:
+        write_json(
+            folder / "storage-authorization-template.json",
+            {
+                "schemaVersion": "hybrid-storage-authorization-1",
+                "manifestChecksum": plan["manifestChecksum"],
+                "items": [
+                    {
+                        "sourceId": item["sourceId"],
+                        "sha256": item["sha256"],
+                        "allowStorage": False,
+                        "licenseReference": "",
+                        "evidence": "",
+                    }
+                    for item in plan["items"]
+                ],
+            },
+        )
     print(f"Mapped vocabulary: {plan['mapped']}/{plan['totalVocabulary']}")
     print(f"Plan report: {folder / 'source-reconciliation.json'}")
     print("Read-only snapshot; no media or content writes were sent.")

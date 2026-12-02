@@ -33,7 +33,9 @@ class HybridClientTests(unittest.TestCase):
 
         def handler(request):
             calls.append(request)
-            self.assertEqual(request.headers["Content-Type"], "application/octet-stream")
+            self.assertEqual(
+                request.headers["Content-Type"], "application/octet-stream"
+            )
             raise httpx.ReadTimeout("synthetic")
 
         with self.assertRaises(UncertainRequest):
