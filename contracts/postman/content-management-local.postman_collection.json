@@ -108,6 +108,14 @@
     {
       "key": "mediaFile",
       "value": ""
+    },
+    {
+      "key": "mediaAssetId",
+      "value": ""
+    },
+    {
+      "key": "mediaRowVersion",
+      "value": ""
     }
   ],
   "item": [
@@ -1472,6 +1480,235 @@
                 "value": "Bearer {{accessToken}}"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Media management — synthetic fixture only",
+      "item": [
+        {
+          "name": "List assets — /api/v1/admin/media",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/media",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only."
+          }
+        },
+        {
+          "name": "Read asset metadata — /api/v1/admin/media/{id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/media/{{mediaAssetId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only."
+          }
+        },
+        {
+          "name": "Preview private media — /api/v1/admin/media/{id}/preview",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/media/{{mediaAssetId}}/preview",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only."
+          }
+        },
+        {
+          "name": "List historical revision references — /api/v1/admin/media/{id}/references",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/media/{{mediaAssetId}}/references",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only."
+          }
+        },
+        {
+          "name": "Record review decision — /api/v1/admin/media/{id}/review",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/media/{{mediaAssetId}}/review",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVED\",\n  \"reason\": \"Reviewed synthetic fixture\",\n  \"expectedRowVersion\": {{mediaRowVersion}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Record rights decision — /api/v1/admin/media/{id}/rights",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/media/{{mediaAssetId}}/rights",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"CLEARED\",\n  \"reason\": \"Synthetic fixture created locally\",\n  \"expectedRowVersion\": {{mediaRowVersion}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Archive asset — /api/v1/admin/media/{id}/archive",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/media/{{mediaAssetId}}/archive",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Synthetic fixture archive\",\n  \"expectedRowVersion\": {{mediaRowVersion}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Replace revision media — /api/v1/admin/words/{id}/audio",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/audio",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only. Empty items remove the existing slot; fill with approved assets when associating.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedRevisionNo\": {{wordRevision}},\n  \"items\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "Replace revision media — /api/v1/admin/words/{id}/images",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/admin/words/{{wordId}}/images",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only. Empty items remove the existing slot; fill with approved assets when associating.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedRevisionNo\": {{wordRevision}},\n  \"items\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "Replace revision media — /api/v1/admin/characters/{id}/audio",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/admin/characters/{{characterId}}/audio",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only. Empty items remove the existing slot; fill with approved assets when associating.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedRevisionNo\": {{characterRevision}},\n  \"items\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "Replace revision media — /api/v1/admin/characters/{id}/stroke-data",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/admin/characters/{{characterId}}/stroke-data",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only. Empty items remove the existing slot; fill with approved assets when associating.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedRevisionNo\": {{characterRevision}},\n  \"items\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "Read managed draft coverage — /api/v1/admin/levels/{id}/media-coverage",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/media-coverage?draftId={{draftId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Run individually on synthetic fixtures only."
           }
         }
       ]

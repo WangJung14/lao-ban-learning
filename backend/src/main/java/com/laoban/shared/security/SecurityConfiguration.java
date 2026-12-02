@@ -40,6 +40,11 @@ public class SecurityConfiguration {
         "/api/v1/admin/imports/source-mappings",
         "/api/v1/admin/imports/*/mappings",
         "/api/v1/admin/media/uploads/*",
+        "/api/v1/admin/media",
+        "/api/v1/admin/media/*",
+        "/api/v1/admin/media/*/preview",
+        "/api/v1/admin/media/*/references",
+        "/api/v1/admin/levels/*/media-coverage",
         "/api/v1/admin/audit-logs",
         "/api/v1/admin/audit-logs/*"
     };
@@ -61,7 +66,10 @@ public class SecurityConfiguration {
         "/api/v1/admin/imports/*/retry",
         "/api/v1/admin/imports/*/cancel",
         "/api/v1/admin/media/uploads",
-        "/api/v1/admin/media/uploads/*/complete"
+        "/api/v1/admin/media/uploads/*/complete",
+        "/api/v1/admin/media/*/review",
+        "/api/v1/admin/media/*/rights",
+        "/api/v1/admin/media/*/archive"
     };
     private static final String[] ADMIN_PATCH={
         "/api/v1/admin/curriculums/*",
@@ -72,7 +80,11 @@ public class SecurityConfiguration {
     };
     private static final String[] ADMIN_PUT={
         "/api/v1/admin/words/*/characters",
-        "/api/v1/admin/media/uploads/*/content"
+        "/api/v1/admin/media/uploads/*/content",
+        "/api/v1/admin/words/*/audio",
+        "/api/v1/admin/words/*/images",
+        "/api/v1/admin/characters/*/audio",
+        "/api/v1/admin/characters/*/stroke-data"
     };
 
     @Bean
