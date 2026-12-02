@@ -287,6 +287,17 @@ def review(output, items):
     )
 
 
+def describe_failure(exc):
+    """Keep actionable details, including stderr hidden by subprocess.run."""
+    detail = str(exc)
+    stderr = getattr(exc, "stderr", None)
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", errors="replace")
+    if stderr:
+        detail += ": " + stderr.strip()[-2000:]
+    return f"{type(exc).__name__}: {detail}"
+
+
 def download(http, paths, catalog, output, aliases):
     data = match(paths, catalog, output, aliases)
     subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)
@@ -299,7 +310,15 @@ def download(http, paths, catalog, output, aliases):
                 target, sha, duration, meta = clip(http, candidate, output)
             except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError,
                     subprocess.SubprocessError) as exc:
-                record.update(downloadStatus="FAILED", error=str(exc))
+                detail = describe_failure(exc)
+                record.update(downloadStatus="FAILED", error=detail)
+                record.setdefault("attemptErrors", []).append(
+                    {"title": candidate["title"], "error": detail}
+                )
+                print(
+                    f"{entry['request']['id']}: candidate failed: {detail}",
+                    flush=True,
+                )
                 continue
             record.update(
                 downloadStatus="DOWNLOADED", selected=candidate,
