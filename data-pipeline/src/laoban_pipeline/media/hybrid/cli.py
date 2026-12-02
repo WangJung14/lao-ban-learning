@@ -13,7 +13,8 @@ from .checkpoint import HybridCheckpoint
 from .client import MediaClient
 from .manifest import checksum, inspect_manifest, ordinary_path
 from .reconciliation import read_mapping, reconcile
-from .upload import batch_upload, declarations
+from .review import review_apply, review_export
+from .upload import batch_upload, declarations, run_identity
 
 
 def add_hybrid_commands(actions) -> None:
@@ -21,7 +22,7 @@ def add_hybrid_commands(actions) -> None:
     commands = hybrid.add_subparsers(dest="hybrid_action", required=True)
     validate = commands.add_parser("validate")
     input_options(validate)
-    for action in ("plan", "upload", "resume"):
+    for action in ("plan", "upload", "resume", "review-export", "review-apply"):
         command = commands.add_parser(action)
         input_options(command)
         command.add_argument("--mappings", type=Path, required=True)
@@ -32,7 +33,10 @@ def add_hybrid_commands(actions) -> None:
         if action != "plan":
             command.add_argument("--authorization", type=Path, required=True)
             command.add_argument("--checkpoint", type=Path, required=True)
-            command.add_argument("--retry-terminal", action="store_true")
+            if action in {"upload", "resume"}:
+                command.add_argument("--retry-terminal", action="store_true")
+            if action == "review-apply":
+                command.add_argument("--decisions", type=Path, required=True)
     status = commands.add_parser("status")
     status.add_argument("--checkpoint", type=Path, required=True)
 
@@ -79,8 +83,10 @@ def hybrid_command(args) -> int:
     inputs = [args.prepared, args.manifest]
     if args.hybrid_action != "validate":
         inputs.append(args.mappings)
-    if args.hybrid_action in {"upload", "resume"}:
+    if args.hybrid_action not in {"validate", "plan"}:
         inputs.append(args.authorization)
+    if args.hybrid_action == "review-apply":
+        inputs.append(args.decisions)
     folder = report_directory(args.output, *inputs)
     write_json(folder / "validation.json", report)
     print(
@@ -107,12 +113,12 @@ def hybrid_command(args) -> int:
         plan = reconcile(
             client, report, args.mappings, args.source, args.level_id, args.draft_id
         )
-        if args.hybrid_action in {"upload", "resume"}:
+        if args.hybrid_action != "plan":
             if not plan["valid"]:
                 write_json(folder / "source-reconciliation.json", plan)
                 return 1
             authorized = declarations(plan, args.authorization)
-            if args.hybrid_action == "resume":
+            if args.hybrid_action != "upload":
                 ordinary_path(args.checkpoint)
             checkpoint_parent = ordinary_path(args.checkpoint.parent, directory=True)
             checkpoint_path = checkpoint_parent / args.checkpoint.name
@@ -129,8 +135,16 @@ def hybrid_command(args) -> int:
                     raise PipelineError("Input changed while planning")
             write_json(folder / "source-reconciliation.json", plan)
             with HybridCheckpoint(checkpoint_path) as store:
-                if args.hybrid_action == "resume":
+                if args.hybrid_action != "upload":
                     store.require_run()
+                store.bind(run_identity(plan), authorized)
+                if args.hybrid_action == "review-export":
+                    review_export(client, store, plan, folder)
+                    return 0
+                if args.hybrid_action == "review-apply":
+                    result = review_apply(client, store, plan, args.decisions)
+                    write_json(folder / "review-results.json", result)
+                    return 0
                 try:
                     batch_upload(
                         client,

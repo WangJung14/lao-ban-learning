@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS hybrid_attempts (
     terminal_status TEXT,
     PRIMARY KEY(source_id, number)
 );
+CREATE TABLE IF NOT EXISTS hybrid_decisions (
+    id TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL REFERENCES hybrid_items(source_id),
+    payload TEXT NOT NULL,
+    applied INTEGER NOT NULL DEFAULT 0 CHECK(applied IN (0,1))
+);
 """
 
 
@@ -219,6 +225,29 @@ class HybridCheckpoint:
                    error=NULL WHERE source_id=?""",
                 (asset_id, ident),
             )
+
+    def decision_intent(self, ident: str, payload: dict) -> tuple[str, bool]:
+        key = fingerprint(payload)
+        with self.db:
+            self.db.execute(
+                """INSERT INTO hybrid_decisions(id,source_id,payload) VALUES (?,?,?)
+                   ON CONFLICT(id) DO NOTHING""",
+                (key, ident, canonical(payload)),
+            )
+            row = self.db.execute(
+                "SELECT * FROM hybrid_decisions WHERE id=?", (key,)
+            ).fetchone()
+            if row["source_id"] != ident or row["payload"] != canonical(payload):
+                raise PipelineError("Decision checkpoint identity changed")
+        return key, bool(row["applied"])
+
+    def decision_applied(self, key: str) -> None:
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE hybrid_decisions SET applied=1 WHERE id=?", (key,)
+            )
+            if cursor.rowcount != 1:
+                raise PipelineError("Missing decision intent")
 
     def failure(self, ident: str, message: str) -> None:
         with self.db:
