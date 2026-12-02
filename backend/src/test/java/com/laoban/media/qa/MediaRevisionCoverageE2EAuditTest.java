@@ -125,6 +125,11 @@ class MediaRevisionCoverageE2EAuditTest {
                 "items", List.of(Map.of("assetId", img1, "position", 0, "altText", "study"))), 200);
         assertThat(afterImg.get("audio")).hasSize(2);
         assertThat(afterImg.get("images")).hasSize(1);
+        // Ignore the PUT response and re-read the authoritative current revision.
+        var currentMedia = call(admin, "GET", wPath + "/media?draftId=" + draft, null, 200);
+        assertThat(currentMedia.get("revisionNo").asInt()).isEqualTo(3);
+        assertThat(currentMedia.get("audio")).hasSize(2);
+        assertThat(currentMedia.get("images")).hasSize(1);
 
         // Editing vi/en/notes/examples/topics preserves all 3 media links (rev 4)
         var editedMeaning = call(admin, "PATCH", wPath, Map.of(
@@ -219,6 +224,14 @@ class MediaRevisionCoverageE2EAuditTest {
         // Replace stroke2 on ch1 rev 4 -> rev 5
         call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 4,
                 "items", List.of(Map.of("assetId", stroke2, "strokeVersion", "v2"))), 200);
+
+        var currentCharacter = call(admin, "GET", ch1Path + "/media", null, 200);
+        var historicalCharacter = call(admin, "GET", ch1Path + "/media?revisionNo=3", null, 200);
+        assertThat(currentCharacter.get("revisionNo").asInt()).isEqualTo(5);
+        assertThat(currentCharacter.get("audio")).hasSize(1);
+        assertThat(historicalCharacter.get("audio")).hasSize(2);
+        assertThat(historicalCharacter.get("strokeData")).hasSize(1);
+        call(admin, "GET", ch1Path + "/media?revisionNo=99999", null, 404);
 
         // Word2 links to ch1 rev 5 and chSheng rev 1 (so draft now has ch1 rev 3, ch1 rev 5, chXi rev 1, chSheng rev 1 = 4 distinct character revisions!)
         var word2 = call(admin, "POST", PREFIX + "/words",
@@ -320,28 +333,7 @@ class MediaRevisionCoverageE2EAuditTest {
         assertThat(refs.totalElements()).isEqualTo(504);
 
         List<String> covPlan = jdbc.queryForList(
-                """
-                EXPLAIN (ANALYZE, BUFFERS)
-                WITH w AS (SELECT word_id,revision_no FROM release_words WHERE release_id=?),
-                c AS (SELECT DISTINCT l.character_id,l.character_revision_no FROM word_character_links l
-                    JOIN w ON w.word_id=l.word_id AND w.revision_no=l.revision_no),
-                eligible AS (SELECT id,source_type FROM media_assets
-                    WHERE status='READY' AND review_status='APPROVED' AND rights_status='CLEARED'),
-                wm AS (SELECT m.*,a.source_type FROM word_revision_media m JOIN w USING(word_id,revision_no)
-                    JOIN eligible a ON a.id=m.asset_id),
-                cm AS (SELECT m.* FROM character_revision_media m JOIN c
-                    ON c.character_id=m.character_id AND c.character_revision_no=m.revision_no
-                    JOIN eligible a ON a.id=m.asset_id)
-                SELECT (SELECT count(*) FROM w),
-                    (SELECT count(DISTINCT word_id) FROM wm WHERE media_type='AUDIO'),
-                    (SELECT count(DISTINCT word_id) FROM wm WHERE media_type='AUDIO' AND is_default),
-                    (SELECT count(DISTINCT word_id) FROM wm WHERE media_type='AUDIO' AND is_default AND source_type='NATIVE'),
-                    (SELECT count(DISTINCT word_id) FROM wm WHERE media_type='AUDIO' AND is_default AND source_type='TTS'),
-                    (SELECT count(DISTINCT word_id) FROM wm WHERE media_type='IMAGE'),
-                    (SELECT count(*) FROM c),
-                    (SELECT count(DISTINCT (character_id,revision_no)) FROM cm WHERE media_type='STROKE_DATA'),
-                    (SELECT count(DISTINCT (character_id,revision_no)) FROM cm WHERE media_type='AUDIO')
-                """,
+                "EXPLAIN (ANALYZE, BUFFERS) " + JdbcMediaRepository.COVERAGE_SQL,
                 String.class,
                 draftId
         );

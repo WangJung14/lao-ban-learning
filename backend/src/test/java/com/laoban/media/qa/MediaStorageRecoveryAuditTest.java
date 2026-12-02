@@ -270,6 +270,33 @@ class MediaStorageRecoveryAuditTest {
         assertThat(ROOT.resolve("staging").resolve(upload.toString())).doesNotExist();
     }
 
+    @Test
+    void maintenanceSweepsExpiredStagingButNeverFinalizedBytes() throws Exception {
+        String admin = token("ADMIN");
+        byte[] png = png(0x334477);
+        UUID active = init(admin, png, "active-cleanup-fixture");
+        stage(admin, active, png, 200);
+        UUID completed = init(admin, png, "completed-cleanup-fixture");
+        stage(admin, completed, png, 200);
+        complete(admin, completed, 200);
+        var key = new StorageKey(MediaFormat.PNG, sha(png));
+        var storage = new LocalMediaStaging(ROOT);
+        var object = new com.laoban.media.domain.StoredObject(key, png.length);
+        // Recreate terminal staging to simulate post-commit cleanup failure.
+        storage.store(completed, object, png);
+        var cleanup = new com.laoban.media.application.service.MediaMaintenanceImpl(repository, storage,
+            new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
+        cleanup.sweep();
+        assertThat(ROOT.resolve("staging").resolve(completed.toString())).doesNotExist();
+        assertThat(ROOT.resolve("staging").resolve(active.toString()).resolve(key.relativePath())).exists();
+        assertThat(Files.readAllBytes(ROOT.resolve(key.relativePath()))).containsExactly(png);
+        // Now make an explicitly terminal failed upload, then clean it.
+        repository.fail(active, "SYNTHETIC_CLEANUP");
+        cleanup.sweep();
+        assertThat(ROOT.resolve("staging").resolve(active.toString())).doesNotExist();
+        assertThat(Files.readAllBytes(ROOT.resolve(key.relativePath()))).containsExactly(png);
+    }
+
     private UUID init(String token, byte[] bytes, String ref) throws Exception {
         var decl = Map.of(
                 "format", "PNG",

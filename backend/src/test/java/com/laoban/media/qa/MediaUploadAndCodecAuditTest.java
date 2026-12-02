@@ -15,7 +15,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -157,7 +156,7 @@ class MediaUploadAndCodecAuditTest {
         byte[] pngBytes = png(0x223344);
         String validSha = sha(pngBytes);
 
-        // Bug Probe 1: provenance containing \u0000 causes PostgreSQL PSQLException (unhandled ServletException / 500) instead of 400
+        // Regression: provenance containing \u0000 causes PostgreSQL PSQLException (unhandled ServletException / 500) instead of 400
         String nullByteDecl = "{\"format\":\"PNG\",\"sizeBytes\":" + pngBytes.length
                 + ",\"sha256\":\"" + validSha
                 + "\",\"sourceType\":\"MANUAL\",\"provider\":\"p\",\"sourceReference\":\"r\",\"licenseReference\":\"l\",\"provenance\":{\"note\":\"a\\u0000b\"}}";
@@ -165,7 +164,7 @@ class MediaUploadAndCodecAuditTest {
             .header("Idempotency-Key", UUID.randomUUID()).contentType("application/json")
             .content(nullByteDecl.getBytes(StandardCharsets.UTF_8))).andExpect(status().isBadRequest());
 
-        // Bug Probe 2: compact JSON provenance (~15,500 bytes <= 16000) expands in PostgreSQL jsonb::text > 16384 bytes -> 500 instead of 400
+        // Regression: compact JSON provenance (~15,500 bytes <= 16000) expands in PostgreSQL jsonb::text > 16384 bytes -> 500 instead of 400
         StringBuilder sb = new StringBuilder("{");
         int k = 0;
         while (sb.length() < 15400) {

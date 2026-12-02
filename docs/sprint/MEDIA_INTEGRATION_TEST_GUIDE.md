@@ -44,3 +44,13 @@ input port; writes remain in one transaction. Existing history is immutable.
 Task 06 must reconcile source mapping to current draft revision, validate
 manifest and use authorized review/rights decisions, with resume and
 conflict handling. Actual audio decoding/linguistic review remains separate.
+
+## Task 05 hardening retest
+
+After QA, there are 18 ADMIN media operations, including GET /words/{id}/media?draftId=... and GET /characters/{id}/media, with optional revisionNo. The GET responses contain all historical links; check asset status before merging a PUT slot. For retries use the persisted current revision and compare existing media; do not blindly replace a slot. A different draft/level returns 409. The existing integration script is synthetic only.
+
+On Windows, ensure the storage root and all ancestors are private ordinary directories (no junctions, symlinks or redirected components). The check is defense in depth, not a guarantee against hostile concurrent local filesystem mutation. Use an account with exclusive write access. Keep storage on the same volume. Do not move original audio.
+
+Optional scheduled staging cleanup: add MEDIA_CLEANUP_ENABLED=true to the IntelliJ run configuration; default interval 60 seconds (MEDIA_CLEANUP_INTERVAL_MS). It marks expired uploads and removes known terminal staging, never final objects. It is disabled by default; orphan finalized files are retained for recovery. Inspect orphans only while backend/importer is stopped, back up first, and do not automatically delete any finalized file. Automated expiry does not impersonate an ADMIN; operational logs are separate from user audit events.
+
+Retest requires Java 21, Maven, Docker Desktop, FFmpeg on PATH (no silent fallback), and isolated Testcontainers DB. Run mvn -B verify without removing tests. The NTFS regression must run on Windows (Linux CI skips it explicitly). Run both local smoke scripts only against a disposable local database. No R2 or real import until QA signs off.

@@ -53,6 +53,7 @@ public class MediaMaintenanceImpl implements MediaMaintenance {
                 // Terminal status is immutable. Delete only its private staging after commit.
                 if (row != null) {
                     staging.discard(id, row.object());
+                    LoggerFactory.getLogger(MediaMaintenanceImpl.class).debug("Terminal upload staging checked: {} ({})", id, row.status());
                 }
             } catch (IOException | RuntimeException failure) {
                 LoggerFactory.getLogger(MediaMaintenanceImpl.class).warn("Staging cleanup pending for {}", id);

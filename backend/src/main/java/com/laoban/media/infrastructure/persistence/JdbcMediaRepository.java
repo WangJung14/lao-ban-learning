@@ -38,6 +38,30 @@ public class JdbcMediaRepository implements MediaRepository {
         SELECT a.*, o.format, o.sha256, o.size_bytes, o.created_at AS object_created_at
         FROM media_assets a JOIN media_objects o ON o.id = a.object_id
         """;
+    public static final String COVERAGE_SQL = """
+            WITH w AS NOT MATERIALIZED (SELECT word_id,revision_no FROM release_words WHERE release_id=?),
+            c AS (SELECT DISTINCT l.character_id,l.character_revision_no FROM word_character_links l
+                JOIN w ON w.word_id=l.word_id AND w.revision_no=l.revision_no),
+            eligible AS NOT MATERIALIZED (SELECT id,source_type FROM media_assets
+                WHERE status='READY' AND review_status='APPROVED' AND rights_status='CLEARED'),
+            wm AS (SELECT m.*,a.source_type FROM word_revision_media m JOIN w USING(word_id,revision_no)
+                JOIN eligible a ON a.id=m.asset_id),
+            cm AS (SELECT m.* FROM character_revision_media m JOIN c
+                ON c.character_id=m.character_id AND c.character_revision_no=m.revision_no
+                JOIN eligible a ON a.id=m.asset_id)
+            , word_counts AS (
+                SELECT count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO') AS audio,
+                    count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO' AND is_default) AS defaults,
+                    count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO' AND is_default AND source_type='NATIVE') AS native_defaults,
+                    count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO' AND is_default AND source_type='TTS') AS tts_defaults,
+                    count(DISTINCT word_id) FILTER (WHERE media_type='IMAGE') AS images FROM wm
+            ), char_counts AS (
+                SELECT count(DISTINCT (character_id,revision_no)) FILTER (WHERE media_type='STROKE_DATA') AS strokes,
+                    count(DISTINCT (character_id,revision_no)) FILTER (WHERE media_type='AUDIO') AS audio FROM cm
+            )
+            SELECT (SELECT count(*) FROM w), wc.audio,wc.defaults,wc.native_defaults,wc.tts_defaults,wc.images,
+                (SELECT count(*) FROM c),cc.strokes,cc.audio FROM word_counts wc CROSS JOIN char_counts cc
+            """;
     private static final String REFERENCES = """
         SELECT 'WORD' AS owner_type, word_id AS owner_id, revision_no, id AS link_id, media_type
         FROM word_revision_media WHERE asset_id = ?
@@ -251,30 +275,7 @@ public class JdbcMediaRepository implements MediaRepository {
 
     @Override
     public com.laoban.media.application.model.MediaCoverage coverage(UUID level, UUID draft) {
-        return jdbc.queryForObject("""
-            WITH w AS NOT MATERIALIZED (SELECT word_id,revision_no FROM release_words WHERE release_id=?),
-            c AS (SELECT DISTINCT l.character_id,l.character_revision_no FROM word_character_links l
-                JOIN w ON w.word_id=l.word_id AND w.revision_no=l.revision_no),
-            eligible AS NOT MATERIALIZED (SELECT id,source_type FROM media_assets
-                WHERE status='READY' AND review_status='APPROVED' AND rights_status='CLEARED'),
-            wm AS (SELECT m.*,a.source_type FROM word_revision_media m JOIN w USING(word_id,revision_no)
-                JOIN eligible a ON a.id=m.asset_id),
-            cm AS (SELECT m.* FROM character_revision_media m JOIN c
-                ON c.character_id=m.character_id AND c.character_revision_no=m.revision_no
-                JOIN eligible a ON a.id=m.asset_id)
-            , word_counts AS (
-                SELECT count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO') AS audio,
-                    count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO' AND is_default) AS defaults,
-                    count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO' AND is_default AND source_type='NATIVE') AS native_defaults,
-                    count(DISTINCT word_id) FILTER (WHERE media_type='AUDIO' AND is_default AND source_type='TTS') AS tts_defaults,
-                    count(DISTINCT word_id) FILTER (WHERE media_type='IMAGE') AS images FROM wm
-            ), char_counts AS (
-                SELECT count(DISTINCT (character_id,revision_no)) FILTER (WHERE media_type='STROKE_DATA') AS strokes,
-                    count(DISTINCT (character_id,revision_no)) FILTER (WHERE media_type='AUDIO') AS audio FROM cm
-            )
-            SELECT (SELECT count(*) FROM w), wc.audio,wc.defaults,wc.native_defaults,wc.tts_defaults,wc.images,
-                (SELECT count(*) FROM c),cc.strokes,cc.audio FROM word_counts wc CROSS JOIN char_counts cc
-            """,(row,index)->new com.laoban.media.application.model.MediaCoverage(level,draft,
+        return jdbc.queryForObject(COVERAGE_SQL,(row,index)->new com.laoban.media.application.model.MediaCoverage(level,draft,
                 row.getLong(1),row.getLong(2),row.getLong(3),row.getLong(4),row.getLong(5),
                 row.getLong(6),row.getLong(7),row.getLong(8),row.getLong(9)),draft);
     }
