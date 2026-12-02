@@ -65,7 +65,11 @@ class KokoroProvider:
         device: str = "cpu",
         *,
         cache_dir: Path | None = None,
+        speed: float = 1.0,
     ):
+        if not 0.6 <= speed <= 1.2:
+            raise PipelineError("Speed must be between 0.6 and 1.2")
+        self._speed = float(speed)
         if device not in {"cpu", "cuda"}:
             raise PipelineError("Device must be cpu or cuda")
         paths = model_files(voice, cache_dir=cache_dir)
@@ -110,7 +114,7 @@ class KokoroProvider:
             "voiceSha256": sha256_file(paths["voice"]),
             "voiceId": voice,
             "device": device,
-            "speed": 1.0,
+            "speed": self._speed,
             "locale": "zh-CN",
             "license": "Apache-2.0 (model card; distribution review pending)",
             "dependencies": {
@@ -142,7 +146,7 @@ class KokoroProvider:
                 self._pipeline.generate_from_tokens(
                     phonemes,
                     voice=self._voice,
-                    speed=1.0,
+                    speed=self._speed,
                 )
             )
         if len(results) != 1 or results[0].audio is None:
