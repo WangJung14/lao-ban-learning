@@ -9,6 +9,7 @@ from laoban_pipeline.dataset import PipelineError
 from laoban_pipeline.reader import read_json
 from laoban_pipeline.reports import write_json
 
+from .association import associate
 from .checkpoint import HybridCheckpoint
 from .client import MediaClient
 from .manifest import checksum, inspect_manifest, ordinary_path
@@ -22,7 +23,9 @@ def add_hybrid_commands(actions) -> None:
     commands = hybrid.add_subparsers(dest="hybrid_action", required=True)
     validate = commands.add_parser("validate")
     input_options(validate)
-    for action in ("plan", "upload", "resume", "review-export", "review-apply"):
+    for action in (
+        "plan", "upload", "resume", "review-export", "review-apply", "associate"
+    ):
         command = commands.add_parser(action)
         input_options(command)
         command.add_argument("--mappings", type=Path, required=True)
@@ -145,6 +148,10 @@ def hybrid_command(args) -> int:
                     result = review_apply(client, store, plan, args.decisions)
                     write_json(folder / "review-results.json", result)
                     return 0
+                if args.hybrid_action == "associate":
+                    result = associate(client, store, plan)
+                    write_json(folder / "association-results.json", result)
+                    return 0 if result["verified"] == result["total"] else 1
                 try:
                     batch_upload(
                         client,

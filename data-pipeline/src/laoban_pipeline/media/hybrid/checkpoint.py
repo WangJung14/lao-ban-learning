@@ -42,6 +42,12 @@ CREATE TABLE IF NOT EXISTS hybrid_decisions (
     payload TEXT NOT NULL,
     applied INTEGER NOT NULL DEFAULT 0 CHECK(applied IN (0,1))
 );
+CREATE TABLE IF NOT EXISTS hybrid_associations (
+    source_id TEXT PRIMARY KEY REFERENCES hybrid_items(source_id),
+    payload TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    verified_revision INTEGER
+);
 """
 
 
@@ -248,6 +254,42 @@ class HybridCheckpoint:
             )
             if cursor.rowcount != 1:
                 raise PipelineError("Missing decision intent")
+
+    def association(self, ident: str):
+        row = self.db.execute(
+            "SELECT * FROM hybrid_associations WHERE source_id=?", (ident,)
+        ).fetchone()
+        if row is None:
+            return None
+        payload = json.loads(row["payload"])
+        if fingerprint(payload) != row["payload_hash"]:
+            raise PipelineError("Association intent checksum mismatch")
+        return payload, row["verified_revision"]
+
+    def association_intent(self, ident: str, payload: dict) -> None:
+        with self.db:
+            self.db.execute(
+                """INSERT INTO hybrid_associations(source_id,payload,payload_hash)
+                   VALUES (?,?,?) ON CONFLICT(source_id) DO NOTHING""",
+                (ident, canonical(payload), fingerprint(payload)),
+            )
+            if self.association(ident)[0] != payload:
+                raise PipelineError("Association intent changed")
+
+    def association_verified(self, ident: str, revision: int) -> None:
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE hybrid_associations SET verified_revision=? WHERE source_id=?",
+                (revision, ident),
+            )
+            if cursor.rowcount != 1:
+                raise PipelineError("Missing association intent")
+
+    def clear_failure(self, ident: str) -> None:
+        with self.db:
+            self.db.execute(
+                "UPDATE hybrid_items SET error=NULL WHERE source_id=?", (ident,)
+            )
 
     def failure(self, ident: str, message: str) -> None:
         with self.db:
