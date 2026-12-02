@@ -35,7 +35,11 @@ authorizations directory; set true only for recordings you have verified.
 Rows explicitly false are skipped. Start with a small subset;
 the entire authorization set is frozen for that checkpoint. Do not expand or
 modify it on resume; a separate run with disjoint authorized items requires
-a separate checkpoint. Do not run two imports at once against the same target.
+a separate checkpoint. After a sample run is fully resolved and verified,
+a final full-scope run may reuse exact existing assets if declarations are
+identical; keep all prior checkpoints. Never start a fresh overlapping run
+while an older run has an uncertain write or unresolved conflict. Do not
+run two imports at once against the same target.
 Exact matching assets are reused; deduplication across independent concurrent
 checkpoints is not guaranteed. Missing checkpoint after an uncertain initialize
 requires manual investigation; do not simply create a new run.

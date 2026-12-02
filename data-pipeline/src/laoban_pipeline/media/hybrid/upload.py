@@ -117,10 +117,28 @@ def declarations(plan: dict, authorization: Path) -> dict:
     return result
 
 
+def jsonb_equal(left, right):
+    # PostgreSQL JSONB treats booleans as distinct from numbers.
+    if type(left) is bool or type(right) is bool:
+        return type(left) is type(right) and left == right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            jsonb_equal(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            jsonb_equal(a, b) for a, b in zip(left, right)
+        )
+    return left == right
+
+
 def same_declaration(asset: dict, declaration: dict) -> bool:
     return (
         type(asset.get("sizeBytes")) is int
-        and all(asset.get(field) == declaration[field] for field in DECLARATION_FIELDS)
+        and all(
+            jsonb_equal(asset.get(field), declaration[field])
+            for field in DECLARATION_FIELDS
+        )
         and asset.get("mediaType") == "AUDIO"
     )
 

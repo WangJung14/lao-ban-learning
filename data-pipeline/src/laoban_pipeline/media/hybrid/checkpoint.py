@@ -320,7 +320,8 @@ class HybridCheckpoint:
                 row["status"] == "ASSET_CREATED" and not row["error"] for row in rows
             ),
             "associatedLocal": self.db.execute(
-                "SELECT count(*) FROM hybrid_associations WHERE verified_revision IS NOT NULL"
+                "SELECT count(*) FROM hybrid_associations "
+                "WHERE verified_revision IS NOT NULL"
             ).fetchone()[0],
             "errors": sum(bool(row["error"]) for row in rows),
             "items": [

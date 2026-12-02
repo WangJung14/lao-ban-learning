@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +41,17 @@ class HybridCheckpointTests(unittest.TestCase):
                 store.bind({"actor": "other"}, self.declarations)
             with self.assertRaises(PipelineError):
                 store.bind(self.identity, {"001": {"sha256": "b" * 64}})
+
+    def test_reject_foreign_checkpoint(self):
+        db = sqlite3.connect(self.path)
+        try:
+            db.execute("CREATE TABLE runs(id TEXT)")
+            db.commit()
+        finally:
+            db.close()
+        with self.assertRaises(PipelineError):
+            with HybridCheckpoint(self.path):
+                self.fail("Opened vocabulary checkpoint")
 
     def test_exclusive_lock(self):
         with HybridCheckpoint(self.path):

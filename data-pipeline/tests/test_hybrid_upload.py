@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,11 @@ from uuid import UUID
 from laoban_pipeline.client import UncertainRequest
 from laoban_pipeline.dataset import PipelineError
 from laoban_pipeline.media.hybrid.checkpoint import HybridCheckpoint
-from laoban_pipeline.media.hybrid.upload import upload_item
+from laoban_pipeline.media.hybrid.upload import (
+    declarations,
+    same_declaration,
+    upload_item,
+)
 
 UPLOAD = str(UUID(int=1))
 ASSET = str(UUID(int=2))
@@ -61,6 +66,63 @@ class HybridUploadTests(unittest.TestCase):
                 self.client, store, "001", DECLARATION, b"abc", retry_terminal=retry
             )
             return store.item("001")
+
+    def test_storage_permission_is_explicit_and_bound_to_hash(self):
+        item = {
+            "sourceId": "001",
+            "sha256": "a" * 64,
+            "sizeBytes": 3,
+            "sourceType": "NATIVE",
+            "hanzi": "你",
+            "pinyin": "nǐ",
+            "selected": {"provider": "AUDIO_CMN", "blob": "b" * 40},
+            "sourceMetadata": {},
+        }
+        plan = {
+            "valid": True,
+            "sourceName": "synthetic",
+            "manifestChecksum": "c" * 64,
+            "items": [item],
+        }
+        permission = {
+            "sourceId": "001",
+            "sha256": item["sha256"],
+            "allowStorage": False,
+            "licenseReference": "",
+            "evidence": "",
+        }
+        document = {
+            "schemaVersion": "hybrid-storage-authorization-1",
+            "manifestChecksum": plan["manifestChecksum"],
+            "items": [permission],
+        }
+        path = self.path.parent / "permissions.json"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaises(PipelineError):
+            declarations(plan, path)
+        permission.update(
+            allowStorage=True,
+            licenseReference="internal-fixture",
+            evidence="Generated locally",
+        )
+        path.write_text(json.dumps(document), encoding="utf-8")
+        declaration = declarations(plan, path)["001"]
+        self.assertEqual(declaration["sha256"], item["sha256"])
+        self.assertNotIn("reviewStatus", declaration)
+        permission["sha256"] = "d" * 64
+        path.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaises(PipelineError):
+            declarations(plan, path)
+
+    def test_provenance_boolean_is_not_json_number(self):
+        asset = {
+            **DECLARATION,
+            "mediaType": "AUDIO",
+            "provenance": {"synthetic": True},
+        }
+        self.assertFalse(
+            same_declaration(asset, {**DECLARATION, "provenance": {"synthetic": 1}})
+        )
 
     def test_success_and_replay_does_not_write(self):
         self.assertEqual(self.run_item()["asset_id"], ASSET)
