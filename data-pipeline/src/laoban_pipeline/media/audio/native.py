@@ -343,14 +343,16 @@ def write_review(output: Path, items: list[dict]) -> None:
     rows = []
     for item in items:
         request = item["request"]
-        label = html.escape(f'{request["hanzi"]} — {request["pinyin"]}')
+        label = html.escape(f"{request['hanzi']} — {request['pinyin']}")
         status = html.escape(item["downloadStatus"])
         path = item.get("file", "")
         audio = ""
         if re.fullmatch(r"clips/[0-9a-f]{40}\.mp3", path):
             audio = f'<audio controls preload="none" src="{path}"></audio>'
         match = html.escape(item.get("selected", {}).get("matchType", ""))
-        rows.append(f"<tr><td>{label}</td><td>{status} {match}</td><td>{audio}</td></tr>")
+        rows.append(
+            f"<tr><td>{label}</td><td>{status} {match}</td><td>{audio}</td></tr>"
+        )
     page = (
         '<!doctype html><html lang="vi"><meta charset="utf-8">'
         "<title>Lao Ban Native Audio Review</title>"
