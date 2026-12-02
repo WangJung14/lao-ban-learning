@@ -279,6 +279,43 @@ class MediaRevisionCoverageE2EAuditTest {
     }
 
     @Test
+    void reconcileAfterLostResponsePreservesManualAudioAndRejectsStaleRevision() throws Exception {
+        String admin = token("ADMIN");
+        UUID manual = approve(admin, upload(admin, "MP3", "MANUAL", frames(21)));
+        UUID imported = approve(admin, upload(admin, "MP3", "TTS", frames(22)));
+        var curriculum = call(admin, "POST", PREFIX + "/curriculums",
+            Map.of("code", "REC_" + UUID.randomUUID().toString().substring(0, 8),
+                "name", "Reconciliation fixture", "version", "1"), 201);
+        var level = call(admin, "POST", PREFIX + "/levels",
+            Map.of("curriculumId", curriculum.get("id").asText(), "code", "HSK1",
+                "name", "Reconciliation fixture", "sortOrder", 1), 201);
+        String draft = level.get("draftId").asText();
+        var word = call(admin, "POST", PREFIX + "/words",
+            Map.of("draftId", draft, "hanzi", "你好", "pinyin", "nǐ hǎo", "meaningVi", "Synthetic"), 201);
+        String path = PREFIX + "/words/" + word.get("id").asText();
+        var manualLink = Map.of("assetId", manual, "reading", "nǐ hǎo", "locale", "cmn", "isDefault", true);
+        // Discard the successful write response as if the client disconnected.
+        call(admin, "PUT", path + "/audio", Map.of("draftId", draft, "expectedRevisionNo", 1,
+            "items", List.of(manualLink)), 200);
+        var snapshot = call(admin, "GET", path + "/media?draftId=" + draft, null, 200);
+        assertThat(snapshot.get("revisionNo").asInt()).isEqualTo(2);
+        assertThat(snapshot.get("audio").get(0).get("assetId").asText()).isEqualTo(manual.toString());
+        var merged = json.createArrayNode();
+        snapshot.get("audio").forEach(merged::add);
+        merged.add(json.valueToTree(Map.of("assetId", imported, "reading", "nǐ hǎo",
+            "locale", "cmn", "isDefault", false)));
+        var request = Map.of("draftId", draft, "expectedRevisionNo", 2, "items", merged);
+        call(admin, "PUT", path + "/audio", request, 200);
+        call(admin, "PUT", path + "/audio", request, 409);
+        var reconciled = call(admin, "GET", path + "/media?draftId=" + draft, null, 200);
+        assertThat(reconciled.get("revisionNo").asInt()).isEqualTo(3);
+        assertThat(reconciled.get("audio")).hasSize(2);
+        assertThat(reconciled.get("audio").get(0).get("assetId").asText()).isEqualTo(manual.toString());
+        assertThat(reconciled.get("audio").get(0).get("isDefault").asBoolean()).isTrue();
+        assertThat(reconciled.get("audio").get(1).get("assetId").asText()).isEqualTo(imported.toString());
+    }
+
+    @Test
     void benchmark504WordsAndExplainAnalyze() throws Exception {
         String admin = token("ADMIN");
         UUID audio = approve(admin, upload(admin, "MP3", "NATIVE", frames(9)));
