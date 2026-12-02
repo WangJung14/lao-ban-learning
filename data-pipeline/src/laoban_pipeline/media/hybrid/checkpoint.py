@@ -130,6 +130,12 @@ class HybridCheckpoint:
                         raise PipelineError("Checkpoint declaration changed")
         return run_id
 
+    def require_run(self):
+        row = self.db.execute("SELECT * FROM hybrid_run").fetchone()
+        if row is None:
+            raise PipelineError("Checkpoint has no bound run")
+        return uuid_text(row["id"])
+
     def rows(self):
         return [
             dict(row)
@@ -180,11 +186,20 @@ class HybridCheckpoint:
         upload_id = uuid_text(upload_id)
         if not row["key"] or row["upload_id"] not in (None, upload_id):
             raise PipelineError("Upload identity changed")
-        if status not in {"INITIATED", "UPLOADED", "COMPLETED", "FAILED", "EXPIRED"}:
-            raise PipelineError("Unexpected upload state")
+        allowed = {
+            "NEW": {"INITIATED", "UPLOADED", "COMPLETED", "FAILED", "EXPIRED"},
+            "INITIATED": {"INITIATED", "UPLOADED", "COMPLETED", "FAILED", "EXPIRED"},
+            "UPLOADED": {"UPLOADED", "COMPLETED", "FAILED", "EXPIRED"},
+            "COMPLETED": {"COMPLETED"},
+            "FAILED": {"FAILED"},
+            "EXPIRED": {"EXPIRED"},
+        }
+        if status not in allowed.get(row["status"], set()):
+            raise PipelineError("Unexpected or regressed upload state")
         with self.db:
             self.db.execute(
-                "UPDATE hybrid_items SET upload_id=?,status=?,error=NULL WHERE source_id=?",
+                """UPDATE hybrid_items SET upload_id=?,status=?,error=NULL
+                   WHERE source_id=?""",
                 (upload_id, status, ident),
             )
             self.db.execute(

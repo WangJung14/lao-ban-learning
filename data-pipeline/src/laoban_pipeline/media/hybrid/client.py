@@ -83,6 +83,11 @@ class MediaClient(BackendClient):
                             != "audio/mpeg"
                         ):
                             raise PipelineError("Unexpected preview media type")
+                        if (
+                            response.headers.get("content-encoding", "identity")
+                            != "identity"
+                        ):
+                            raise PipelineError("Unexpected preview content encoding")
                         total = 0
                         digest = hashlib.sha256()
                         for chunk in response.iter_bytes(chunk_size=65536):

@@ -204,17 +204,7 @@ def upload_item(client, store, ident, declaration, raw, *, retry_terminal=False)
 
 
 def batch_upload(client, store, plan, authorized, root, *, retry_terminal=False):
-    identity = {key: plan[key] for key in RUN_FIELDS}
-    # Bind immutable mapping identities, excluding observed current revisions.
-    identity["mappingItems"] = [
-        [
-            item["sourceId"],
-            item["wordId"],
-            item["importJobId"],
-            item["originalRevisionNo"],
-        ]
-        for item in plan["items"]
-    ]
+    identity = run_identity(plan)
     run_id = store.bind(identity, authorized)
     print(f"Hybrid run: {run_id}", flush=True)
     items = {item["sourceId"]: item for item in plan["items"]}
@@ -241,15 +231,31 @@ def batch_upload(client, store, plan, authorized, root, *, retry_terminal=False)
         except (PipelineError, OSError) as exc:
             store.failure(
                 ident,
-                str(exc) if isinstance(exc, PipelineError) else "Local file unavailable",
+                str(exc)
+                if isinstance(exc, PipelineError)
+                else "Local file unavailable",
             )
             print(
                 f"Upload {number}/{total}: STOPPED; resume with same checkpoint",
                 flush=True,
             )
-            # Stop the batch after uncertain/failed writes; no blind replay.
             if isinstance(exc, (UncertainRequest, ApiError)):
                 raise
             raise PipelineError("Upload blocked; inspect checkpoint status") from None
         print(f"Upload {number}/{total}: asset verified", flush=True)
     return store.summary()
+
+
+def run_identity(plan):
+    identity = {key: plan[key] for key in RUN_FIELDS}
+    # Bind immutable mapping identities, excluding observed current revisions.
+    identity["mappingItems"] = [
+        [
+            item["sourceId"],
+            item["wordId"],
+            item["importJobId"],
+            item["originalRevisionNo"],
+        ]
+        for item in plan["items"]
+    ]
+    return identity

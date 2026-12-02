@@ -58,6 +58,7 @@ def hybrid_command(args) -> int:
     if args.hybrid_action == "status":
         ordinary_path(args.checkpoint)
         with HybridCheckpoint(args.checkpoint) as store:
+            store.require_run()
             summary = store.summary()
         print(
             f"Verified assets: {summary['verifiedAssets']}/{summary['total']}; "
@@ -67,6 +68,7 @@ def hybrid_command(args) -> int:
             if item["error"]:
                 print(f"{item['source_id']}: {item['error']}")
         return 0
+
     def progress(done, total, errors):
         if done == total or done % 25 == 0:
             print(f"Validating {done}/{total}; errors: {errors}", flush=True)
@@ -127,6 +129,8 @@ def hybrid_command(args) -> int:
                     raise PipelineError("Input changed while planning")
             write_json(folder / "source-reconciliation.json", plan)
             with HybridCheckpoint(checkpoint_path) as store:
+                if args.hybrid_action == "resume":
+                    store.require_run()
                 try:
                     batch_upload(
                         client,
