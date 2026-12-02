@@ -120,6 +120,25 @@ class NativeV3Test(unittest.TestCase):
             self.assertEqual(len(candidates), 1)
             self.assertEqual(candidates[0]["matchType"], "ALIAS_HANZI_ONLY")
 
+    def test_build_aliases_from_existing_kaikki(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            paths = self.manifests(root)
+            source = root / "kaikki.jsonl"
+            write(
+                source,
+                {
+                    "word": "手機",
+                    "lang_code": "zh",
+                    "forms": [
+                        {"form": "手机", "tags": ["Simplified-Chinese"]}
+                    ],
+                },
+            )
+            output = root / "aliases.json"
+            v3.build_aliases(paths[:2], source, output)
+            self.assertEqual(v3.read(output), {"手机": ["手機"]})
+
     def test_merge_preserves_versions_and_deduplicates(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
