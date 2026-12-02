@@ -125,6 +125,11 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
     }
 
     private static void image(MediaFormat format, byte[] b) throws Exception {
+        if (format == MediaFormat.PNG) {
+            pngBoundary(b);
+        } else {
+            jpegBoundary(b);
+        }
         try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(b))) {
             require(input != null);
             var readers = ImageIO.getImageReaders(input);
@@ -139,6 +144,58 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
                 reader.dispose();
             }
         }
+    }
+
+    // Parse PNG chunks through the first IEND and reject trailing bytes.
+    private static void pngBoundary(byte[] b) {
+        require(b.length >= 20 && (b[0] & 255) == 137 && ascii(b, 1, "PNG")
+            && b[4] == 13 && b[5] == 10 && b[6] == 26 && b[7] == 10);
+        int at = 8;
+        while (at + 12 <= b.length) {
+            long length = ((long)(b[at] & 255) << 24) | ((long)(b[at+1] & 255) << 16)
+                | ((long)(b[at+2] & 255) << 8) | (b[at+3] & 255);
+            require(length <= b.length - at - 12L);
+            boolean end = ascii(b, at+4, "IEND");
+            at += (int)length + 12;
+            if (end) {
+                require(length == 0 && at == b.length);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("Missing PNG end");
+    }
+
+    // Walk JPEG marker segments and entropy-coded scans; FF00 is a stuffed data byte.
+    private static void jpegBoundary(byte[] b) {
+        require(b.length >= 4 && (b[0]&255)==255 && (b[1]&255)==216);
+        int at = 2;
+        boolean scan = false;
+        while (at < b.length) {
+            if (scan && (b[at]&255)!=255) {
+                at++;
+                continue;
+            }
+            require((b[at++]&255)==255);
+            while (at < b.length && (b[at]&255)==255) {
+                at++;
+            }
+            require(at < b.length);
+            int marker = b[at++]&255;
+            if (scan && (marker==0 || (marker>=208 && marker<=215))) {
+                continue;
+            }
+            if (marker==217) {
+                require(at==b.length);
+                return;
+            }
+            scan = false;
+            require(marker!=216 && marker!=0 && !(marker>=208 && marker<=215) && at+2<=b.length);
+            int length = ((b[at]&255)<<8)|(b[at+1]&255);
+            require(length>=2 && length<=b.length-at);
+            at += length;
+            scan = marker==218;
+        }
+        throw new IllegalArgumentException("Missing JPEG end");
     }
 
     // WebP container and still-image headers only; animated WebP is outside MVP.
@@ -176,12 +233,23 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
     private void stroke(byte[] bytes) throws Exception {
         JsonNode n = parse(bytes);
         require(n != null && n.isObject());
+        var keys = n.fieldNames();
+        while (keys.hasNext()) {
+            require(Set.of("strokes", "medians", "radStrokes").contains(keys.next()));
+        }
         JsonNode strokes = n.path("strokes");
         JsonNode medians = n.path("medians");
         require(strokes.isArray() && medians.isArray() && !strokes.isEmpty()
             && strokes.size() <= 64 && strokes.size() == medians.size());
+        if (n.has("radStrokes")) {
+            require(n.get("radStrokes").isArray());
+            for (JsonNode index : n.get("radStrokes")) {
+                require(index.isIntegralNumber() && index.canConvertToInt()
+                    && index.intValue() >= 0 && index.intValue() < strokes.size());
+            }
+        }
         for (int i = 0; i < strokes.size(); i++) {
-            require(strokes.get(i).isTextual() && !strokes.get(i).textValue().isBlank());
+            require(strokes.get(i).isTextual() && safePath(strokes.get(i).textValue()));
             JsonNode median = medians.get(i);
             require(median.isArray() && median.size() >= 2 && median.size() <= 4096);
             for (JsonNode point : median) {
@@ -192,6 +260,12 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
                 }
             }
         }
+    }
+
+    // Restrict to SVG path command/number tokens; renderer still must use safe DOM APIs.
+    private static boolean safePath(String path) {
+        return path.length() <= 32768 && path.stripLeading().matches("[Mm][0-9.,+\\-\\sEeMmLlHhVvCcSsQqTtAaZz]*")
+            && path.codePoints().anyMatch(Character::isDigit);
     }
 
     private static void dimensions(int width, int height) {

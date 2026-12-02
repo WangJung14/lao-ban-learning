@@ -274,9 +274,8 @@ class MediaUploadAndCodecAuditTest {
             byte[] withId3v1 = runFfmpegMp3(tempDir.resolve("id3v1.mp3"), "44100", "-write_id3v1", "1", "-metadata", "title=NiHao");
 
             for (byte[] sample : new byte[][]{cbr, vbr, mpeg2, mpeg25, withId3v1}) {
-                if (sample != null) {
-                    codec.validate(MediaFormat.MP3, sample);
-                }
+                assertThat(sample).as("FFmpeg must produce each test sample").isNotNull();
+                codec.validate(MediaFormat.MP3, sample);
             }
         } finally {
             try (var walk = Files.walk(tempDir)) {
@@ -288,37 +287,19 @@ class MediaUploadAndCodecAuditTest {
 
         // Probe: PNG with appended trailing payload after IEND
         byte[] pngWithTrailing = concat(png(0x555555), "<?php echo 'polyglot'; ?>".getBytes(StandardCharsets.UTF_8));
-        boolean pngTrailingAccepted;
-        try {
-            codec.validate(MediaFormat.PNG, pngWithTrailing);
-            pngTrailingAccepted = true;
-        } catch (MediaException rejected) {
-            pngTrailingAccepted = false;
-        }
-        System.out.println("QA_PROBE_PNG_TRAILING_ACCEPTED=" + pngTrailingAccepted);
+        assertThatThrownBy(() -> codec.validate(MediaFormat.PNG, pngWithTrailing))
+            .isInstanceOf(MediaException.class);
 
         // Probe: JPEG with appended trailing payload after EOI
         byte[] jpegWithTrailing = concat(jpeg(0x666666), "TRAILING_DATA".getBytes(StandardCharsets.UTF_8));
-        boolean jpegTrailingAccepted;
-        try {
-            codec.validate(MediaFormat.JPEG, jpegWithTrailing);
-            jpegTrailingAccepted = true;
-        } catch (MediaException rejected) {
-            jpegTrailingAccepted = false;
-        }
-        System.out.println("QA_PROBE_JPEG_TRAILING_ACCEPTED=" + jpegTrailingAccepted);
+        assertThatThrownBy(() -> codec.validate(MediaFormat.JPEG, jpegWithTrailing))
+            .isInstanceOf(MediaException.class);
 
         // Probe: Hanzi Writer JSON with XSS/non-SVG string in strokes
         byte[] xssStroke = "{\"strokes\":[\"<script>alert(1)</script>\"],\"medians\":[[[0,0],[1,1]]],\"extra\":\"ignored\"}"
                 .getBytes(StandardCharsets.UTF_8);
-        boolean xssStrokeAccepted;
-        try {
-            codec.validate(MediaFormat.HANZI_WRITER_JSON, xssStroke);
-            xssStrokeAccepted = true;
-        } catch (MediaException rejected) {
-            xssStrokeAccepted = false;
-        }
-        System.out.println("QA_PROBE_STROKE_NON_SVG_ACCEPTED=" + xssStrokeAccepted);
+        assertThatThrownBy(() -> codec.validate(MediaFormat.HANZI_WRITER_JSON, xssStroke))
+            .isInstanceOf(MediaException.class);
 
         // Probe: Image decompression bomb dimensions (>4096 or >16M pixels) rejected before decoding
         byte[] bombPng = pngWithFakeDimensions(5000, 5000);

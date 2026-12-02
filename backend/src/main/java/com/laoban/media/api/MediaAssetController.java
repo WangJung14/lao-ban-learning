@@ -36,7 +36,15 @@ public class MediaAssetController {
     @GetMapping("/{id}") public AssetView get(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){return service.get(actor(jwt),id);}
     @GetMapping("/{id}/references") public Page<Reference> references(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,
         @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return service.references(actor(jwt),id,page,size);}
-    @GetMapping("/{id}/preview") public ResponseEntity<byte[]> preview(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Verified media bytes",
+        content = {
+            @io.swagger.v3.oas.annotations.media.Content(mediaType = "audio/mpeg", schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary")),
+            @io.swagger.v3.oas.annotations.media.Content(mediaType = "image/png", schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary")),
+            @io.swagger.v3.oas.annotations.media.Content(mediaType = "image/jpeg", schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary")),
+            @io.swagger.v3.oas.annotations.media.Content(mediaType = "image/webp", schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary")),
+            @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json", schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary"))
+        })
+    @GetMapping(value = "/{id}/preview", produces = {"audio/mpeg", "image/png", "image/jpeg", "image/webp", "application/json"}) public ResponseEntity<byte[]> preview(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){
         var preview=service.preview(actor(jwt),id);
         String mime=switch(preview.format()){case MP3->"audio/mpeg";case PNG->"image/png";case JPEG->"image/jpeg";case WEBP->"image/webp";case HANZI_WRITER_JSON->"application/json";};
         return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType(mime)).cacheControl(CacheControl.noStore())
