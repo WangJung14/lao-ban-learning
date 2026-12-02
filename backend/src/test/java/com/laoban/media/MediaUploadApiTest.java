@@ -147,6 +147,106 @@ class MediaUploadApiTest {
         init(admin,UUID.randomUUID(),extra,400);
     }
 
+    @Test
+    void assetDecisionsAssociationsAndInheritancePreserveHistory() throws Exception {
+        String admin=token("ADMIN");
+        String user=token("USER");
+        String prefix="/api/v1/admin";
+        byte[] picture=png(0x765432);
+        UUID image=uploadFixture(admin,picture,"PNG","MANUAL","association-image");
+        UUID audio=uploadFixture(admin,frames(),"MP3","NATIVE","synthetic-frames");
+        UUID stroke=uploadFixture(admin,"{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}".getBytes(
+            java.nio.charset.StandardCharsets.UTF_8),"HANZI_WRITER_JSON","MANUAL","synthetic-stroke");
+        String imagePath=prefix+"/media/"+image;
+        mvc.perform(get(imagePath+"/preview").header("Authorization","Bearer "+user)).andExpect(status().isForbidden());
+        mvc.perform(get(imagePath+"/preview").header("Authorization","Bearer "+admin))
+            .andExpect(status().isOk()).andExpect(content().bytes(picture))
+            .andExpect(header().string("X-Content-Type-Options","nosniff"));
+        var curriculum=call(admin,"POST",prefix+"/curriculums",Map.of("code","M_"+UUID.randomUUID().toString().substring(0,8),
+            "name","Media fixture","version","1","description","Synthetic"),201);
+        var level=call(admin,"POST",prefix+"/levels",Map.of("curriculumId",curriculum.get("id").asText(),"code","HSK1",
+            "name","Media fixture","description","Synthetic","sortOrder",1,"targetVocabularyCount",1),201);
+        String draft=level.get("draftId").asText(),levelId=level.get("id").asText();
+        var word=call(admin,"POST",prefix+"/words",Map.of("draftId",draft,"hanzi","龥","pinyin","yù","meaningVi","Synthetic"),201);
+        String wordId=word.get("id").asText(), wordPath=prefix+"/words/"+wordId;
+        var audioBody=Map.of("draftId",draft,"expectedRevisionNo",1,"items",java.util.List.of(
+            Map.of("assetId",audio,"reading","yù","locale","cmn","isDefault",true)));
+        call(admin,"PUT",wordPath+"/audio",audioBody,409);
+        approve(admin,audio);approve(admin,image);approve(admin,stroke);
+        call(admin,"PUT",wordPath+"/audio",Map.of("draftId",draft,"expectedRevisionNo",1,"items",java.util.List.of(
+            Map.of("assetId",audio,"reading","yú","locale","cmn","isDefault",true))),400);
+        var attached=call(admin,"PUT",wordPath+"/audio",audioBody,200);
+        assertThat(attached.get("revisionNo").asInt()).isEqualTo(2);
+        call(admin,"PUT",wordPath+"/audio",audioBody,409);
+        var withImage=call(admin,"PUT",wordPath+"/images",Map.of("draftId",draft,"expectedRevisionNo",2,"items",
+            java.util.List.of(Map.of("assetId",image,"position",0,"altText","Synthetic"))),200);
+        assertThat(withImage.get("audio").size()).isEqualTo(1);
+        assertThat(withImage.get("images").size()).isEqualTo(1);
+        var updated=call(admin,"PATCH",wordPath,Map.of("draftId",draft,"expectedRevisionNo",3,"hanzi","龥",
+            "pinyin","yù","meaningVi","Edited synthetic"),200);
+        assertThat(updated.get("revisionNo").asInt()).isEqualTo(4);
+        assertThat(repository.wordLinks(UUID.fromString(wordId),4)).hasSize(2);
+        var character=call(admin,"POST",prefix+"/characters",Map.of("hanzi","龥","readings",
+            java.util.List.of(Map.of("pinyin","yù","meaningVi","Synthetic")),"meaningVi","Synthetic"),201);
+        String charId=character.get("id").asText(),charPath=prefix+"/characters/"+charId;
+        call(admin,"PUT",charPath+"/audio",Map.of("expectedRevisionNo",1,"items",java.util.List.of(
+            Map.of("assetId",audio,"reading","yù","locale","cmn","isDefault",true))),200);
+        var charMedia=call(admin,"PUT",charPath+"/stroke-data",Map.of("expectedRevisionNo",2,"items",java.util.List.of(
+            Map.of("assetId",stroke,"strokeVersion","fixture"))),200);
+        assertThat(charMedia.get("audio").size()).isEqualTo(1);
+        call(admin,"PUT",wordPath+"/characters",Map.of("draftId",draft,"expectedRevisionNo",4,"characters",
+            java.util.List.of(Map.of("characterId",charId,"position",0,"reading","yù"))),200);
+        String coverage=prefix+"/levels/"+levelId+"/media-coverage?draftId="+draft;
+        var counts=call(admin,"GET",coverage,null,200);
+        assertThat(counts.get("totalWords").asInt()).isEqualTo(1);
+        assertThat(counts.get("wordsWithNativeDefault").asInt()).isEqualTo(1);
+        assertThat(counts.get("wordsWithImages").asInt()).isEqualTo(1);
+        assertThat(counts.get("charactersWithStroke").asInt()).isEqualTo(1);
+        assertThat(counts.get("charactersWithAudio").asInt()).isEqualTo(1);
+        call(admin,"POST",prefix+"/media/"+audio+"/rights",Map.of("decision","RESTRICTED","reason","Synthetic revocation",
+            "expectedRowVersion",3),200);
+        assertThat(call(admin,"GET",coverage,null,200).get("wordsWithAudio").asInt()).isZero();
+        assertThat(repository.wordLinks(UUID.fromString(wordId),5)).hasSize(2);
+        var restored=call(admin,"POST",wordPath+"/restore",Map.of("draftId",draft,"revisionNo",3,"expectedRevisionNo",5,
+            "reason","Synthetic restore"),200);
+        assertThat(repository.wordLinks(UUID.fromString(wordId),restored.get("revisionNo").asInt())).hasSize(1);
+        var refs=call(admin,"GET",prefix+"/media/"+audio+"/references?page=0&size=1",null,200);
+        assertThat(refs.get("totalElements").asInt()).isGreaterThan(1);
+        assertThat(refs.get("totalPages").asInt()).isGreaterThan(1);
+        call(admin,"POST",imagePath+"/archive",Map.of("reason","Synthetic archive","expectedRowVersion",3),200);
+        mvc.perform(get(imagePath+"/preview").header("Authorization","Bearer "+admin)).andExpect(status().isConflict());
+        assertThat(call(admin,"GET",coverage,null,200).get("wordsWithImages").asInt()).isZero();
+    }
+
+    private UUID uploadFixture(String admin,byte[] bytes,String format,String source,String reference)throws Exception{
+        var declaration=new java.util.HashMap<>(declaration(bytes,reference));
+        declaration.put("format",format);declaration.put("sourceType",source);
+        UUID id=UUID.fromString(init(admin,UUID.randomUUID(),declaration,201).get("id").asText());
+        stage(admin,id,bytes,200);
+        return UUID.fromString(complete(admin,id,200).get("assetId").asText());
+    }
+
+    private void approve(String admin,UUID id)throws Exception{
+        String path="/api/v1/admin/media/"+id;
+        call(admin,"POST",path+"/review",Map.of("decision","APPROVED","reason","Synthetic fixture","expectedRowVersion",1),200);
+        call(admin,"POST",path+"/rights",Map.of("decision","CLEARED","reason","Synthetic local fixture","expectedRowVersion",1),409);
+        call(admin,"POST",path+"/rights",Map.of("decision","CLEARED","reason","Synthetic local fixture","expectedRowVersion",2),200);
+    }
+
+    private JsonNode call(String token,String method,String path,Object body,int code)throws Exception{
+        var request=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+            org.springframework.http.HttpMethod.valueOf(method),java.net.URI.create(path)).header("Authorization","Bearer "+token);
+        if(body!=null)request.contentType("application/json").content(json.writeValueAsBytes(body));
+        return json.readTree(mvc.perform(request).andExpect(status().is(code)).andReturn().getResponse().getContentAsString());
+    }
+
+    // Synthetic structural fixture, not an actual pronunciation recording.
+    private static byte[] frames(){
+        byte[] frames=new byte[834];
+        for(int offset:new int[]{0,417}){frames[offset]=(byte)0xff;frames[offset+1]=(byte)0xfb;frames[offset+2]=(byte)0x90;}
+        return frames;
+    }
+
     private String token(String role) throws Exception {
         UUID id = UUID.randomUUID();
         String email = id+"@example.test";

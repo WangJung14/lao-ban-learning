@@ -45,6 +45,7 @@ public final class MediaRecords {
             items = List.copyOf(items);
         }
 
+        @com.fasterxml.jackson.annotation.JsonProperty("totalPages")
         public long totalPages() {
             return (totalElements + size - 1) / size;
         }
