@@ -150,7 +150,7 @@ class BackendClient:
         method: str,
         path: str,
         *,
-        expected: int,
+        expected: int | tuple[int, ...],
         expect_array: bool = False,
         **kwargs,
     ) -> dict | list[dict]:
@@ -168,7 +168,8 @@ class BackendClient:
             if method == "GET" and response.status_code >= 500 and attempt < 2:
                 time.sleep(0.25 * (attempt + 1))
                 continue
-            if response.status_code != expected:
+            accepted = (expected,) if isinstance(expected, int) else expected
+            if response.status_code not in accepted:
                 raise ApiError(response.status_code)
             if expect_array:
                 try:
