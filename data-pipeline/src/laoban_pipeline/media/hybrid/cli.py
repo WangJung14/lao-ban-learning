@@ -16,6 +16,7 @@ from .manifest import checksum, inspect_manifest, ordinary_path
 from .reconciliation import read_mapping, reconcile
 from .review import review_apply, review_export
 from .upload import batch_upload, declarations, run_identity
+from .verification import verify
 
 
 def add_hybrid_commands(actions) -> None:
@@ -24,7 +25,13 @@ def add_hybrid_commands(actions) -> None:
     validate = commands.add_parser("validate")
     input_options(validate)
     for action in (
-        "plan", "upload", "resume", "review-export", "review-apply", "associate"
+        "plan",
+        "upload",
+        "resume",
+        "review-export",
+        "review-apply",
+        "associate",
+        "verify",
     ):
         command = commands.add_parser(action)
         input_options(command)
@@ -152,6 +159,16 @@ def hybrid_command(args) -> int:
                     result = associate(client, store, plan)
                     write_json(folder / "association-results.json", result)
                     return 0 if result["verified"] == result["total"] else 1
+                if args.hybrid_action == "verify":
+                    result = verify(
+                        client,
+                        store,
+                        plan,
+                        authorized,
+                        args.manifest.resolve().parent,
+                        folder,
+                    )
+                    return 0 if result["scopePassed"] else 1
                 try:
                     batch_upload(
                         client,
