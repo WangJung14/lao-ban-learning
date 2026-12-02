@@ -1,9 +1,13 @@
 # BE-07 — Media management, implementation design
 
-Baseline develop 4894bb0. Local/test only. Existing V1–V15 and frontend
+Baseline develop 4894bb0. Local/test only. Existing V1–V16 and frontend
 remain unchanged. Storage metadata and binary data are distinct.
 
-## Proposed physical model (before API implementation)
+Task 04 supersedes the original four-table proposal below with the approved
+five-table physical design in [MEDIA_PHYSICAL_DESIGN.md](MEDIA_PHYSICAL_DESIGN.md)
+and migration V17. Upload/association APIs remain unimplemented.
+
+## Historical four-table proposal (superseded by Task 04)
 - media_assets: UUID, type/format, verified byte count, SHA-256, immutable
   storage key, provider, provenance source/license reference, creation actor/time,
   readiness/archive state. Unique storage object identity (format, digest);
@@ -18,9 +22,9 @@ remain unchanged. Storage metadata and binary data are distinct.
   audio reading/voice or stroke format/version. Pin exact revisions, not mutable
   "latest" references.
 
-Do not add these tables until the upload state machine and existing content
-revision assembly rules are finalized. Storage foundation deliberately has no
-database migration and exposes no HTTP endpoints.
+The original storage-only foundation exposed no HTTP endpoints. Task 04 now
+provides the metadata migration and lifecycle/assembly guards; the APIs below
+remain future work.
 
 ## Storage foundation
 Private local root, explicitly configured. Typed format + server-verified
