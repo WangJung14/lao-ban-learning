@@ -169,10 +169,39 @@ def apply_decision(client, store, decision):
     store.decision_applied(key)
 
 
-def review_apply(client, store, plan, path):
-    rows = load_decisions(store, path)
-    for number, decision in enumerate(rows, 1):
-        client.verify_target(plan["levelId"], plan["draftId"])
-        apply_decision(client, store, decision)
-        print(f"Decision {number}/{len(rows)}: verified", flush=True)
-    return {"decisionsVerified": len(rows)}
+def review_apply(client, store, plan, path, *, report_path=None):
+    result = {
+        "total": None,
+        "decisionsVerified": 0,
+        "notAttempted": None,
+        "completed": False,
+        "items": [],
+    }
+    active = None
+    try:
+        rows = load_decisions(store, path)
+        result["total"] = result["notAttempted"] = len(rows)
+        for number, decision in enumerate(rows, 1):
+            ident = decision["sourceId"]
+            active = {"sourceId": ident, "slot": decision["slot"]}
+            result["notAttempted"] -= 1
+            client.verify_target(plan["levelId"], plan["draftId"])
+            apply_decision(client, store, decision)
+            if (store.item(ident)["error"] or "").startswith("Review: "):
+                store.clear_failure(ident)
+            result["items"].append({**active, "status": "VERIFIED"})
+            result["decisionsVerified"] += 1
+            active = None
+            print(f"Decision {number}/{len(rows)}: verified", flush=True)
+        result["completed"] = True
+        return result
+    except (PipelineError, KeyboardInterrupt, OSError) as exc:
+        reason = str(exc) if isinstance(exc, PipelineError) else type(exc).__name__
+        result["error"] = reason
+        if active is not None:
+            result["items"].append({**active, "status": "UNVERIFIED", "error": reason})
+            store.failure(active["sourceId"], f"Review: {reason}")
+        raise
+    finally:
+        if report_path is not None:
+            write_json(report_path, result)

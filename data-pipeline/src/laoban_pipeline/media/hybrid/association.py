@@ -2,6 +2,7 @@
 
 from laoban_pipeline.client import uuid_text
 from laoban_pipeline.dataset import PipelineError
+from laoban_pipeline.reports import write_json
 
 from .checkpoint import canonical
 from .review import asset_for_item
@@ -175,24 +176,40 @@ def associate_item(client, store, item, draft):
     return "VERIFIED"
 
 
-def associate(client, store, plan):
+def associate(client, store, plan, *, report_path=None):
     items = {item["sourceId"]: item for item in plan["items"]}
     rows = store.rows()
-    result = []
-    for number, row in enumerate(rows, 1):
-        ident = row["source_id"]
-        client.verify_target(plan["levelId"], plan["draftId"])
-        try:
-            status = associate_item(client, store, items[ident], plan["draftId"])
-        except PipelineError as exc:
-            store.failure(ident, str(exc))
-            raise
-        if status == "VERIFIED":
-            store.clear_failure(ident)
-        result.append({"sourceId": ident, "status": status})
-        print(f"Association {number}/{len(rows)}: {status}", flush=True)
-    return {
-        "items": result,
-        "verified": sum(row["status"] == "VERIFIED" for row in result),
+    result = {
+        "items": [],
+        "verified": 0,
         "total": len(rows),
+        "notAttempted": len(rows),
+        "completed": False,
     }
+    active = None
+    try:
+        for number, row in enumerate(rows, 1):
+            active = row["source_id"]
+            result["notAttempted"] -= 1
+            client.verify_target(plan["levelId"], plan["draftId"])
+            status = associate_item(client, store, items[active], plan["draftId"])
+            if status == "VERIFIED":
+                store.clear_failure(active)
+                result["verified"] += 1
+            result["items"].append({"sourceId": active, "status": status})
+            active = None
+            print(f"Association {number}/{len(rows)}: {status}", flush=True)
+        result["completed"] = True
+        return result
+    except (PipelineError, KeyboardInterrupt, OSError) as exc:
+        reason = str(exc) if isinstance(exc, PipelineError) else type(exc).__name__
+        result["error"] = reason
+        if active is not None:
+            result["items"].append(
+                {"sourceId": active, "status": "UNVERIFIED", "error": reason}
+            )
+            store.failure(active, reason)
+        raise
+    finally:
+        if report_path is not None:
+            write_json(report_path, result)

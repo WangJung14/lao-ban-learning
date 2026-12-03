@@ -76,7 +76,7 @@ class MediaClient(BackendClient):
                     if status == 401 and attempt == 0:
                         pass
                     elif status != 200:
-                        raise ApiError(status, "GET", path)
+                        raise ApiError(status, "GET", self.asset_path(asset_id) + "/preview")
                     else:
                         if (
                             response.headers.get("content-type", "").split(";")[0]

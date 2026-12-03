@@ -165,12 +165,18 @@ def hybrid_command(args) -> int:
                     review_export(client, store, plan, folder)
                     return 0
                 if args.hybrid_action == "review-apply":
-                    result = review_apply(client, store, plan, args.decisions)
-                    write_json(folder / "review-results.json", result)
+                    review_apply(
+                        client,
+                        store,
+                        plan,
+                        args.decisions,
+                        report_path=folder / "review-results.json",
+                    )
                     return 0
                 if args.hybrid_action == "associate":
-                    result = associate(client, store, plan)
-                    write_json(folder / "association-results.json", result)
+                    result = associate(
+                        client, store, plan, report_path=folder / "association-results.json"
+                    )
                     return 0 if result["verified"] == result["total"] else 1
                 if args.hybrid_action == "verify":
                     result = verify(
