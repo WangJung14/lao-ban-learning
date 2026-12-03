@@ -10,6 +10,7 @@ from laoban_pipeline.cli import main
 from laoban_pipeline.client import BackendClient
 from laoban_pipeline.media.hybrid.client import MediaClient
 
+from character_backend_smoke import character_smoke
 from hybrid_backend_smoke import hybrid_smoke
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -174,6 +175,14 @@ def smoke() -> None:
             root / "reports" / run_id / "source-mappings.json",
             level,
             draft,
+        )
+        character_smoke(
+            root,
+            output,
+            root / "reports" / run_id / "source-mappings.json",
+            level,
+            draft,
+            base_url,
         )
     print(
         "REAL BACKEND SMOKE PASSED: two batches, resume, topics, audit, draft isolation"
