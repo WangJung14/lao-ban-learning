@@ -175,7 +175,10 @@ def hybrid_command(args) -> int:
                     return 0
                 if args.hybrid_action == "associate":
                     result = associate(
-                        client, store, plan, report_path=folder / "association-results.json"
+                        client,
+                        store,
+                        plan,
+                        report_path=folder / "association-results.json",
                     )
                     return 0 if result["verified"] == result["total"] else 1
                 if args.hybrid_action == "verify":

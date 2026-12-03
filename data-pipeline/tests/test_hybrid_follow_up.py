@@ -53,10 +53,14 @@ class HybridFollowUpTests(unittest.TestCase):
             client._access_token = "private-token"
             with self.assertRaises(ApiError) as error:
                 client.preview_hash(ASSET, 3)
-            self.assertIn(f"GET /api/v1/admin/media/{ASSET}/preview", str(error.exception))
+            self.assertIn(
+                f"GET /api/v1/admin/media/{ASSET}/preview", str(error.exception)
+            )
             self.assertNotIn("private-token", str(error.exception))
         error = ApiError(409, "PUT", "/api/v1/admin/words?token=private")
-        self.assertEqual(str(error), "Backend returned HTTP 409 (PUT /api/v1/admin/words)")
+        self.assertEqual(
+            str(error), "Backend returned HTTP 409 (PUT /api/v1/admin/words)"
+        )
 
     def test_explicit_checkpoint_error_is_preserved(self):
         with self.assertRaisesRegex(PipelineError, "requires .sqlite extension"):
@@ -96,8 +100,7 @@ class HybridFollowUpTests(unittest.TestCase):
 
     def test_review_partial_report_and_successful_replay(self):
         rows = [
-            {"sourceId": item["sourceId"], "slot": "review"}
-            for item in PLAN["items"]
+            {"sourceId": item["sourceId"], "slot": "review"} for item in PLAN["items"]
         ]
         module = "laoban_pipeline.media.hybrid.review"
         with HybridCheckpoint(self.path) as store:
@@ -111,7 +114,10 @@ class HybridFollowUpTests(unittest.TestCase):
             ):
                 with self.assertRaises(UncertainRequest):
                     review_apply(
-                        self.client, store, PLAN, self.root / "decisions.json",
+                        self.client,
+                        store,
+                        PLAN,
+                        self.root / "decisions.json",
                         report_path=self.report,
                     )
             result = json.loads(self.report.read_text(encoding="utf-8"))
@@ -126,7 +132,10 @@ class HybridFollowUpTests(unittest.TestCase):
                 patch(module + ".apply_decision"),
             ):
                 result = review_apply(
-                    self.client, store, PLAN, self.root / "decisions.json",
+                    self.client,
+                    store,
+                    PLAN,
+                    self.root / "decisions.json",
                     report_path=self.report,
                 )
             self.assertTrue(result["completed"])

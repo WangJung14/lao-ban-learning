@@ -108,7 +108,9 @@ def declarations(plan: dict, authorization: Path | None = None) -> dict:
             continue
         if permission.get("allowStorage") is not True:
             raise PipelineError("Explicit boolean permission to store is required")
-        license_ref = required_text(permission.get("licenseReference"), 2000, "licenseReference")
+        license_ref = required_text(
+            permission.get("licenseReference"), 2000, "licenseReference"
+        )
         reason = required_text(permission.get("evidence"), 2000, "storage evidence")
         provider = required_text(item["selected"].get("provider"), 100, "provider")
         provenance = {
