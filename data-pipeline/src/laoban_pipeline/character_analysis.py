@@ -4,17 +4,13 @@ import hashlib
 from pathlib import Path
 
 from .characters import HAN, extract_characters
-from .dataset import PipelineError
-from .payloads import load_prepared
+from .payloads import parse_prepared
 from .reader import read_json
 
 
 def analyze(path: Path) -> dict:
-    raw, _ = read_json(path)
-    checksum, records, warnings = load_prepared(path)
-    after, _ = read_json(path)
-    if raw != after:
-        raise PipelineError("Prepared dataset changed during extraction")
+    raw, data = read_json(path)
+    checksum, records, warnings = parse_prepared(data)
     words = {record.source_id: record for record in records}
     characters = extract_characters(records)
     for item in characters:

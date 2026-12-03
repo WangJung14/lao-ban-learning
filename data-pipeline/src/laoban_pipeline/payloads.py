@@ -32,6 +32,11 @@ class Batch:
 
 def load_prepared(path: Path) -> tuple[str, tuple[Vocabulary, ...], bool]:
     _, data = read_json(path)
+    return parse_prepared(data)
+
+
+def parse_prepared(data: object) -> tuple[str, tuple[Vocabulary, ...], bool]:
+    """Validate the exact parsed snapshot supplied by the caller."""
     try:
         if data["schemaVersion"] != "prepared-1":
             raise ValueError

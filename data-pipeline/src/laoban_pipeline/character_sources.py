@@ -29,7 +29,7 @@ def source_lines(path: Path, digest):
             if len(line) > MAX_LINE or total > MAX_SOURCE:
                 raise PipelineError("Character source exceeds bounded input size")
             digest.update(line)
-            yield line.decode("utf-8")
+            yield line.decode("utf-8-sig" if total == len(line) else "utf-8")
 
 
 def require_text(value, label):
@@ -54,15 +54,21 @@ def dictionary_index(path: Path, targets: set[str]) -> tuple[dict, str]:
             continue
         if char in entries:
             raise PipelineError("Duplicate target in character dictionary")
-        readings = row.get("pinyin")
+        readings = row.get("pinyin", [])
+        radical = row.get("radical")
+        definition = row.get("definition")
+        if radical is not None and not isinstance(radical, str):
+            raise PipelineError("Invalid dictionary radical")
+        if definition is not None and not isinstance(definition, str):
+            raise PipelineError("Invalid dictionary definition")
         if not isinstance(readings, list) or any(
             not isinstance(p, str) or not p.strip() for p in readings
         ):
             raise PipelineError("Invalid dictionary pinyin array")
         entries[char] = {
             "pinyin": sorted({p.strip() for p in readings}),
-            "radical": require_text(row.get("radical"), "dictionary radical"),
-            "definitionEn": row.get("definition", ""),
+            "radical": (radical or "").strip(),
+            "definitionEn": (definition or "").strip(),
         }
     return entries, digest.hexdigest()
 
@@ -78,8 +84,13 @@ def unihan_index(paths: list[Path], targets: set[str]) -> tuple[dict, list]:
             fields = line.rstrip("\r\n").split("\t")
             if len(fields) != 3 or not re.fullmatch(r"U\+[0-9A-F]{4,6}", fields[0]):
                 raise PipelineError("Invalid Unihan TSV row")
-            char = chr(int(fields[0][2:], 16))
+            codepoint = int(fields[0][2:], 16)
+            if codepoint > 0x10FFFF or 0xD800 <= codepoint <= 0xDFFF:
+                raise PipelineError("Invalid Unihan code point")
+            char = chr(codepoint)
             key, value = fields[1:]
+            if not key.strip() or not value.strip():
+                raise PipelineError("Empty Unihan property or value")
             if char in targets and key in PROPERTIES:
                 props = entries.setdefault(char, {})
                 values = props.setdefault(key, [])
@@ -93,9 +104,11 @@ def unihan_index(paths: list[Path], targets: set[str]) -> tuple[dict, list]:
 
 
 def stroke_candidate(path: Path) -> dict:
+    if path.is_symlink():
+        raise PipelineError("Invalid stroke source path")
     if not path.exists():
         return {"status": "MISSING"}
-    if path.is_symlink() or not path.is_file():
+    if not path.is_file():
         raise PipelineError("Invalid stroke source path")
     with path.open("rb") as stream:
         raw = stream.read(MAX_STROKE + 1)
@@ -130,10 +143,15 @@ def build_index(inventory: dict, args) -> dict:
         raise PipelineError("Invalid Han target")
     dictionary, digest = dictionary_index(args.dictionary, targets)
     unihan, unihan_files = unihan_index(args.unihan, targets)
-    if not args.strokes.is_dir():
+    if args.strokes.is_symlink() or not args.strokes.is_dir():
         raise PipelineError("Stroke source directory is missing")
     vietnamese = {}
     vietnamese_source = None
+    if not args.vietnamese and (
+        getattr(args, "vietnamese_version", None)
+        or getattr(args, "vietnamese_reference", None)
+    ):
+        raise PipelineError("Vietnamese metadata options require a source file")
     if args.vietnamese:
         raw, vietnamese = read_json(args.vietnamese)
         if not isinstance(vietnamese, dict):

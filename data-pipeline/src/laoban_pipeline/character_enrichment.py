@@ -3,12 +3,13 @@
 import re
 import unicodedata
 
+from .character_index_validation import validate_entry, validate_sources
 from .characters import HAN
 from .dataset import PipelineError
 
 
 def readings(values):
-    return {unicodedata.normalize("NFC", p.strip()) for p in values if p.strip()}
+    return {unicodedata.normalize("NFC", p.strip()).casefold() for p in values if p.strip()}
 
 
 def enrich_item(item: dict, entry: dict) -> dict:
@@ -42,6 +43,14 @@ def enrich_item(item: dict, entry: dict) -> dict:
         review.append("STROKE_CANDIDATE_NOT_FULLY_VALIDATED")
     else:
         missing.append("STROKE_DATA")
+    raw_counts = [
+        v for value in unihan.get("kTotalStrokes", []) for v in value.split()
+    ]
+    if any(
+        not (v.isascii() and v.isdecimal() and 1 <= int(v) <= 64)
+        for v in raw_counts
+    ):
+        conflicts.append("INVALID_SOURCE_STROKE_COUNT")
     if len(counts) > 1:
         conflicts.append("STROKE_COUNT_CONFLICT")
     if not counts:
@@ -120,10 +129,12 @@ def enrich(inventory: dict, index: dict) -> dict:
     targets = {item["hanzi"] for item in inventory["characters"]}
     if not isinstance(entries, dict) or set(entries) != targets:
         raise PipelineError("Character index must cover every target exactly")
+    validate_sources(index.get("sources"))
+    for entry in entries.values():
+        validate_entry(entry, index["sources"].get("vietnamese") is not None)
     try:
         items = [
-            enrich_item(item, entries[item["hanzi"]])
-            for item in inventory["characters"]
+            enrich_item(item, entries[item["hanzi"]]) for item in inventory["characters"]
         ]
     except (KeyError, TypeError, AttributeError, ValueError):
         raise PipelineError("Invalid character source index structure") from None
