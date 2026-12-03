@@ -1,0 +1,18 @@
+# Task 07 — Character management design
+
+Baseline: develop 46ceb687421d756bd2db1123e75d2696721508ec. Backend-first. Phase 1 is offline; no API writes, migration, mobile/admin changes or real dataset commits.
+
+## Existing implementation and gaps
+- V11 already defines unique Han identity, immutable character revisions and position-specific word_character_links (both revision FKs). V17 defines HANZI_WRITER_JSON (512 KiB), content-addressed media objects and one stroke asset per character revision. V19 governs optional rights review. Do not replace these tables or edit prior migrations.
+- CharacterController already exposes GET/POST /api/v1/admin/characters, GET/PATCH /characters/{id}, PUT /words/{id}/characters. JDBC repository has exact revision reads internally; create detects duplicate key. CharacterContent requires 1–20 readings, each with pinyin AND meaningVi; overall meaningVi required. No fake Vietnamese glosses. Traditional is optional single Han; multiple variants require review.
+- CharacterServiceImpl.link validates Unicode code-point positions, character identity and reading membership, requires all Han positions, appends word revision and copies media. It resolves latest character revision, not an explicit expected character revision. Phase 2 must address stale character resolution, no-op links and preservation/verification of audio/defaults. Audit, draft lock and transaction boundaries remain.
+- MediaAssociationController already supports GET /characters/{id}/media?revisionNo=..., PUT /characters/{id}/stroke-data (expectedRevisionNo, items[{assetId,strokeVersion}]), GET /levels/{id}/media-coverage?draftId=... . MediaAssociationServiceImpl checks format/eligibility but not target character identity or stroke count. Phase 2 must bind provenance and count to target under the revision transaction; same stroke count alone proves nothing. Preserve existing eligible audio, report ineligible links explicitly.
+- Do not add V20 in Phase 1. Decide after reviewing database invariants (including whether historical word-character links can be inserted after revision assembly), source evidence persistence and concurrency. Prefer existing ports/transactions; migration only for confirmed gap, with fresh/upgrade tests.
+- Proposed additions only if necessary: exact/bounded batch Han lookup, explicit revision GET, expected character revision during association. All admin endpoints require server-side role and contract/security tests; no public catalog in Task 07.
+
+## Acceptance boundaries
+Identity exact Unicode code point; positions count code points, not UTF-16. Preserve repeated occurrences and non-Han positions. Word pinyin is contextual evidence, not a per-character reading; no naive whitespace splitting or automatic polyphone choice. Resolve each occurrence with explicit reviewed syllable mapping before write. Distinguish lexical reading from surface tone sandhi/erhua. Preserve source IDs including leading zeros.
+Stroke association creates character revision before word link. Pin and verify target revision, re-read on conflicts, do not silently rebase. Old releases/revisions immutable. Compare full word media/defaults before/after. 504/504 audio baseline must remain intact. No production database resets.
+
+## Future gates
+07.04 API hardening + tests; 07.05 stroke validation + target binding; 07.06 checkpoint metadata; 07.07 manifest; 07.08 upload/review; 07.09 word links; 07.10 actual backend reconciliation; 07.11 independent QA; 07.12 real sample/full acceptance and merge after four CI jobs on HEAD. Real counts and source coverage are not assumed.
