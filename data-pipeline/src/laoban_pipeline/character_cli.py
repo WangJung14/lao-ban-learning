@@ -8,6 +8,7 @@ from .character_ingest_cli import add_ingest_commands, ingest_command
 from .character_enrichment import enrich
 from .character_sources import build_index
 from .reader import read_json
+from .media.hybrid.manifest import ordinary_path
 from .reports import write_json
 
 
@@ -42,7 +43,7 @@ def character_command(args: argparse.Namespace) -> int:
     elif args.character_action == "index-sources":
         result, filename = build_index(inventory, args), "source-index.json"
     else:
-        _, index = read_json(args.index)
+        _, index = read_json(ordinary_path(args.index))
         result, filename = enrich(inventory, index), "enrichment.json"
     args.output.mkdir(parents=True, exist_ok=False)
     write_json(args.output / filename, result)

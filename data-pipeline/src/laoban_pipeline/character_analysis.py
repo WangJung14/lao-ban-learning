@@ -4,12 +4,13 @@ import hashlib
 from pathlib import Path
 
 from .characters import HAN, extract_characters
+from .media.hybrid.manifest import ordinary_path
 from .payloads import parse_prepared
 from .reader import read_json
 
 
 def analyze(path: Path) -> dict:
-    raw, data = read_json(path)
+    raw, data = read_json(ordinary_path(path))
     checksum, records, warnings = parse_prepared(data)
     words = {record.source_id: record for record in records}
     characters = extract_characters(records)

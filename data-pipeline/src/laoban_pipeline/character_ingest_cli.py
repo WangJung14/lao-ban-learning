@@ -188,7 +188,20 @@ def ingest_command(args):
         if args.output.absolute().is_relative_to(root):
             raise PipelineError("Output must be outside stroke source directory")
     folder = report_directory(args.output, *inputs)
-    if action == "metadata-review-template":
+    if action == "verify-coverage":
+        try:
+            plan = prepare_review(args.input, args.index, args.metadata_review)
+            result = verify_online(args, plan)
+        except (PipelineError, OSError, ValueError, KeyError, TypeError, AttributeError, KeyboardInterrupt) as exc:
+            write_json(folder / "verify-coverage.json", {
+                "schemaVersion": "character-coverage-1", "completed": False,
+                "scopePassed": False, "fullAcceptance": False,
+                "reason": "Verification interrupted or invalid input/scope; inspect CLI error",
+            })
+            if isinstance(exc, (KeyError, TypeError, AttributeError)):
+                raise PipelineError("Invalid verification input or response shape") from None
+            raise
+    elif action == "metadata-review-template":
         result = metadata_template(args)
     else:
         plan = prepare_review(args.input, args.index, args.metadata_review)
@@ -202,30 +215,7 @@ def ingest_command(args):
             print(f"Stroke preflight: {len(result['items'])}; no backend writes")
             return 0
         else:
-            if action == "verify-coverage":
-                try:
-                    result = verify_online(args, plan)
-                except (
-                    PipelineError,
-                    OSError,
-                    ValueError,
-                    KeyError,
-                    TypeError,
-                    KeyboardInterrupt,
-                ):
-                    write_json(
-                        folder / "verify-coverage.json",
-                        {
-                            "schemaVersion": "character-coverage-1",
-                            "completed": False,
-                            "scopePassed": False,
-                            "fullAcceptance": False,
-                            "reason": "Verification interrupted or input/scope invalid; inspect CLI error",
-                        },
-                    )
-                    raise
-            else:
-                result = online(args, action, plan)
+            result = online(args, action, plan)
     write_json(folder / (action + ".json"), result)
     print(f"Character {action}: completed; inspect report {folder}")
     if action == "verify-coverage":

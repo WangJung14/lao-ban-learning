@@ -207,6 +207,14 @@ def import_metadata(client, store, plan, level, draft):
             store.association_intent(hanzi, intent)
             saved = store.association(hanzi)
         intent, verified = saved
+        pinned = store.metadata_identity(hanzi)
+        if verified is not None and (
+            pinned is None
+            or actual is None
+            or pinned != (actual.get("id"), actual.get("revisionNo"))
+            or verified != pinned[1]
+        ):
+            raise PipelineError("Verified metadata identity missing or changed; reconcile manually")
         before = intent["before"]
         target = before if intent["noop"] else before + 1
         if (
@@ -248,7 +256,7 @@ def import_metadata(client, store, plan, level, draft):
             or intent["id"] not in (None, ident)
         ):
             raise PipelineError("Character write not verified")
-        store.association_verified(hanzi, target)
+        store.metadata_verified(hanzi, ident, target)
         results[hanzi] = {"id": ident, "revisionNo": target}
     return {
         "schemaVersion": "character-import-result-1",

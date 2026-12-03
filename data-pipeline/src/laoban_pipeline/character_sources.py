@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .characters import HAN
 from .dataset import PipelineError
+from .media.hybrid.manifest import ordinary_path
 from .reader import read_json, reject_constant, unique_object
 
 MAX_LINE = 1024 * 1024
@@ -23,7 +24,7 @@ PROPERTIES = {
 
 def source_lines(path: Path, digest):
     total = 0
-    with path.open("rb") as stream:
+    with ordinary_path(path).open("rb") as stream:
         while line := stream.readline(MAX_LINE + 1):
             total += len(line)
             if len(line) > MAX_LINE or total > MAX_SOURCE:
@@ -104,13 +105,13 @@ def unihan_index(paths: list[Path], targets: set[str]) -> tuple[dict, list]:
 
 
 def stroke_candidate(path: Path) -> dict:
-    if path.is_symlink():
-        raise PipelineError("Invalid stroke source path")
-    if not path.exists():
+    parent = ordinary_path(path.parent, directory=True)
+    path = parent / path.name
+    try:
+        path.lstat()
+    except FileNotFoundError:
         return {"status": "MISSING"}
-    if not path.is_file():
-        raise PipelineError("Invalid stroke source path")
-    with path.open("rb") as stream:
+    with ordinary_path(path).open("rb") as stream:
         raw = stream.read(MAX_STROKE + 1)
     if len(raw) > MAX_STROKE:
         return {"status": "INVALID", "reason": "SIZE_LIMIT"}
@@ -143,8 +144,7 @@ def build_index(inventory: dict, args) -> dict:
         raise PipelineError("Invalid Han target")
     dictionary, digest = dictionary_index(args.dictionary, targets)
     unihan, unihan_files = unihan_index(args.unihan, targets)
-    if args.strokes.is_symlink() or not args.strokes.is_dir():
-        raise PipelineError("Stroke source directory is missing")
+    strokes = ordinary_path(args.strokes, directory=True)
     vietnamese = {}
     vietnamese_source = None
     if not args.vietnamese and (
@@ -153,7 +153,7 @@ def build_index(inventory: dict, args) -> dict:
     ):
         raise PipelineError("Vietnamese metadata options require a source file")
     if args.vietnamese:
-        raw, vietnamese = read_json(args.vietnamese)
+        raw, vietnamese = read_json(ordinary_path(args.vietnamese))
         if not isinstance(vietnamese, dict):
             raise PipelineError("Vietnamese source must be a character-keyed object")
         vietnamese_source = {
@@ -184,7 +184,7 @@ def build_index(inventory: dict, args) -> dict:
             char: {
                 "dictionary": dictionary.get(char),
                 "unihan": unihan.get(char, {}),
-                "stroke": stroke_candidate(args.strokes / f"{char}.json"),
+                "stroke": stroke_candidate(strokes / f"{char}.json"),
                 "vietnamese": vietnamese.get(char),
             }
             for char in sorted(targets)

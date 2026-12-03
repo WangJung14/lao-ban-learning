@@ -141,7 +141,7 @@ def verify_audio(client, item, draft, current, baseline):
             raise PipelineError("Task 06 audio source type changed")
         if link["isDefault"]:
             default_kind = kind
-        evidence.append({"assetId": ident, "sha256": digest, "sizeBytes": size})
+        evidence.append({"assetId": ident, "sha256": digest, "sizeBytes": size, "rowVersion": asset["rowVersion"]})
     if default_kind != baseline["defaultType"]:
         raise PipelineError("Task 06 default audio type changed")
     return {"defaultType": default_kind, "audioAssets": evidence}
@@ -212,6 +212,7 @@ def verify_character(client, hanzi, decision, manifest_item, saved, version):
         "revisionNo": rev,
         "assetId": saved["assetId"],
         "sha256": asset["sha256"],
+        "assetRowVersion": asset["rowVersion"],
     }
 
 
@@ -267,6 +268,10 @@ def verify_coverage(
 ):
     if scope not in {"sample", "full"}:
         raise PipelineError("Invalid verification scope")
+    initial_target = client.verify_target(level, draft)
+    version = initial_target.get("rowVersion")
+    if not positive(version):
+        raise PipelineError("Invalid draft row version")
     validation = vocabulary_validation(prepared, plan)
     readings = contextual_decisions(validation, plan, decisions)
     all_chars = {
@@ -323,8 +328,45 @@ def verify_coverage(
             failures.append(
                 {"kind": "WORD", "key": ident, "reason": failure_reason(exc)}
             )
+    # Second pass detects edits to previously verified entities and media decisions.
+    # No claim of a global transaction: operator must keep content quiescent.
+    for hanzi, row in list(characters.items()):
+        try:
+            latest = client.lookup([hanzi]).get(hanzi)
+            asset = client.asset(row["assetId"])
+            if (
+                not latest or latest.get("id") != row["id"]
+                or latest.get("revisionNo") != row["revisionNo"]
+                or asset.get("rowVersion") != row["assetRowVersion"]
+                or not approved(asset)
+            ):
+                raise PipelineError("Character or stroke changed after initial verification")
+        except PipelineError as exc:
+            failures.append({"kind": "CHARACTER", "key": hanzi, "reason": failure_reason(exc)})
+            del characters[hanzi]
+    for item in reconciled["items"]:
+        ident = item["sourceId"]
+        if ident not in words:
+            continue
+        row = words[ident]
+        try:
+            current = snapshot(client, item, draft)
+            if current["revision"] != row["revisionNo"] or any(
+                link["hanzi"] not in characters for link in readings[ident]
+            ):
+                raise PipelineError("Word or pinned character changed after initial verification")
+            for evidence in row["audioAssets"]:
+                asset = client.asset(evidence["assetId"])
+                if asset.get("rowVersion") != evidence["rowVersion"] or not approved(asset):
+                    raise PipelineError("Audio decision changed after initial verification")
+            require_existing_eligible(client, current)
+        except PipelineError as exc:
+            failures.append({"kind": "WORD", "key": ident, "reason": failure_reason(exc)})
+            del words[ident]
     coverage = client.coverage(level, draft)
-    client.verify_target(level, draft)
+    final_target = client.verify_target(level, draft)
+    if final_target.get("rowVersion") != version:
+        failures.append({"kind": "SCOPE", "key": "draft", "reason": "Draft changed during verification"})
     if (
         coverage.get("levelId") != level
         or coverage.get("draftId") != draft
@@ -400,6 +442,8 @@ def verify_coverage(
             "wordsWithLinksAndPreservedAudio": len(words),
             "links": positions,
         },
+        "draftRowVersionBefore": version,
+        "draftRowVersionAfter": final_target.get("rowVersion"),
         "backendCoverage": coverage,
         "backendCoverageAgrees": backend_agrees,
         "scopePassed": scope_passed,
