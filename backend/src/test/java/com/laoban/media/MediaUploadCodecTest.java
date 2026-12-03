@@ -63,4 +63,23 @@ class MediaUploadCodecTest {
                 document.getBytes(StandardCharsets.UTF_8))).isInstanceOf(MediaException.class);
         }
     }
+
+    @Test
+    void strokeUploadAndAssociationRequireBomFreeUtf8() {
+        String document = "{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}";
+        byte[] valid = document.getBytes(StandardCharsets.UTF_8);
+        codec.validate(MediaFormat.HANZI_WRITER_JSON, valid);
+        org.assertj.core.api.Assertions.assertThat(codec.strokeCount(valid)).isEqualTo(1);
+        for (byte[] invalid : new byte[][]{
+                ("\uFEFF" + document).getBytes(StandardCharsets.UTF_8),
+                document.getBytes(StandardCharsets.UTF_16LE),
+                document.getBytes(StandardCharsets.UTF_16BE),
+                new byte[]{(byte) 0xff, (byte) 0xfe}
+        }) {
+            assertThatThrownBy(() -> codec.validate(MediaFormat.HANZI_WRITER_JSON, invalid))
+                .isInstanceOf(MediaException.class);
+            assertThatThrownBy(() -> codec.strokeCount(invalid))
+                .isInstanceOf(MediaException.class);
+        }
+    }
 }

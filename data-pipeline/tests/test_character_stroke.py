@@ -25,3 +25,14 @@ class StrokePreflightTests(unittest.TestCase):
         ):
             with self.assertRaises(PipelineError):
                 stroke_count(json.dumps(invalid).encode())
+
+    def test_stroke_encoding_requires_bom_free_utf8(self):
+        document = json.dumps(
+            {"strokes": ["M 0 0 L 1 1"], "medians": [[[0, 0], [1, 1]]]}
+        )
+        self.assertEqual(stroke_count(document.encode("utf-8")), 1)
+        for encoding in ("utf-8-sig", "utf-16-le", "utf-16-be"):
+            with self.subTest(encoding=encoding), self.assertRaises(PipelineError):
+                stroke_count(document.encode(encoding))
+        with self.assertRaises(PipelineError):
+            stroke_count(b"\xff\xfe")

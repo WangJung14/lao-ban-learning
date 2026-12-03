@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 @Component
@@ -241,7 +243,14 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
     }
 
     private int stroke(byte[] bytes) throws Exception {
-        JsonNode n = parse(bytes);
+        require(bytes.length > 0 && bytes.length <= MediaFormat.HANZI_WRITER_JSON.maxBytes());
+        // Jackson auto-detects BOMs and alternate encodings for byte streams.
+        // Match the Python preflight: strict, BOM-free UTF-8 only.
+        String document = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        require(!document.isEmpty() && document.charAt(0) != '\uFEFF');
+        JsonNode n = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(document);
         require(n != null && n.isObject());
         var keys = n.fieldNames();
         while (keys.hasNext()) {
