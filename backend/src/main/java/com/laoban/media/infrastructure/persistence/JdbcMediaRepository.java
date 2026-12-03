@@ -156,9 +156,12 @@ public class JdbcMediaRepository implements MediaRepository {
 
     @Override
     public boolean insertObject(UUID id, StoredObject object) {
+        // Both (format, sha256) and the generated storage_key are unique.
+        // A concurrent insert can conflict on either index. Resolve the
+        // canonical object by its exact key after this statement returns.
         return jdbc.update("""
             INSERT INTO media_objects(id,format,sha256,size_bytes) VALUES (?,?,?,?)
-            ON CONFLICT(format,sha256) DO NOTHING
+            ON CONFLICT DO NOTHING
             """, id, object.key().format().name(), object.key().sha256(), object.sizeBytes()) == 1;
     }
 

@@ -40,3 +40,16 @@ never trust unverified cached paths, and invalidate on tool/policy changes.
 Benchmark cold/warm runs and corruption, cache tampering, concurrent file
 mutation and interrupted run scenarios. Keep technical validation separate
 from pronunciation approval. No caching implementation in Task 06.
+
+## CI-discovered concurrency regression gate
+
+Run 47154273053 at `4c77bc0` failed in MediaConcurrencyAuditTest during
+completion of distinct uploads containing identical PNG bytes. PostgreSQL
+reported a conflict on the generated storage_key unique index, which was
+not covered by the targeted ON CONFLICT(format,sha256) clause. The fix
+handles all unique-index conflicts without modifying immutable object rows;
+completion still resolves and validates the exact canonical object and fails
+closed if absent. Regression coverage repeats the real concurrent completion
+scenario over eight fresh digests and checks that unrelated primary-key
+collisions cannot resolve to an unrelated object. No migration or real data
+changes. Merge remains gated on fresh CI results.
