@@ -385,6 +385,48 @@ class MediaRevisionCoverageE2EAuditTest {
         System.out.println("QA_EXPLAIN_COVERAGE:\n" + String.join("\n", covPlan));
     }
 
+    @Test
+    void characterAssociationRejectsMediaRestrictedSincePreflightWithoutNewRevision() throws Exception {
+        String admin = token("ADMIN");
+        UUID audio = approve(admin, upload(admin, "MP3", "MANUAL", frames(37)));
+        UUID stroke = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
+            syntheticStroke(1), Map.of("hanzi", "丂", "sourceVersion", "fixture")));
+        var ch = call(admin, "POST", PREFIX + "/characters",
+            Map.of("hanzi", "丂", "strokeCount", 1, "meaningVi", "Synthetic",
+                "readings", List.of(Map.of("pinyin", "kǎo", "meaningVi", "Synthetic"))), 201);
+        String chPath = PREFIX + "/characters/" + ch.get("id").asText();
+        var recording = Map.of("assetId", audio, "reading", "kǎo", "locale", "cmn", "isDefault", true);
+        call(admin, "PUT", chPath + "/audio", Map.of("expectedRevisionNo", 1, "items", List.of(recording)), 200);
+        var curriculum = call(admin, "POST", PREFIX + "/curriculums",
+            Map.of("code", "PRES_" + UUID.randomUUID().toString().substring(0,8),
+                "name", "Preservation fixture", "version", "1"), 201);
+        var level = call(admin, "POST", PREFIX + "/levels",
+            Map.of("curriculumId", curriculum.get("id").asText(), "code", "HSK1",
+                "name", "Preservation fixture", "sortOrder", 1), 201);
+        String draft = level.get("draftId").asText();
+        var word = call(admin, "POST", PREFIX + "/words",
+            Map.of("draftId", draft, "hanzi", "丂", "pinyin", "kǎo", "meaningVi", "Synthetic"), 201);
+        String wordPath = PREFIX + "/words/" + word.get("id").asText();
+        call(admin, "PUT", wordPath + "/audio",
+            Map.of("draftId", draft, "expectedRevisionNo", 1, "items", List.of(recording)), 200);
+        // Deterministic interleaving: preflight reads succeed, then restriction commits before PUT.
+        var beforeWord = call(admin, "GET", wordPath + "/media?draftId=" + draft, null, 200);
+        var beforeChar = call(admin, "GET", chPath + "/media", null, 200);
+        call(admin, "POST", PREFIX + "/media/" + audio + "/rights",
+            Map.of("decision", "RESTRICTED", "reason", "Synthetic concurrent restriction", "expectedRowVersion", 3), 200);
+        call(admin, "PUT", wordPath + "/characters", Map.of("draftId", draft, "expectedRevisionNo", 2,
+            "characters", List.of(Map.of("characterId", ch.get("id").asText(), "position", 0,
+                "reading", "kǎo", "expectedCharacterRevisionNo", 2))), 409);
+        call(admin, "PUT", chPath + "/stroke-data", Map.of("expectedRevisionNo", 2,
+            "items", List.of(Map.of("assetId", stroke, "strokeVersion", "fixture"))), 409);
+        assertThat(call(admin, "GET", wordPath + "/media?draftId=" + draft, null, 200)).isEqualTo(beforeWord);
+        assertThat(call(admin, "GET", chPath + "/media", null, 200)).isEqualTo(beforeChar);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?", Integer.class,
+            UUID.fromString(word.get("id").asText()))).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_revisions WHERE character_id=?", Integer.class,
+            UUID.fromString(ch.get("id").asText()))).isEqualTo(2);
+    }
+
     private byte[] generateFfmpegMp3() throws Exception {
         Path out = ROOT.resolve("qa-ffmpeg-e2e.mp3");
         try {
