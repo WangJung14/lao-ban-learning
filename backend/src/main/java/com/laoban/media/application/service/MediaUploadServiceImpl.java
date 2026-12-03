@@ -144,7 +144,8 @@ public class MediaUploadServiceImpl implements MediaUploadService {
             throw unavailable("Final storage unavailable; retry completion");
         }
         repository.insertObject(UUID.randomUUID(), before.object());
-        var object = repository.object(before.object().key()).orElseThrow();
+        var object = repository.object(before.object().key())
+            .orElseThrow(() -> conflict("Canonical media object unavailable; retry completion"));
         if (!object.object().equals(before.object())) {
             throw conflict("Stored metadata differs from declaration");
         }

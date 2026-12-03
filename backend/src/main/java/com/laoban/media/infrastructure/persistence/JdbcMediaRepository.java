@@ -43,7 +43,7 @@ public class JdbcMediaRepository implements MediaRepository {
             c AS (SELECT DISTINCT l.character_id,l.character_revision_no FROM word_character_links l
                 JOIN w ON w.word_id=l.word_id AND w.revision_no=l.revision_no),
             eligible AS NOT MATERIALIZED (SELECT id,source_type FROM media_assets
-                WHERE status='READY' AND review_status='APPROVED' AND rights_status='CLEARED'),
+                WHERE status='READY' AND review_status='APPROVED' AND rights_status<>'RESTRICTED'),
             wm AS (SELECT m.*,a.source_type FROM word_revision_media m JOIN w USING(word_id,revision_no)
                 JOIN eligible a ON a.id=m.asset_id),
             cm AS (SELECT m.* FROM character_revision_media m JOIN c
@@ -156,9 +156,12 @@ public class JdbcMediaRepository implements MediaRepository {
 
     @Override
     public boolean insertObject(UUID id, StoredObject object) {
+        // Both (format, sha256) and the generated storage_key are unique.
+        // A concurrent insert can conflict on either index. Resolve the
+        // canonical object by its exact key after this statement returns.
         return jdbc.update("""
             INSERT INTO media_objects(id,format,sha256,size_bytes) VALUES (?,?,?,?)
-            ON CONFLICT(format,sha256) DO NOTHING
+            ON CONFLICT DO NOTHING
             """, id, object.key().format().name(), object.key().sha256(), object.sizeBytes()) == 1;
     }
 

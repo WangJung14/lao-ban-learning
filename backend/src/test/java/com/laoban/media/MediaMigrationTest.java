@@ -80,7 +80,7 @@ class MediaMigrationTest {
         var flyway = Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
         flyway.migrate();
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("18");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("19");
     }
 
     @Test
@@ -215,6 +215,13 @@ class MediaMigrationTest {
             UPDATE media_assets SET review_status='APPROVED',reviewed_by=?,reviewed_at=now(),
                 review_reason='synthetic review' WHERE id=?
             """, ADMIN, audio);
+        // Quality-approved media can link without an optional rights decision.
+        UUID pendingRightsWord = word();
+        transaction.executeWithoutResult(status -> {
+            appendWord(pendingRightsWord, 1);
+            wordAudio(pendingRightsWord, 1, audio, "xué xí", true);
+        });
+        jdbc.update("UPDATE media_assets SET rights_status='RESTRICTED',rights_by=?,rights_at=now(),rights_reason='fixture restriction' WHERE id=?", ADMIN, audio);
         rejects(() -> transaction.executeWithoutResult(status -> {
             appendWord(word, 1);
             wordAudio(word, 1, audio, "xué xí", true);
@@ -235,7 +242,7 @@ class MediaMigrationTest {
         });
         jdbc.update("UPDATE media_assets SET status='ARCHIVED',archived_by=?,archived_at=now() WHERE id=?", ADMIN, audio);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM word_revision_media WHERE asset_id=?", Integer.class, audio))
-            .isEqualTo(1);
+            .isEqualTo(2);
         rejects(() -> transaction.executeWithoutResult(status -> {
             appendWord(word, 2);
             wordAudio(word, 2, audio, "xué xí", true);

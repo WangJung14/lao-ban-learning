@@ -58,6 +58,20 @@ class JdbcMediaRepositoryTest {
     }
 
     @Test
+    void objectConflictNeverResolvesToAnUnrelatedPrimaryKey() {
+        UUID id = UUID.randomUUID();
+        var first = declaration(MediaFormat.MP3, "first", "{}").object();
+        var second = declaration(MediaFormat.MP3, "second", "{}").object();
+        assertThat(repository.insertObject(id, first)).isTrue();
+        assertThat(repository.insertObject(id, second)).isFalse();
+        assertThat(repository.object(second.key())).isEmpty();
+        assertThat(repository.object(first.key()).orElseThrow().id()).isEqualTo(id);
+        UUID retry = UUID.randomUUID();
+        assertThat(repository.insertObject(retry, second)).isTrue();
+        assertThat(repository.object(second.key()).orElseThrow().id()).isEqualTo(retry);
+    }
+
+    @Test
     void idempotencyIsActorScopedAndComparesStructuralMetadata() {
         var declaration = declaration(MediaFormat.MP3, "source-a", "{\"voice\":\"fixture\",\"version\":1}");
         UUID id = UUID.randomUUID();

@@ -153,32 +153,34 @@ class MediaConcurrencyAuditTest {
         }
         assertThat(assetIds).containsOnly(assetIds.getFirst());
 
-        // 5. Two different uploads (different admins) containing IDENTICAL bytes complete concurrently
-        byte[] sharedBytes = png(0x708090);
-        UUID upA = initAndStage(adminA, "PNG", "MANUAL", sharedBytes, "shared-a");
-        UUID upB = initAndStage(adminB, "PNG", "MANUAL", sharedBytes, "shared-b");
-        List<MvcResult> sharedCompletes = runConcurrent(List.of(
-                MockMvcRequestBuilders.post(PREFIX + "/media/uploads/" + upA + "/complete")
-                        .header("Authorization", "Bearer " + adminA),
-                MockMvcRequestBuilders.post(PREFIX + "/media/uploads/" + upB + "/complete")
-                        .header("Authorization", "Bearer " + adminB)
-        ));
-        assertThat(sharedCompletes.stream().map(r -> r.getResponse().getStatus()).toList())
-                .containsOnly(200);
-        String assetA = json.readTree(sharedCompletes.get(0).getResponse().getContentAsString()).get("assetId").asText();
-        String assetB = json.readTree(sharedCompletes.get(1).getResponse().getContentAsString()).get("assetId").asText();
-        assertThat(assetA).isNotEqualTo(assetB);
-        String shaShared = sha(sharedBytes);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM media_objects WHERE sha256=?",
-                Integer.class,
-                shaShared
-        )).isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM media_assets a JOIN media_objects o ON o.id=a.object_id WHERE o.sha256=?",
-                Integer.class,
-                shaShared
-        )).isEqualTo(2);
+        // Repeat with fresh digests to exercise both unique-index race paths.
+        for (int round = 0; round < 8; round++) {
+            byte[] sharedBytes = png(0x708090 + round);
+            UUID upA = initAndStage(adminA, "PNG", "MANUAL", sharedBytes, "shared-a-" + round);
+            UUID upB = initAndStage(adminB, "PNG", "MANUAL", sharedBytes, "shared-b-" + round);
+            List<MvcResult> sharedCompletes = runConcurrent(List.of(
+                    MockMvcRequestBuilders.post(PREFIX + "/media/uploads/" + upA + "/complete")
+                            .header("Authorization", "Bearer " + adminA),
+                    MockMvcRequestBuilders.post(PREFIX + "/media/uploads/" + upB + "/complete")
+                            .header("Authorization", "Bearer " + adminB)
+            ));
+            assertThat(sharedCompletes.stream().map(r -> r.getResponse().getStatus()).toList())
+                    .containsOnly(200);
+            String assetA = json.readTree(sharedCompletes.get(0).getResponse().getContentAsString()).get("assetId").asText();
+            String assetB = json.readTree(sharedCompletes.get(1).getResponse().getContentAsString()).get("assetId").asText();
+            assertThat(assetA).isNotEqualTo(assetB);
+            String shaShared = sha(sharedBytes);
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM media_objects WHERE sha256=?",
+                    Integer.class,
+                    shaShared
+            )).isEqualTo(1);
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM media_assets a JOIN media_objects o ON o.id=a.object_id WHERE o.sha256=?",
+                    Integer.class,
+                    shaShared
+            )).isEqualTo(2);
+        }
     }
 
     @Test

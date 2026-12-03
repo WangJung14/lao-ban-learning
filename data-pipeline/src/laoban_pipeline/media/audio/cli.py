@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from laoban_pipeline.dataset import PipelineError
+from laoban_pipeline.media.hybrid.cli import add_hybrid_commands, hybrid_command
 
 from .encoding import Mp3Encoder
 from .generator import generate_batch
@@ -43,6 +44,7 @@ def add_media_commands(commands) -> None:
     validate = actions.add_parser("validate-audio")
     validate.add_argument("--input", type=Path, required=True)
     add_native_commands(actions)
+    add_hybrid_commands(actions)
 
 
 def generation_requests(args) -> list[AudioRequest]:
@@ -106,4 +108,6 @@ def media_command(args: argparse.Namespace) -> int:
         return generate_command(args)
     if args.media_action == "validate-audio":
         return validate_command(args)
+    if args.media_action == "hybrid":
+        return hybrid_command(args)
     return native_command(args)
