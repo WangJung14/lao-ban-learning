@@ -196,12 +196,16 @@ class MediaRevisionCoverageE2EAuditTest {
                         "readings", List.of(Map.of("pinyin", "shēng", "meaningVi", "Sinh"))), 201);
         UUID chShengId = UUID.fromString(chSheng.get("id").asText());
 
+        UUID wrongHanzi = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
+                syntheticStroke(8), Map.of("hanzi", "国", "sourceVersion", "v1")));
         // Attach audio for both readings + stroke1 -> rev 3
         call(admin, "PUT", ch1Path + "/audio", Map.of("expectedRevisionNo", 1,
                 "items", List.of(
                         Map.of("assetId", nativeAudio, "reading", "xué", "locale", "cmn", "isDefault", true),
                         Map.of("assetId", ttsAudio, "reading", "xiào", "locale", "cmn", "isDefault", true)
                 )), 200);
+        call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,
+                "items", List.of(Map.of("assetId", wrongHanzi, "strokeVersion", "v1"))), 409);
         call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,
                 "items", List.of(Map.of("assetId", stroke2, "strokeVersion", "v2"))), 409);
         call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,

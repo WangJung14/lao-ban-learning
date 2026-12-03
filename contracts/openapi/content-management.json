@@ -7143,7 +7143,7 @@
     "/api/v1/admin/characters/{id}/stroke-data": {
       "put": {
         "summary": "Replace revision media",
-        "description": "Replace zero or one stroke link; keep eligible audio. Empty items removes that slot. Optimistic revision check; new revision assembled atomically.",
+        "description": "Requires a linkable stroke asset, immutable provenance.hanzi equal to target Han and provenance.sourceVersion equal to strokeVersion. Stored SHA-256 and validated stroke count must match the current character revision; failure rolls back. Empty items removes stroke slot.",
         "security": [
           {
             "bearerAuth": []

@@ -193,8 +193,18 @@ class ContentManagementTest {
         var word=postAdmin(admin,"words",Map.of("draftId",draft,"hanzi","妈妈","pinyin","māma","meaningVi","Mẹ"),201);String wid=word.get("id").asText();
         var links=Map.of("draftId",draft,"expectedRevisionNo",1,"characters",List.of(Map.of("characterId",cid,"position",0,"reading","mā"),Map.of("characterId",cid,"position",1,"reading","mā")));
         mvc.perform(put("/api/v1/admin/words/"+wid+"/characters").header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(links))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2)).andExpect(jsonPath("$.characters.length()").value(2));
+        var replay = Map.of("draftId", draft, "expectedRevisionNo", 2, "characters", List.of(
+            Map.of("characterId", cid, "position", 1, "reading", "MĀ", "expectedCharacterRevisionNo", 1),
+            Map.of("characterId", cid, "position", 0, "reading", "mā", "expectedCharacterRevisionNo", 1)));
+        mvc.perform(put("/api/v1/admin/words/" + wid + "/characters")
+            .header("Authorization", "Bearer " + admin.token()).contentType("application/json")
+            .content(json.writeValueAsString(replay))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.revisionNo").value(2));
         var update=new HashMap<>(body);update.remove("hanzi");update.put("expectedRevisionNo",1);update.put("meaningVi","Mẹ, má");
         mvc.perform(patch("/api/v1/admin/characters/"+cid).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(update))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2));
+        mvc.perform(put("/api/v1/admin/words/" + wid + "/characters")
+            .header("Authorization", "Bearer " + admin.token()).contentType("application/json")
+            .content(json.writeValueAsString(replay))).andExpect(status().isConflict());
         mvc.perform(get("/api/v1/admin/words/"+wid).param("draftId",draft).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.characters[0].characterRevisionNo").value(1));
     }
     @Test void restoreCreatesNewRevisionAndCompareShowsChangedFields()throws Exception{
