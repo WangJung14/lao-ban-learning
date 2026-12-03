@@ -23,7 +23,8 @@ public class CharacterServiceImpl implements CharacterService {
     @Override @Transactional(readOnly=true)
     public CharacterRevision get(UUID id){return find(id,false);}
     @Override
-    @Transactional(readOnly = true)
+    // Admin authorization acquires a PostgreSQL FOR SHARE lock.
+    @Transactional
     public CharacterRevision getRevision(UUID actor, UUID id, int revisionNo) {
         audit.requireAdmin(actor);
         if (revisionNo < 1) {
@@ -34,7 +35,8 @@ public class CharacterServiceImpl implements CharacterService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    // Admin authorization acquires a PostgreSQL FOR SHARE lock.
+    @Transactional
     public List<CharacterRevision> lookup(UUID actor, List<String> hanzi) {
         audit.requireAdmin(actor);
         if (hanzi == null || hanzi.isEmpty() || hanzi.size() > 100) {
