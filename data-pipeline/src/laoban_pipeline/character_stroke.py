@@ -188,7 +188,7 @@ def preflight(plan, source_root, permission_path, output):
     }
 
 
-def load_manifest(plan, manifest_path):
+def load_manifest(plan, manifest_path, permission_path):
     path = ordinary_path(manifest_path)
     _, manifest = read_json(path)
     if (
@@ -199,6 +199,15 @@ def load_manifest(plan, manifest_path):
         or set(manifest["items"]) != set(plan["items"])
     ):
         raise PipelineError("Stroke manifest does not match reviewed plan")
+    _, permissions = read_json(ordinary_path(permission_path))
+    if (
+        not isinstance(permissions, dict)
+        or permissions.get("schemaVersion") != "character-stroke-storage-1"
+        or permissions.get("planFingerprint") != fingerprint(plan)
+        or not isinstance(permissions.get("items"), dict)
+        or set(permissions["items"]) != set(plan["items"])
+    ):
+        raise PipelineError("Storage permission scope changed")
     for hanzi, row in manifest["items"].items():
         declaration = row["declaration"]
         digest = declaration.get("sha256")
@@ -217,5 +226,23 @@ def load_manifest(plan, manifest_path):
             or provenance["strokeCount"] != count
         ):
             raise PipelineError("Invalid stroke manifest item")
+        permission = permissions["items"][hanzi]
+        if (
+            not isinstance(permission, dict)
+            or permission.get("allowStorage") is not True
+            or permission.get("sha256") != digest
+            or declaration.get("sourceType") != "EXTERNAL"
+            or declaration.get("provider") != "HANZI_WRITER_DATA"
+            or declaration.get("sourceReference") != reviewed_text(
+                permission.get("sourceReference"), 2000, "sourceReference"
+            )
+            or declaration.get("licenseReference") != reviewed_text(
+                permission.get("licenseReference"), 2000, "licenseReference"
+            )
+            or provenance.get("storageEvidence") != reviewed_text(
+                permission.get("evidence"), 2000, "storage evidence"
+            )
+        ):
+            raise PipelineError("Stroke declaration does not match storage permission")
         checked_bytes(path.parent / row["file"], evidence, count)
     return manifest

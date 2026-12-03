@@ -1,9 +1,10 @@
-"""Offline character preparation commands; never contact the backend."""
+"""Character preparation and explicitly authorized API ingestion."""
 
 import argparse
 from pathlib import Path
 
 from .character_analysis import analyze
+from .character_ingest_cli import add_ingest_commands, ingest_command
 from .character_enrichment import enrich
 from .character_sources import build_index
 from .reader import read_json
@@ -13,6 +14,7 @@ from .reports import write_json
 def add_character_commands(commands) -> None:
     root = commands.add_parser("character")
     actions = root.add_subparsers(dest="character_action", required=True)
+    add_ingest_commands(actions)
     for action in ("extract", "index-sources", "enrich"):
         command = actions.add_parser(action)
         command.add_argument("--input", type=Path, required=True)
@@ -32,6 +34,8 @@ def add_character_commands(commands) -> None:
 
 
 def character_command(args: argparse.Namespace) -> int:
+    if args.character_action not in {"extract", "index-sources", "enrich"}:
+        return ingest_command(args)
     inventory = analyze(args.input)
     if args.character_action == "extract":
         result, filename = inventory, "inventory.json"
