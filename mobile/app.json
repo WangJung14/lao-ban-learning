@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "老板",
+    "slug": "lao-ban-learning",
+    "scheme": "laoban",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.laoban.learning",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.laoban.learning"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

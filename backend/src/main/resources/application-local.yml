@@ -1,0 +1,29 @@
+spring:
+  mail:
+    host: ${MAIL_HOST:127.0.0.1}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 3000
+      mail.smtp.writetimeout: 3000
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+identity:
+  enabled: ${IDENTITY_ENABLED:false}
+  otp-secret: ${IDENTITY_OTP_SECRET:}
+  mail-from: ${MAIL_FROM:no-reply@laoban.test}
+  jwt-secret: ${IDENTITY_JWT_SECRET:}
+
+management:
+  health:
+    mail:
+      enabled: ${IDENTITY_ENABLED:false}
+
+server:
+  address: ${LOCAL_SERVER_ADDRESS:127.0.0.1}

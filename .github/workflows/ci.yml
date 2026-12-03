@@ -1,0 +1,85 @@
+name: Project CI
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import']
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Ensure FFmpeg for media QA
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: mvn -B verify
+      - name: Publish JUnit XML reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-junit-reports
+          path: backend/target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pipeline for real API smoke test
+        run: python -m pip install -e ../data-pipeline
+      - name: Real pipeline import smoke test
+        run: bash ../data-pipeline/tests/run_backend_smoke.sh
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx expo install --check
+      - run: npm test
+      - run: npx expo export --platform android --output-dir dist
+  admin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+  pipeline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data-pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ".[dev]"
+      - name: Ensure FFmpeg for real audio encoding tests
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: python -m ruff check .
+      - run: python -m ruff format --diff .
+      - run: python -m unittest discover -s tests -v

@@ -1,0 +1,23 @@
+openapi: 3.0.3
+info:
+  title: Lao Ban Learning Foundation API
+  version: 0.0.1
+paths:
+  /api/v1/status:
+    get:
+      summary: Local or test environment connectivity check
+      responses:
+        '200':
+          description: Process reachable (not a readiness or authentication check)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service, status]
+                properties:
+                  service:
+                    type: string
+                    enum: [lao-ban-learning]
+                  status:
+                    type: string
+                    enum: [UP]

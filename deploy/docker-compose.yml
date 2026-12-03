@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-laoban}
+      POSTGRES_USER: ${POSTGRES_USER:-laoban}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  mailpit:
+    image: ghcr.io/axllent/mailpit:v1.33.1
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+  backend:
+    build:
+      context: ../backend
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      MEDIA_STORAGE_ENABLED: ${MEDIA_STORAGE_ENABLED:-false}
+      MEDIA_STORAGE_ROOT: /app/private-data/media
+      IDENTITY_ENABLED: ${IDENTITY_ENABLED:-false}
+      IDENTITY_OTP_SECRET: ${IDENTITY_OTP_SECRET:-}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-no-reply@laoban.test}
+      LOCAL_SERVER_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-laoban}
+      DB_USERNAME: ${POSTGRES_USER:-laoban}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    ports:
+      - '${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8080}:8080'
+    volumes:
+      - media-data:/app/private-data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  pgdata:
+  media-data:

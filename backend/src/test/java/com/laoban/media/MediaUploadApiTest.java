@@ -1,0 +1,327 @@
+package com.laoban.media;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.laoban.media.domain.MediaException;
+import com.laoban.media.domain.MediaFormat;
+import com.laoban.media.domain.StorageKey;
+import com.laoban.media.infrastructure.persistence.JdbcMediaRepository;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@Testcontainers
+@SpringBootTest(properties = {"identity.enabled=true", "media.storage.enabled=true",
+    "identity.otp-secret=synthetic-test-key-not-for-production-123",
+    "identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456"})
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class MediaUploadApiTest {
+    private static final String ROUTE = "/api/v1/admin/media/uploads";
+    private static final Path ROOT = temporaryRoot();
+
+    @Container
+    static final PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void config(DynamicPropertyRegistry registry) {
+        registry.add("DB_URL", db::getJdbcUrl);
+        registry.add("DB_USERNAME", db::getUsername);
+        registry.add("DB_PASSWORD", db::getPassword);
+        registry.add("media.storage.root", ROOT::toString);
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper json;
+    @MockitoSpyBean JdbcMediaRepository repository;
+
+    @Test
+    void uploadRequiresOwnerAndAdminAndIsIdempotent() throws Exception {
+        String admin = token("ADMIN");
+        String other = token("ADMIN");
+        String user = token("USER");
+        byte[] png = png(0x123456);
+        var declaration = declaration(png, "first-fixture");
+        UUID key = UUID.randomUUID();
+        mvc.perform(post(ROUTE).header("Idempotency-Key", key).contentType("application/json")
+            .content(json.writeValueAsBytes(declaration))).andExpect(status().isUnauthorized());
+        init(user, key, declaration, 403);
+        JsonNode initialized = init(admin, key, declaration, 201);
+        UUID id = UUID.fromString(initialized.get("id").asText());
+        assertThat(initialized.get("status").asText()).isEqualTo("INITIATED");
+        assertThat(init(admin,key,declaration,200).get("id").asText()).isEqualTo(id.toString());
+        init(admin,key,declaration(png,"changed-fixture"),409);
+        mvc.perform(get(ROUTE+"/"+id).header("Authorization","Bearer "+other)).andExpect(status().isNotFound());
+        mvc.perform(get(ROUTE+"/"+id).header("Authorization","Bearer "+user)).andExpect(status().isForbidden());
+        complete(admin,id,409);
+        stage(other,id,png,404);
+        byte[] bad = png.clone();
+        bad[bad.length-1] ^= 1;
+        stage(admin,id,bad,422);
+        assertThat(repository.upload(id,false).orElseThrow().status().name()).isEqualTo("INITIATED");
+        mvc.perform(put(ROUTE+"/"+id+"/content").header("Authorization","Bearer "+admin)
+            .contentType("text/plain").content("invalid")).andExpect(status().isUnsupportedMediaType());
+        stage(admin,id,new byte[5*1024*1024+1],413);
+        assertThat(stage(admin,id,png,200).get("status").asText()).isEqualTo("UPLOADED");
+        stage(admin,id,png,200);
+        JsonNode completed = complete(admin,id,200);
+        UUID asset = UUID.fromString(completed.get("assetId").asText());
+        assertThat(completed.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(complete(admin,id,200).get("assetId").asText()).isEqualTo(asset.toString());
+        assertThat(stage(admin,id,png,200).get("assetId").asText()).isEqualTo(asset.toString());
+        assertThat(repository.asset(asset,false).orElseThrow().state().linkable()).isFalse();
+        Path stored = ROOT.resolve(new StorageKey(MediaFormat.PNG,sha(png)).relativePath());
+        assertThat(Files.readAllBytes(stored)).containsExactly(png);
+        assertThat(ROOT.resolve("staging").resolve(id.toString())).doesNotExist();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM content_audit_logs WHERE entity_id=? AND entity_type='MEDIA_UPLOAD'",
+            Integer.class,id)).isEqualTo(3);
+        UUID second = UUID.fromString(init(admin,UUID.randomUUID(),declaration(png,"second-fixture"),201).get("id").asText());
+        stage(admin,second,png,200);
+        UUID secondAsset = UUID.fromString(complete(admin,second,200).get("assetId").asText());
+        assertThat(secondAsset).isNotEqualTo(asset);
+        assertThat(repository.asset(secondAsset,false).orElseThrow().object().id())
+            .isEqualTo(repository.asset(asset,false).orElseThrow().object().id());
+    }
+
+    @Test
+    void failedDatabaseCompletionRetainsStagingAndRetryReusesFinalBytes() throws Exception {
+        String admin = token("ADMIN");
+        byte[] png = png(0x456789);
+        UUID id = UUID.fromString(init(admin,UUID.randomUUID(),declaration(png,"recovery"),201).get("id").asText());
+        stage(admin,id,png,200);
+        var key = new StorageKey(MediaFormat.PNG,sha(png));
+        doThrow(new MediaException(MediaException.Kind.UNAVAILABLE,"Synthetic database failure"))
+            .doCallRealMethod().when(repository).complete(eq(id),any(UUID.class));
+        complete(admin,id,503);
+        assertThat(repository.upload(id,false).orElseThrow().status().name()).isEqualTo("UPLOADED");
+        assertThat(repository.object(key)).isEmpty();
+        assertThat(ROOT.resolve(key.relativePath())).exists();
+        assertThat(ROOT.resolve("staging").resolve(id.toString()).resolve(key.relativePath())).exists();
+        JsonNode completed = complete(admin,id,200);
+        assertThat(completed.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(Files.readAllBytes(ROOT.resolve(key.relativePath()))).containsExactly(png);
+        assertThat(ROOT.resolve("staging").resolve(id.toString())).doesNotExist();
+    }
+
+    @Test
+    void rejectsMatchingHashForInvalidFormatAndStrictDeclaration() throws Exception {
+        String admin = token("ADMIN");
+        byte[] bytes = "not an image".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        UUID id = UUID.fromString(init(admin,UUID.randomUUID(),declaration(bytes,"bad-format"),201).get("id").asText());
+        stage(admin,id,bytes,422);
+        assertThat(ROOT.resolve("staging").resolve(id.toString())).doesNotExist();
+        var extra = new java.util.HashMap<>(declaration(bytes,"unknown-field"));
+        extra.put("path","../outside");
+        init(admin,UUID.randomUUID(),extra,400);
+    }
+
+    @Test
+    void assetDecisionsAssociationsAndInheritancePreserveHistory() throws Exception {
+        String admin=token("ADMIN");
+        String user=token("USER");
+        String prefix="/api/v1/admin";
+        byte[] picture=png(0x765432);
+        UUID image=uploadFixture(admin,picture,"PNG","MANUAL","association-image");
+        UUID audio=uploadFixture(admin,frames(),"MP3","NATIVE","synthetic-frames");
+        UUID stroke=uploadFixture(admin,"{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}".getBytes(
+            java.nio.charset.StandardCharsets.UTF_8),"HANZI_WRITER_JSON","MANUAL","synthetic-stroke");
+        String imagePath=prefix+"/media/"+image;
+        mvc.perform(get(imagePath+"/preview").header("Authorization","Bearer "+user)).andExpect(status().isForbidden());
+        mvc.perform(get(imagePath+"/preview").header("Authorization","Bearer "+admin))
+            .andExpect(status().isOk()).andExpect(content().bytes(picture))
+            .andExpect(header().string("X-Content-Type-Options","nosniff"));
+        var curriculum=call(admin,"POST",prefix+"/curriculums",Map.of("code","M_"+UUID.randomUUID().toString().substring(0,8),
+            "name","Media fixture","version","1","description","Synthetic"),201);
+        var level=call(admin,"POST",prefix+"/levels",Map.of("curriculumId",curriculum.get("id").asText(),"code","HSK1",
+            "name","Media fixture","description","Synthetic","sortOrder",1,"targetVocabularyCount",1),201);
+        String draft=level.get("draftId").asText(),levelId=level.get("id").asText();
+        var word=call(admin,"POST",prefix+"/words",Map.of("draftId",draft,"hanzi","龥","pinyin","yù","meaningVi","Synthetic"),201);
+        String wordId=word.get("id").asText(), wordPath=prefix+"/words/"+wordId;
+        var audioBody=Map.of("draftId",draft,"expectedRevisionNo",1,"items",java.util.List.of(
+            Map.of("assetId",audio,"reading","yù","locale","cmn","isDefault",true)));
+        call(admin,"PUT",wordPath+"/audio",audioBody,409);
+        approve(admin,audio);approve(admin,image);approve(admin,stroke);
+        var assets=call(admin,"GET",prefix+"/media?mediaType=IMAGE&sha256="+sha(picture)+"&size=1",null,200);
+        assertThat(assets.get("items").get(0).get("id").asText()).isEqualTo(image.toString());
+        assertThat(assets.get("totalPages").asInt()).isEqualTo(1);
+        call(admin,"PUT",wordPath+"/audio",Map.of("draftId",draft,"expectedRevisionNo",1,"items",java.util.List.of(
+            Map.of("assetId",audio,"reading","yú","locale","cmn","isDefault",true))),400);
+        var attached=call(admin,"PUT",wordPath+"/audio",audioBody,200);
+        assertThat(attached.get("revisionNo").asInt()).isEqualTo(2);
+        call(admin,"PUT",wordPath+"/audio",audioBody,409);
+        var withImage=call(admin,"PUT",wordPath+"/images",Map.of("draftId",draft,"expectedRevisionNo",2,"items",
+            java.util.List.of(Map.of("assetId",image,"position",0,"altText","Synthetic"))),200);
+        assertThat(withImage.get("audio").size()).isEqualTo(1);
+        assertThat(withImage.get("images").size()).isEqualTo(1);
+        var updated=call(admin,"PATCH",wordPath,Map.of("draftId",draft,"expectedRevisionNo",3,"hanzi","龥",
+            "pinyin","yù","meaningVi","Edited synthetic"),200);
+        assertThat(updated.get("revisionNo").asInt()).isEqualTo(4);
+        assertThat(repository.wordLinks(UUID.fromString(wordId),4)).hasSize(2);
+        var character=call(admin,"POST",prefix+"/characters",Map.of("hanzi","龥","readings",
+            java.util.List.of(Map.of("pinyin","yù","meaningVi","Synthetic")),"meaningVi","Synthetic","strokeCount",1),201);
+        String charId=character.get("id").asText(),charPath=prefix+"/characters/"+charId;
+        call(admin,"PUT",charPath+"/audio",Map.of("expectedRevisionNo",1,"items",java.util.List.of(
+            Map.of("assetId",audio,"reading","yù","locale","cmn","isDefault",true))),200);
+        call(admin,"PUT",charPath+"/stroke-data",Map.of("expectedRevisionNo",2,"items",java.util.List.of(
+            Map.of("assetId",stroke,"strokeVersion","wrong-version"))),409);
+        assertThat(repository.characterLinks(UUID.fromString(charId),2)).hasSize(1);
+        var charMedia=call(admin,"PUT",charPath+"/stroke-data",Map.of("expectedRevisionNo",2,"items",java.util.List.of(
+            Map.of("assetId",stroke,"strokeVersion","fixture"))),200);
+        assertThat(charMedia.get("audio").size()).isEqualTo(1);
+        var editedCharacter=call(admin,"PATCH",charPath,Map.of("expectedRevisionNo",3,"readings",
+            java.util.List.of(Map.of("pinyin","yù","meaningVi","Edited synthetic")),"meaningVi","Edited synthetic","strokeCount",1),200);
+        assertThat(editedCharacter.get("revisionNo").asInt()).isEqualTo(4);
+        assertThat(repository.characterLinks(UUID.fromString(charId),4)).hasSize(2);
+        call(admin,"PUT",wordPath+"/characters",Map.of("draftId",draft,"expectedRevisionNo",4,"characters",
+            java.util.List.of(Map.of("characterId",charId,"position",0,"reading","yù"))),200);
+        String coverage=prefix+"/levels/"+levelId+"/media-coverage?draftId="+draft;
+        var counts=call(admin,"GET",coverage,null,200);
+        assertThat(counts.get("totalWords").asInt()).isEqualTo(1);
+        assertThat(counts.get("wordsWithNativeDefault").asInt()).isEqualTo(1);
+        assertThat(counts.get("wordsWithImages").asInt()).isEqualTo(1);
+        assertThat(counts.get("charactersWithStroke").asInt()).isEqualTo(1);
+        assertThat(counts.get("charactersWithAudio").asInt()).isEqualTo(1);
+        call(admin,"POST",prefix+"/media/"+audio+"/rights",Map.of("decision","RESTRICTED","reason","Synthetic revocation",
+            "expectedRowVersion",3),200);
+        assertThat(call(admin,"GET",coverage,null,200).get("wordsWithAudio").asInt()).isZero();
+        assertThat(repository.wordLinks(UUID.fromString(wordId),5)).hasSize(2);
+        var restored=call(admin,"POST",wordPath+"/restore",Map.of("draftId",draft,"revisionNo",3,"expectedRevisionNo",5,
+            "reason","Synthetic restore"),200);
+        assertThat(repository.wordLinks(UUID.fromString(wordId),restored.get("revisionNo").asInt())).hasSize(1);
+        var refs=call(admin,"GET",prefix+"/media/"+audio+"/references?page=0&size=1",null,200);
+        assertThat(refs.get("totalElements").asInt()).isGreaterThan(1);
+        assertThat(refs.get("totalPages").asInt()).isGreaterThan(1);
+        call(admin,"POST",imagePath+"/archive",Map.of("reason","Synthetic archive","expectedRowVersion",3),200);
+        mvc.perform(get(imagePath+"/preview").header("Authorization","Bearer "+admin)).andExpect(status().isConflict());
+        assertThat(call(admin,"GET",coverage,null,200).get("wordsWithImages").asInt()).isZero();
+        var changedReading=call(admin,"PATCH",wordPath,Map.of("draftId",draft,"expectedRevisionNo",restored.get("revisionNo").asInt(),"hanzi","龥","pinyin","yú","meaningVi","Changed synthetic"),200);
+        assertThat(repository.wordLinks(UUID.fromString(wordId),changedReading.get("revisionNo").asInt())).isEmpty();
+    }
+
+    private UUID uploadFixture(String admin,byte[] bytes,String format,String source,String reference)throws Exception{
+        var declaration=new java.util.HashMap<>(declaration(bytes,reference));
+        declaration.put("format",format);declaration.put("sourceType",source);
+        if (format.equals("HANZI_WRITER_JSON")) {
+            declaration.put("provenance", Map.of("hanzi", "龥", "sourceVersion", "fixture"));
+        }
+        UUID id=UUID.fromString(init(admin,UUID.randomUUID(),declaration,201).get("id").asText());
+        stage(admin,id,bytes,200);
+        return UUID.fromString(complete(admin,id,200).get("assetId").asText());
+    }
+
+    private void approve(String admin,UUID id)throws Exception{
+        String path="/api/v1/admin/media/"+id;
+        call(admin,"POST",path+"/review",Map.of("decision","APPROVED","reason","Synthetic fixture","expectedRowVersion",1),200);
+        call(admin,"POST",path+"/rights",Map.of("decision","CLEARED","reason","Synthetic local fixture","expectedRowVersion",1),409);
+        call(admin,"POST",path+"/rights",Map.of("decision","CLEARED","reason","Synthetic local fixture","expectedRowVersion",2),200);
+    }
+
+    private JsonNode call(String token,String method,String path,Object body,int code)throws Exception{
+        var request=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+            org.springframework.http.HttpMethod.valueOf(method),java.net.URI.create(path)).header("Authorization","Bearer "+token);
+        if(body!=null)request.contentType("application/json").content(json.writeValueAsBytes(body));
+        return json.readTree(mvc.perform(request).andExpect(status().is(code)).andReturn().getResponse().getContentAsString());
+    }
+
+    // Synthetic structural fixture, not an actual pronunciation recording.
+    private static byte[] frames(){
+        byte[] frames=new byte[834];
+        for(int offset:new int[]{0,417}){frames[offset]=(byte)0xff;frames[offset+1]=(byte)0xfb;frames[offset+2]=(byte)0x90;}
+        return frames;
+    }
+
+    private String token(String role) throws Exception {
+        UUID id = UUID.randomUUID();
+        String email = id+"@example.test";
+        jdbc.update("INSERT INTO identity_users(id,email,password_hash,status,email_verified_at,role) VALUES (?,?,?,'ACTIVE',now(),?)",
+            id,email,new BCryptPasswordEncoder(12).encode("Strong-Test-123!"),role);
+        var result = mvc.perform(post("/api/v1/auth/login").contentType("application/json")
+            .content(json.writeValueAsBytes(Map.of("email",email,"password","Strong-Test-123!"))))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        return json.readTree(result.getContentAsString()).get("accessToken").asText();
+    }
+
+    private JsonNode init(String token, UUID key, Object declaration, int code) throws Exception {
+        return json.readTree(mvc.perform(post(ROUTE).header("Authorization","Bearer "+token)
+            .header("Idempotency-Key",key).contentType("application/json").content(json.writeValueAsBytes(declaration)))
+            .andExpect(status().is(code)).andReturn().getResponse().getContentAsString());
+    }
+
+    private JsonNode stage(String token, UUID id, byte[] bytes, int code) throws Exception {
+        return json.readTree(mvc.perform(put(ROUTE+"/"+id+"/content").header("Authorization","Bearer "+token)
+            .contentType("application/octet-stream").content(bytes))
+            .andExpect(status().is(code)).andReturn().getResponse().getContentAsString());
+    }
+
+    private JsonNode complete(String token, UUID id, int code) throws Exception {
+        return json.readTree(mvc.perform(post(ROUTE+"/"+id+"/complete").header("Authorization","Bearer "+token))
+            .andExpect(status().is(code)).andReturn().getResponse().getContentAsString());
+    }
+
+    private static Map<String,Object> declaration(byte[] bytes,String reference) throws Exception {
+        return Map.of("format","PNG","sizeBytes",bytes.length,"sha256",sha(bytes),
+            "sourceType","MANUAL","provider","synthetic","sourceReference",reference,
+            "licenseReference","internal-fixture","provenance",Map.of());
+    }
+
+    private static String sha(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    private static byte[] png(int rgb) throws Exception {
+        var image = new BufferedImage(2,2,BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0,0,rgb);
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image,"png",out);
+        return out.toByteArray();
+    }
+
+    private static Path temporaryRoot() {
+        try {
+            return Files.createTempDirectory("laoban-media-api-test-");
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @AfterAll
+    static void cleanup() throws IOException {
+        try (var files = Files.walk(ROOT)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(file);
+            }
+        }
+    }
+}

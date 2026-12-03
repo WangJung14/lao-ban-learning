@@ -1,0 +1,14 @@
+name: Technical task
+description: Công việc phát triển
+title: "[S0] "
+body:
+  - type: textarea
+    attributes:
+      label: Phạm vi và deliverable
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Acceptance criteria và test
+    validations:
+      required: true

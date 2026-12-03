@@ -1,0 +1,2 @@
+# BE-05/06 test plan
+Keep all 49 baseline tests, ArchUnit and SMTP regression. Per slice: pure domain validation, MockMvc with PostgreSQL Testcontainers and real JWT, guest 401/user 403/admin success, conflict/stale version, failed transaction no audit or data changes, published snapshot invariant. Test migration both fresh and existing local data; no demo promotion. Import limits, row errors, atomic apply, retry and concurrency; audit actor from token and no credentials. GitHub Actions mvn verify and report artifact, existing jobs retained; no production CD. 
