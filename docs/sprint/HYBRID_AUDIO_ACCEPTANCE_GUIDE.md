@@ -6,26 +6,32 @@ id-mode, mappings, source, level, draft and checkpoint; provide
 a fresh --output directory for each invocation. Keep private inputs outside
 the output folder. Commands never modify the source audio.
 
-- media hybrid upload / resume: only explicitly authorized subset; all assets
+- media hybrid upload: all validated manifest items (extends a matching checkpoint).
+  Resume uses only the saved scope; legacy --authorization is optional. All assets
   must be physically verified; no automatic quality approval or legal clearance.
 - media hybrid review-export: review-queue.csv and review-queue.json contain
   source ID, digest, asset ID, file, provenance reference and observed version.
-  Listen locally and verify actual permission before approving.
+  Listen locally or explicitly accept a sampled batch with honest evidence.
 - media hybrid review-apply: add --decisions pointing to a private JSON file.
   Each decision is explicit. No inferred approvals. Rights review is optional (V19). Review and rights may be
   decided separately; versions must match. To apply both in one document,
   put review first at current version and rights second at current version+1.
   A concurrent change stops the run; export fresh queue and inspect.
+  review-results.json records verified decisions, unverified active item and
+  not-attempted count even when interrupted during execution.
 - media hybrid associate: merges into current audio slot; preserves every
   existing default because selection ownership cannot reliably be inferred
   from asset provenance. Existing ineligible links block replacement rather
   than silently disappearing. A pending/restricted incoming asset is skipped,
   reported and causes nonzero exit. A lost PUT response is reconciled against
   durable intent; a changed revision conflicts instead of automatic rebasing.
+  association-results.json records partial verified/blocked/unverified items
+  and not-attempted count. Reports are per invocation, not a global snapshot.
+  A hard kill or unwritable report path may prevent report emission; keep SQLite.
 - media hybrid verify: checks source bytes, current word and links, asset
   declaration, physical Preview digest, default audio bytes and backend counts.
   coverage.json and failures.csv distinguish subset acceptance from full scope.
-  Exit 0 means the explicitly authorized subset passed. fullAcceptance must
+  Exit 0 means the saved checkpoint scope passed. fullAcceptance must
   also be true to accept the complete mapped dataset. No global snapshot:
   run without concurrent content edits. Neither result establishes legal
   rights or pronunciation quality beyond the ADMIN's recorded decisions.

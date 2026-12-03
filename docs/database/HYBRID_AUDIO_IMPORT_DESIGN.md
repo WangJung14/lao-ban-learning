@@ -1,6 +1,6 @@
 # Task 06 — Hybrid Audio Import Design
 
-Baseline: merged Task 05 (develop 3aa976b). Implementation is split into ten small commits/subtasks, with independent QA before real ingestion. No public catalog, new migrations, UI, R2, model downloads or audio rewriting.
+Baseline: merged Task 05 (develop 3aa976b). Implementation is split into ten small commits/subtasks, with independent QA before real ingestion. V19 supersedes mandatory rights review. No public catalog, UI, R2, model downloads or audio rewriting.
 
 ## Inputs and scope
 
@@ -31,7 +31,7 @@ Run identity: backend origin, actor UUID, level/draft UUID, source namespace, pr
 
 VALIDATED -> MAPPED -> INITIATED -> STAGED -> ASSET_CREATED -> APPROVED -> ASSOCIATED -> VERIFIED. Persist observed state, not intended success. Retryable failures and conflicts are separate from completed state. Upload replay uses same actor/key and declaration; 200 replay or 201 creation. Before new attempt on expired/failed upload read terminal status; never generate new key on uncertain outcome. Lost response on complete: GET upload, verify asset. Asset reuse requires exact full declaration identity, not just SHA; multiple matching assets are conflict. Lost checkpoint or different actor requires explicit reconciliation, no promise of global exactly-once. Do not delete final files. Recheck bytes against digest before stage. No concurrent writers to same checkpoint.
 
-Association replaces whole slot. Read current word + media revision together; if snapshots differ retry reads boundedly. Recheck current Hanzi/Pinyin, all existing assets and incoming eligibility. Preserve eligible existing links and manual defaults; if default ownership uncertain keep it. Native over TTS only when provably pipeline-owned selection; otherwise preserve. Report ineligible links rather than silently claiming retained. Never write no-op. PUT expectedRevisionNo, GET to verify; on timeout/409 reconcile, do not blindly repeat. If content changes, stop item; do not overwrite concurrent admin intent. Image and historical revisions protected by backend.
+Association replaces whole slot. Read current word + media revision together; if snapshots differ fail closed and require reconciliation. Recheck current Hanzi/Pinyin, all existing assets and incoming eligibility. Preserve eligible existing links and manual defaults; if default ownership uncertain keep it. Native over TTS only when provably pipeline-owned selection; otherwise preserve. Report ineligible links rather than silently claiming retained. Never write no-op. PUT expectedRevisionNo, GET to verify; on timeout/409 reconcile, do not blindly repeat. If content changes, stop item; do not overwrite concurrent admin intent. Image and historical revisions protected by backend.
 
 ## Rights and quality
 
@@ -39,7 +39,7 @@ Technical decode != pronunciation. Native may omit audioSourceType: classify onl
 
 ## Security / performance
 
-Loopback-only BackendClient, no redirects/proxies, no remote URL fetching from metadata, no credentials in reports. Local paths: reject redirected components (symlink/junction/reparse point), exact digest clip path, bounded 2 MiB bytes, use private directories; not race-proof against hostile local writer. FFmpeg/ffprobe decode only; no transcoding or normalization. Manifest prepared data read limit inherited from reader; initial full dataset max 10,000 audio items, not a Dictionary-wide limit. Later partitioned runs for larger sets. No actual benchmark claims until measured. CI uses only generated synthetic fixtures.
+Loopback-only BackendClient, no redirects/proxies, no remote URL fetching from metadata, no credentials in reports. Local paths: reject redirected components (symlink/junction/reparse point), exact digest clip path, bounded 2 MiB bytes, use private directories; not race-proof against hostile local writer. FFmpeg/ffprobe decode only; no transcoding or normalization. Manifest prepared data read limit inherited from reader; initial full dataset max 10,000 audio items, not a Dictionary-wide limit. Later partitioned runs for larger sets. See the Task 06 QA follow-up record for measured benchmarks and future optimization scope. CI uses only generated synthetic fixtures.
 
 ## Acceptance
 
