@@ -62,8 +62,14 @@ class MediaClient(BackendClient):
         )
 
     def preview_hash(self, asset_id: str, size: int) -> str:
-        """Stream bounded decoded bytes, without storing a second audio copy."""
-        if type(size) is not int or not 0 < size <= self.max_media_bytes:
+        """Stream bounded bytes, without storing a second media copy."""
+        return self._preview_hash(asset_id, size, self.max_media_bytes, self.preview_type)
+
+    def preview_audio_hash(self, asset_id: str, size: int) -> str:
+        return self._preview_hash(asset_id, size, MAX_AUDIO_BYTES, "audio/mpeg")
+
+    def _preview_hash(self, asset_id, size, max_bytes, media_type):
+        if type(size) is not int or not 0 < size <= max_bytes:
             raise PipelineError("Invalid preview size")
         for attempt in range(2):
             if not self._access_token:
@@ -74,7 +80,7 @@ class MediaClient(BackendClient):
                     self.asset_path(asset_id) + "/preview",
                     headers={
                         "Authorization": f"Bearer {self._access_token}",
-                        "Accept": self.preview_type,
+                        "Accept": media_type,
                         "Accept-Encoding": "identity",
                     },
                 ) as response:
@@ -88,7 +94,7 @@ class MediaClient(BackendClient):
                     else:
                         if (
                             response.headers.get("content-type", "").split(";")[0]
-                            != self.preview_type
+                            != media_type
                         ):
                             raise PipelineError("Unexpected preview media type")
                         if (
