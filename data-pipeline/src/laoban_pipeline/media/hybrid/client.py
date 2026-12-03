@@ -13,6 +13,10 @@ PREFIX = "/api/v1/admin"
 
 
 class MediaClient(BackendClient):
+    max_media_bytes = MAX_AUDIO_BYTES
+    media_type = "AUDIO"
+    preview_type = "audio/mpeg"
+
     def initialize(self, declaration: dict, key: str) -> dict:
         return self.request(
             "POST",
@@ -34,8 +38,8 @@ class MediaClient(BackendClient):
         return self.request("GET", self.upload_path(upload_id), expected=200)
 
     def stage(self, upload_id: str, raw: bytes) -> dict:
-        if not 0 < len(raw) <= MAX_AUDIO_BYTES:
-            raise PipelineError("MP3 exceeds upload bounds")
+        if not 0 < len(raw) <= self.max_media_bytes:
+            raise PipelineError("Media exceeds upload bounds")
         return self.request(
             "PUT",
             self.upload_path(upload_id) + "/content",
@@ -53,11 +57,11 @@ class MediaClient(BackendClient):
         return self.request("GET", self.asset_path(asset_id), expected=200)
 
     def assets_by_digest(self, digest: str):
-        return self.pages(PREFIX + "/media", {"mediaType": "AUDIO", "sha256": digest})
+        return self.pages(PREFIX + "/media", {"mediaType": self.media_type, "sha256": digest})
 
     def preview_hash(self, asset_id: str, size: int) -> str:
         """Stream bounded decoded bytes, without storing a second audio copy."""
-        if type(size) is not int or not 0 < size <= MAX_AUDIO_BYTES:
+        if type(size) is not int or not 0 < size <= self.max_media_bytes:
             raise PipelineError("Invalid preview size")
         for attempt in range(2):
             if not self._access_token:
@@ -68,7 +72,7 @@ class MediaClient(BackendClient):
                     self.asset_path(asset_id) + "/preview",
                     headers={
                         "Authorization": f"Bearer {self._access_token}",
-                        "Accept": "audio/mpeg",
+                        "Accept": self.preview_type,
                         "Accept-Encoding": "identity",
                     },
                 ) as response:
@@ -82,7 +86,7 @@ class MediaClient(BackendClient):
                     else:
                         if (
                             response.headers.get("content-type", "").split(";")[0]
-                            != "audio/mpeg"
+                            != self.preview_type
                         ):
                             raise PipelineError("Unexpected preview media type")
                         if (

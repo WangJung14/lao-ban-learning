@@ -202,7 +202,7 @@ def same_declaration(asset: dict, declaration: dict) -> bool:
             jsonb_equal(asset.get(field), declaration[field])
             for field in DECLARATION_FIELDS
         )
-        and asset.get("mediaType") == "AUDIO"
+        and asset.get("mediaType") == {"MP3": "AUDIO", "HANZI_WRITER_JSON": "STROKE_DATA"}.get(declaration["format"])
     )
 
 
@@ -216,14 +216,14 @@ def verify_asset(client, asset_id: str, declaration: dict) -> dict:
         raise PipelineError("Asset declaration or storage status conflicts")
     uuid_text(asset.get("objectId"))
     if client.preview_hash(asset_id, declaration["sizeBytes"]) != declaration["sha256"]:
-        raise PipelineError("Physical backend audio checksum mismatch")
+        raise PipelineError("Physical backend media checksum mismatch")
     return asset
 
 
 def observe(store, ident, upload, declaration):
     if (
         not isinstance(upload, dict)
-        or upload.get("format") != "MP3"
+        or upload.get("format") != declaration["format"]
         or upload.get("sha256") != declaration["sha256"]
         or type(upload.get("sizeBytes")) is not int
         or upload["sizeBytes"] != declaration["sizeBytes"]
