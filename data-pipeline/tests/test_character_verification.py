@@ -14,20 +14,40 @@ ASSET = "00000000-0000-4000-8000-000000000004"
 RUN = "00000000-0000-4000-8000-000000000005"
 DIGEST = "a" * 64
 ITEM = {
-    "sourceId": "001", "wordId": WORD, "hanzi": "一", "pinyin": "yī",
-    "originalRevisionNo": 1, "observedRevisionNo": 3,
+    "sourceId": "001",
+    "wordId": WORD,
+    "hanzi": "一",
+    "pinyin": "yī",
+    "originalRevisionNo": 1,
+    "observedRevisionNo": 3,
 }
 ROW = {
-    "sourceId": "001", "wordId": WORD, "hanzi": "一", "pinyin": "yī",
-    "revisionNo": 2, "assetId": ASSET, "sourceType": "NATIVE",
-    "defaultType": "NATIVE", "status": "VERIFIED", "linked": True,
-    "defaultVerified": True, "reviewStatus": "APPROVED", "rightsStatus": "PENDING",
+    "sourceId": "001",
+    "wordId": WORD,
+    "hanzi": "一",
+    "pinyin": "yī",
+    "revisionNo": 2,
+    "assetId": ASSET,
+    "sourceType": "NATIVE",
+    "defaultType": "NATIVE",
+    "status": "VERIFIED",
+    "linked": True,
+    "defaultVerified": True,
+    "reviewStatus": "APPROVED",
+    "rightsStatus": "PENDING",
 }
 REPORT = {
-    "schemaVersion": "hybrid-verification-1", "runId": RUN,
-    "levelId": LEVEL, "draftId": DRAFT, "fullAcceptance": True,
-    "scopePassed": True, "backendCoverageMatchesMappedScope": True,
-    "totalMapped": 1, "authorized": 1, "verifiedAuthorized": 1, "items": [ROW],
+    "schemaVersion": "hybrid-verification-1",
+    "runId": RUN,
+    "levelId": LEVEL,
+    "draftId": DRAFT,
+    "fullAcceptance": True,
+    "scopePassed": True,
+    "backendCoverageMatchesMappedScope": True,
+    "totalMapped": 1,
+    "authorized": 1,
+    "verifiedAuthorized": 1,
+    "items": [ROW],
 }
 RECONCILED = {"levelId": LEVEL, "draftId": DRAFT, "items": [ITEM]}
 LINK = {"assetId": ASSET, "reading": "yī", "locale": "cmn", "isDefault": True}
@@ -48,10 +68,16 @@ class ReadOnlyClient:
 
     def asset(self, ident):
         return {
-            "id": ident, "format": "MP3", "mediaType": "AUDIO", "status": "READY",
+            "id": ident,
+            "format": "MP3",
+            "mediaType": "AUDIO",
+            "status": "READY",
             "reviewStatus": "APPROVED",
             "rightsStatus": "RESTRICTED" if self.restricted else "PENDING",
-            "sha256": DIGEST, "sizeBytes": 100, "sourceType": "NATIVE", "rowVersion": 2,
+            "sha256": DIGEST,
+            "sizeBytes": 100,
+            "sourceType": "NATIVE",
+            "rowVersion": 2,
         }
 
     def preview_audio_hash(self, ident, size):

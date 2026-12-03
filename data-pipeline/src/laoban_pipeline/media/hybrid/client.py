@@ -63,7 +63,9 @@ class MediaClient(BackendClient):
 
     def preview_hash(self, asset_id: str, size: int) -> str:
         """Stream bounded bytes, without storing a second media copy."""
-        return self._preview_hash(asset_id, size, self.max_media_bytes, self.preview_type)
+        return self._preview_hash(
+            asset_id, size, self.max_media_bytes, self.preview_type
+        )
 
     def preview_audio_hash(self, asset_id: str, size: int) -> str:
         return self._preview_hash(asset_id, size, MAX_AUDIO_BYTES, "audio/mpeg")

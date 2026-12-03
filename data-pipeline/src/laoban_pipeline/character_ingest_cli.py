@@ -205,19 +205,33 @@ def ingest_command(args):
             if action == "verify-coverage":
                 try:
                     result = verify_online(args, plan)
-                except (PipelineError, OSError, ValueError, KeyError, TypeError, KeyboardInterrupt):
-                    write_json(folder / "verify-coverage.json", {
-                        "schemaVersion": "character-coverage-1", "completed": False,
-                        "scopePassed": False, "fullAcceptance": False,
-                        "reason": "Verification interrupted or input/scope invalid; inspect CLI error",
-                    })
+                except (
+                    PipelineError,
+                    OSError,
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    KeyboardInterrupt,
+                ):
+                    write_json(
+                        folder / "verify-coverage.json",
+                        {
+                            "schemaVersion": "character-coverage-1",
+                            "completed": False,
+                            "scopePassed": False,
+                            "fullAcceptance": False,
+                            "reason": "Verification interrupted or input/scope invalid; inspect CLI error",
+                        },
+                    )
                     raise
             else:
                 result = online(args, action, plan)
     write_json(folder / (action + ".json"), result)
     print(f"Character {action}: completed; inspect report {folder}")
     if action == "verify-coverage":
-        print(f"Scope passed: {result['scopePassed']}; full acceptance: {result['fullAcceptance']}")
+        print(
+            f"Scope passed: {result['scopePassed']}; full acceptance: {result['fullAcceptance']}"
+        )
         return 0 if result["scopePassed"] else 1
     return 0
 
@@ -279,7 +293,16 @@ def verify_online(args, plan):
     with CharacterMediaClient(args.base_url) as client:
         authenticate(client)
         return verify_coverage(
-            client, plan, manifest, result, args.input, args.mappings, args.source,
-            args.level_id, args.draft_id, args.context_review, args.task06_report,
+            client,
+            plan,
+            manifest,
+            result,
+            args.input,
+            args.mappings,
+            args.source,
+            args.level_id,
+            args.draft_id,
+            args.context_review,
+            args.task06_report,
             scope=args.scope,
         )

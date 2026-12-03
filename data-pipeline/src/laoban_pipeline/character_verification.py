@@ -39,12 +39,16 @@ def task06_baseline(report, reconciled):
         or report.get("backendCoverageMatchesMappedScope") is not True
         or report.get("levelId") != reconciled["levelId"]
         or report.get("draftId") != reconciled["draftId"]
-        or any(type(report.get(key)) is not int or report[key] != len(words)
-               for key in ("totalMapped", "authorized", "verifiedAuthorized"))
+        or any(
+            type(report.get(key)) is not int or report[key] != len(words)
+            for key in ("totalMapped", "authorized", "verifiedAuthorized")
+        )
         or not isinstance(report.get("items"), list)
         or len(report["items"]) != len(words)
     ):
-        raise PipelineError("Task 06 report must be successful and cover the same draft")
+        raise PipelineError(
+            "Task 06 report must be successful and cover the same draft"
+        )
     uuid_text(report.get("runId"))
     baseline = {}
     for row in report["items"]:
@@ -75,15 +79,21 @@ def task06_baseline(report, reconciled):
 
 def historical_media(client, item, draft, revision):
     media = client.request(
-        "GET", PREFIX + "/words/" + item["wordId"] + "/media",
-        expected=200, params={"draftId": draft, "revisionNo": revision},
+        "GET",
+        PREFIX + "/words/" + item["wordId"] + "/media",
+        expected=200,
+        params={"draftId": draft, "revisionNo": revision},
     )
     if (
         media.get("id") != item["wordId"]
         or media.get("revisionNo") != revision
         or not isinstance(media.get("audio"), list)
         or not isinstance(media.get("images"), list)
-        or any(not isinstance(row, dict) for slot in ("audio", "images") for row in media[slot])
+        or any(
+            not isinstance(row, dict)
+            for slot in ("audio", "images")
+            for row in media[slot]
+        )
     ):
         raise PipelineError("Invalid historical media snapshot")
     return {
@@ -178,7 +188,10 @@ def verify_character(client, hanzi, decision, manifest_item, saved, version):
     if (
         not matches(latest, hanzi, decision["metadata"])
         or not matches(exact, hanzi, decision["metadata"])
-        or any(row.get("id") != ident or row["revisionNo"] != rev for row in (latest, exact))
+        or any(
+            row.get("id") != ident or row["revisionNo"] != rev
+            for row in (latest, exact)
+        )
     ):
         raise PipelineError("Character metadata or pinned revision mismatch")
     media = client.character_media(ident, rev)
@@ -218,9 +231,14 @@ def verify_word(client, item, draft, baseline, desired):
     current = snapshot(client, item, draft)
     word = client.word(item["wordId"], draft)
     if word.get("revisionNo") != current["revision"] or word_links(word) != desired:
-        raise PipelineError("Word character position, reading or pinned revision mismatch")
+        raise PipelineError(
+            "Word character position, reading or pinned revision mismatch"
+        )
     audio = verify_audio(client, item, draft, current, baseline)
-    if snapshot(client, item, draft) != current or client.word(item["wordId"], draft) != word:
+    if (
+        snapshot(client, item, draft) != current
+        or client.word(item["wordId"], draft) != word
+    ):
         raise PipelineError("Word changed during verification")
     return {
         "wordId": item["wordId"],
@@ -232,18 +250,36 @@ def verify_word(client, item, draft, baseline, desired):
     }
 
 
-def verify_coverage(client, plan, manifest, stroke_result, prepared, mappings, source,
-                    level, draft, decisions, audio_report, *, scope="full"):
+def verify_coverage(
+    client,
+    plan,
+    manifest,
+    stroke_result,
+    prepared,
+    mappings,
+    source,
+    level,
+    draft,
+    decisions,
+    audio_report,
+    *,
+    scope="full",
+):
     if scope not in {"sample", "full"}:
         raise PipelineError("Invalid verification scope")
     validation = vocabulary_validation(prepared, plan)
     readings = contextual_decisions(validation, plan, decisions)
     all_chars = {
-        char for row in validation["items"] for char in row["hanzi"] if HAN.fullmatch(char)
+        char
+        for row in validation["items"]
+        for char in row["hanzi"]
+        if HAN.fullmatch(char)
     }
     all_words = {row["sourceId"] for row in validation["items"]}
     all_positions = sum(
-        bool(HAN.fullmatch(char)) for row in validation["items"] for char in row["hanzi"]
+        bool(HAN.fullmatch(char))
+        for row in validation["items"]
+        for char in row["hanzi"]
     )
     full_scope = set(plan["items"]) == all_chars and set(readings) == all_words
     reconciled = reconcile(client, validation, mappings, source, level, draft)
@@ -258,11 +294,17 @@ def verify_coverage(client, plan, manifest, stroke_result, prepared, mappings, s
     for hanzi, decision in sorted(plan["items"].items()):
         try:
             characters[hanzi] = verify_character(
-                client, hanzi, decision, manifest["items"][hanzi], pinned[hanzi],
+                client,
+                hanzi,
+                decision,
+                manifest["items"][hanzi],
+                pinned[hanzi],
                 plan["strokeVersion"],
             )
         except PipelineError as exc:
-            failures.append({"kind": "CHARACTER", "key": hanzi, "reason": failure_reason(exc)})
+            failures.append(
+                {"kind": "CHARACTER", "key": hanzi, "reason": failure_reason(exc)}
+            )
     for item in reconciled["items"]:
         ident = item["sourceId"]
         if ident not in readings:
@@ -271,24 +313,31 @@ def verify_coverage(client, plan, manifest, stroke_result, prepared, mappings, s
             if any(row["hanzi"] not in characters for row in readings[ident]):
                 raise PipelineError("Word references an unverified character")
             words[ident] = verify_word(
-                client, item, draft, baseline[ident], expected_links(readings[ident], pinned)
+                client,
+                item,
+                draft,
+                baseline[ident],
+                expected_links(readings[ident], pinned),
             )
         except PipelineError as exc:
-            failures.append({"kind": "WORD", "key": ident, "reason": failure_reason(exc)})
+            failures.append(
+                {"kind": "WORD", "key": ident, "reason": failure_reason(exc)}
+            )
     coverage = client.coverage(level, draft)
     client.verify_target(level, draft)
     if (
         coverage.get("levelId") != level
         or coverage.get("draftId") != draft
-        or any(type(coverage.get(key)) is not int or coverage[key] < 0 for key in COVERAGE_FIELDS)
+        or any(
+            type(coverage.get(key)) is not int or coverage[key] < 0
+            for key in COVERAGE_FIELDS
+        )
     ):
         raise PipelineError("Invalid live backend coverage response")
     defaults = Counter(row["defaultType"] for row in words.values())
     positions = sum(row["linksVerified"] for row in words.values())
     selected_positions = sum(len(rows) for rows in readings.values())
-    linked_chars = {
-        row["hanzi"] for ident in words for row in readings[ident]
-    }
+    linked_chars = {row["hanzi"] for ident in words for row in readings[ident]}
     expected = {
         "totalWords": len(all_words),
         "wordsWithAudio": len(words),
@@ -301,12 +350,25 @@ def verify_coverage(client, plan, manifest, stroke_result, prepared, mappings, s
     }
     backend_agrees = coverage["totalWords"] == len(all_words) and all(
         coverage[key] == value if full_scope else coverage[key] >= value
-        for key, value in expected.items() if key != "totalWords"
+        for key, value in expected.items()
+        if key != "totalWords"
     )
     if not backend_agrees:
-        failures.append({"kind": "COVERAGE", "key": "draft", "reason": "Aggregate coverage differs from verified items"})
+        failures.append(
+            {
+                "kind": "COVERAGE",
+                "key": "draft",
+                "reason": "Aggregate coverage differs from verified items",
+            }
+        )
     if scope == "full" and not full_scope:
-        failures.append({"kind": "SCOPE", "key": "draft", "reason": "Full scope requires every Han character and word"})
+        failures.append(
+            {
+                "kind": "SCOPE",
+                "key": "draft",
+                "reason": "Full scope requires every Han character and word",
+            }
+        )
     scope_passed = (
         not failures
         and len(characters) == len(plan["items"])
@@ -323,13 +385,28 @@ def verify_coverage(client, plan, manifest, stroke_result, prepared, mappings, s
         "task06ReportChecksum": checksum(baseline_raw),
         "levelId": level,
         "draftId": draft,
-        "expected": {"characters": len(all_chars), "words": len(all_words), "links": all_positions},
-        "selected": {"characters": len(plan["items"]), "words": len(readings), "links": selected_positions},
-        "verified": {"charactersWithMetadataAndStroke": len(characters), "wordsWithLinksAndPreservedAudio": len(words), "links": positions},
+        "expected": {
+            "characters": len(all_chars),
+            "words": len(all_words),
+            "links": all_positions,
+        },
+        "selected": {
+            "characters": len(plan["items"]),
+            "words": len(readings),
+            "links": selected_positions,
+        },
+        "verified": {
+            "charactersWithMetadataAndStroke": len(characters),
+            "wordsWithLinksAndPreservedAudio": len(words),
+            "links": positions,
+        },
         "backendCoverage": coverage,
         "backendCoverageAgrees": backend_agrees,
         "scopePassed": scope_passed,
-        "fullAcceptance": scope == "full" and full_scope and scope_passed and positions == all_positions,
+        "fullAcceptance": scope == "full"
+        and full_scope
+        and scope_passed
+        and positions == all_positions,
         "characters": characters,
         "words": words,
         "failures": failures,
