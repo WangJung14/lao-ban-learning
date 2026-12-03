@@ -20,17 +20,31 @@ public class CharacterController {
             @NotEmpty List<CharacterContent.Reading> readings,@Positive Integer strokeCount,String radical,@NotBlank String meaningVi,String notes){
         CharacterContent content(){return new CharacterContent(traditional,readings,strokeCount,radical,meaningVi,notes);}
     }
-    public record Link(@NotNull UUID characterId,@NotNull @PositiveOrZero Integer position,@NotBlank String reading){}
+    public record Link(@NotNull UUID characterId, @NotNull @PositiveOrZero Integer position,
+            @NotBlank String reading, @Positive Integer expectedCharacterRevisionNo) {}
     public record Links(@NotNull UUID draftId,@NotNull @Positive Integer expectedRevisionNo,@NotEmpty @Size(max=100) List<@NotNull @Valid Link> characters){}
     private UUID actor(Jwt jwt){return UUID.fromString(jwt.getSubject());}
-    @GetMapping("/characters") public ContentPage<CharacterRevision> list(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return service.list(page,size);}
-    @GetMapping("/characters/{id}") public CharacterRevision get(@PathVariable UUID id){return service.get(id);}
-    @PostMapping("/characters") public ResponseEntity<CharacterRevision> create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Write body){return ResponseEntity.status(201).body(service.create(actor(jwt),body.hanzi(),body.content()));}
+    @GetMapping("/characters") public ContentPage<CharacterRevision> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return service.list(actor(jwt),page,size);}
+    @GetMapping("/characters/lookup")
+    public List<CharacterRevision> lookup(@AuthenticationPrincipal Jwt jwt, @RequestParam List<String> hanzi) {
+        return service.lookup(actor(jwt), hanzi);
+    }
+    @GetMapping("/characters/{id}")
+    public CharacterRevision get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                 @RequestParam(required = false) Integer revisionNo) {
+        return revisionNo == null ? service.get(actor(jwt),id) : service.getRevision(actor(jwt), id, revisionNo);
+    }
+    @PostMapping("/characters") public ResponseEntity<CharacterRevision> create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Write body){
+        if (body.expectedRevisionNo() != null) {
+            throw ContentException.invalid("Create does not accept an expected revision");
+        }
+        return ResponseEntity.status(201).body(service.create(actor(jwt),body.hanzi(),body.content()));
+    }
     @PatchMapping("/characters/{id}") public CharacterRevision update(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody Write body){
         if(body.expectedRevisionNo()==null||body.hanzi()!=null)throw ContentException.invalid("Expected revision required; hanzi is immutable");
         return service.update(actor(jwt),id,body.expectedRevisionNo(),body.content());
     }
     @PutMapping("/words/{id}/characters") public WordDraft link(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody Links body){
-        return service.link(actor(jwt),body.draftId(),id,body.expectedRevisionNo(),body.characters().stream().map(x->new CharacterService.Link(x.characterId(),x.position(),x.reading())).toList());
+        return service.link(actor(jwt),body.draftId(),id,body.expectedRevisionNo(),body.characters().stream().map(x->new CharacterService.Link(x.characterId(),x.position(),x.reading(),x.expectedCharacterRevisionNo())).toList());
     }
 }

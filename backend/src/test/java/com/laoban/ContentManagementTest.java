@@ -193,8 +193,18 @@ class ContentManagementTest {
         var word=postAdmin(admin,"words",Map.of("draftId",draft,"hanzi","妈妈","pinyin","māma","meaningVi","Mẹ"),201);String wid=word.get("id").asText();
         var links=Map.of("draftId",draft,"expectedRevisionNo",1,"characters",List.of(Map.of("characterId",cid,"position",0,"reading","mā"),Map.of("characterId",cid,"position",1,"reading","mā")));
         mvc.perform(put("/api/v1/admin/words/"+wid+"/characters").header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(links))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2)).andExpect(jsonPath("$.characters.length()").value(2));
+        var replay = Map.of("draftId", draft, "expectedRevisionNo", 2, "characters", List.of(
+            Map.of("characterId", cid, "position", 1, "reading", "MĀ", "expectedCharacterRevisionNo", 1),
+            Map.of("characterId", cid, "position", 0, "reading", "mā", "expectedCharacterRevisionNo", 1)));
+        mvc.perform(put("/api/v1/admin/words/" + wid + "/characters")
+            .header("Authorization", "Bearer " + admin.token()).contentType("application/json")
+            .content(json.writeValueAsString(replay))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.revisionNo").value(2));
         var update=new HashMap<>(body);update.remove("hanzi");update.put("expectedRevisionNo",1);update.put("meaningVi","Mẹ, má");
         mvc.perform(patch("/api/v1/admin/characters/"+cid).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(update))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(2));
+        mvc.perform(put("/api/v1/admin/words/" + wid + "/characters")
+            .header("Authorization", "Bearer " + admin.token()).contentType("application/json")
+            .content(json.writeValueAsString(replay))).andExpect(status().isConflict());
         mvc.perform(get("/api/v1/admin/words/"+wid).param("draftId",draft).header("Authorization","Bearer "+admin.token())).andExpect(status().isOk()).andExpect(jsonPath("$.characters[0].characterRevisionNo").value(1));
     }
     @Test void restoreCreatesNewRevisionAndCompareShowsChangedFields()throws Exception{
@@ -410,5 +420,31 @@ class ContentManagementTest {
         var body=importBody(draft,List.of(Map.of("hanzi","你好","pinyin","nǐ hǎo","meaning_vi","Invalid"+(char)0+"text")));
         submit(admin,UUID.randomUUID(),body,400);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM content_import_jobs WHERE draft_id=?",Long.class,UUID.fromString(draft))).isZero();
+    }
+
+    @Test
+    void characterLookupRevisionAndDuplicateReadingValidation() throws Exception {
+        var admin = actor("ADMIN");
+        var user = actor("USER");
+        var body = Map.of("hanzi", "𠀀", "readings",
+            List.of(Map.of("pinyin", "hē", "meaningVi", "Synthetic")),
+            "meaningVi", "Synthetic", "strokeCount", 2);
+        String id = postAdmin(admin, "characters", body, 201).get("id").asText();
+        mvc.perform(get("/api/v1/admin/characters/lookup").param("hanzi", "𠀀", "龘")
+            .header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(id));
+        mvc.perform(get("/api/v1/admin/characters/lookup").param("hanzi", "𠀀", "𠀀")
+            .header("Authorization", "Bearer " + admin.token())).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/characters/lookup").param("hanzi", "𠀀")
+            .header("Authorization", "Bearer " + user.token())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/characters/" + id).param("revisionNo", "1")
+            .header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(1));
+        mvc.perform(get("/api/v1/admin/characters/" + id).param("revisionNo", "2")
+            .header("Authorization", "Bearer " + admin.token())).andExpect(status().isNotFound());
+        postAdmin(admin, "characters", Map.of("hanzi", "龘", "meaningVi", "Synthetic",
+            "readings", List.of(Map.of("pinyin", "dá", "meaningVi", "A"),
+                Map.of("pinyin", "DÁ", "meaningVi", "B"))), 400);
     }
 }

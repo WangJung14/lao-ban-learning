@@ -88,9 +88,9 @@ class MediaRevisionCoverageE2EAuditTest {
         UUID img1 = approve(admin, upload(admin, "PNG", "MANUAL", png(0x111111)));
         UUID img2 = approve(admin, upload(admin, "PNG", "MANUAL", png(0x222222)));
         UUID stroke1 = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
-                "{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}".getBytes(StandardCharsets.UTF_8)));
+                syntheticStroke(8), Map.of("hanzi", "学", "sourceVersion", "v1")));
         UUID stroke2 = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
-                "{\"strokes\":[\"M 0 0 L 2 2\"],\"medians\":[[[0,0],[2,2]]]}".getBytes(StandardCharsets.UTF_8)));
+                syntheticStroke(9), Map.of("hanzi", "学", "sourceVersion", "v2")));
 
         var curriculum = call(admin, "POST", PREFIX + "/curriculums",
                 Map.of("code", "RC_" + UUID.randomUUID().toString().substring(0, 8), "name", "RevCov", "version", "1"), 201);
@@ -196,12 +196,18 @@ class MediaRevisionCoverageE2EAuditTest {
                         "readings", List.of(Map.of("pinyin", "shēng", "meaningVi", "Sinh"))), 201);
         UUID chShengId = UUID.fromString(chSheng.get("id").asText());
 
+        UUID wrongHanzi = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
+                syntheticStroke(8), Map.of("hanzi", "国", "sourceVersion", "v1")));
         // Attach audio for both readings + stroke1 -> rev 3
         call(admin, "PUT", ch1Path + "/audio", Map.of("expectedRevisionNo", 1,
                 "items", List.of(
                         Map.of("assetId", nativeAudio, "reading", "xué", "locale", "cmn", "isDefault", true),
                         Map.of("assetId", ttsAudio, "reading", "xiào", "locale", "cmn", "isDefault", true)
                 )), 200);
+        call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,
+                "items", List.of(Map.of("assetId", wrongHanzi, "strokeVersion", "v1"))), 409);
+        call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,
+                "items", List.of(Map.of("assetId", stroke2, "strokeVersion", "v2"))), 409);
         call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,
                 "items", List.of(Map.of("assetId", stroke1, "strokeVersion", "v1"))), 200);
 
@@ -379,6 +385,86 @@ class MediaRevisionCoverageE2EAuditTest {
         System.out.println("QA_EXPLAIN_COVERAGE:\n" + String.join("\n", covPlan));
     }
 
+    @Test
+    void characterAssociationRejectsMediaRestrictedSincePreflightWithoutNewRevision() throws Exception {
+        String admin = token("ADMIN");
+        UUID audio = approve(admin, upload(admin, "MP3", "MANUAL", frames(37)));
+        UUID stroke = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
+            syntheticStroke(1), Map.of("hanzi", "丂", "sourceVersion", "fixture")));
+        var ch = call(admin, "POST", PREFIX + "/characters",
+            Map.of("hanzi", "丂", "strokeCount", 1, "meaningVi", "Synthetic",
+                "readings", List.of(Map.of("pinyin", "kǎo", "meaningVi", "Synthetic"))), 201);
+        String chPath = PREFIX + "/characters/" + ch.get("id").asText();
+        var recording = Map.of("assetId", audio, "reading", "kǎo", "locale", "cmn", "isDefault", true);
+        call(admin, "PUT", chPath + "/audio", Map.of("expectedRevisionNo", 1, "items", List.of(recording)), 200);
+        var curriculum = call(admin, "POST", PREFIX + "/curriculums",
+            Map.of("code", "PRES_" + UUID.randomUUID().toString().substring(0,8),
+                "name", "Preservation fixture", "version", "1"), 201);
+        var level = call(admin, "POST", PREFIX + "/levels",
+            Map.of("curriculumId", curriculum.get("id").asText(), "code", "HSK1",
+                "name", "Preservation fixture", "sortOrder", 1), 201);
+        String draft = level.get("draftId").asText();
+        var word = call(admin, "POST", PREFIX + "/words",
+            Map.of("draftId", draft, "hanzi", "丂", "pinyin", "kǎo", "meaningVi", "Synthetic"), 201);
+        String wordPath = PREFIX + "/words/" + word.get("id").asText();
+        call(admin, "PUT", wordPath + "/audio",
+            Map.of("draftId", draft, "expectedRevisionNo", 1, "items", List.of(recording)), 200);
+        // Deterministic interleaving: preflight reads succeed, then restriction commits before PUT.
+        var beforeWord = call(admin, "GET", wordPath + "/media?draftId=" + draft, null, 200);
+        var beforeChar = call(admin, "GET", chPath + "/media", null, 200);
+        call(admin, "POST", PREFIX + "/media/" + audio + "/rights",
+            Map.of("decision", "RESTRICTED", "reason", "Synthetic concurrent restriction", "expectedRowVersion", 3), 200);
+        call(admin, "PUT", wordPath + "/characters", Map.of("draftId", draft, "expectedRevisionNo", 2,
+            "characters", List.of(Map.of("characterId", ch.get("id").asText(), "position", 0,
+                "reading", "kǎo", "expectedCharacterRevisionNo", 2))), 409);
+        call(admin, "PUT", chPath + "/stroke-data", Map.of("expectedRevisionNo", 2,
+            "items", List.of(Map.of("assetId", stroke, "strokeVersion", "fixture"))), 409);
+        assertThat(call(admin, "GET", wordPath + "/media?draftId=" + draft, null, 200)).isEqualTo(beforeWord);
+        assertThat(call(admin, "GET", chPath + "/media", null, 200)).isEqualTo(beforeChar);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM word_revisions WHERE word_id=?", Integer.class,
+            UUID.fromString(word.get("id").asText()))).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_revisions WHERE character_id=?", Integer.class,
+            UUID.fromString(ch.get("id").asText()))).isEqualTo(2);
+    }
+
+    @Test
+    void characterAudioPreservesEligibleStrokeAndRejectsRestrictedStrokeWithoutRevision() throws Exception {
+        String admin = token("ADMIN");
+        UUID stroke = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
+            syntheticStroke(2), Map.of("hanzi", "丆", "sourceVersion", "fixture")));
+        UUID audio = approve(admin, upload(admin, "MP3", "MANUAL", frames(38)));
+        var ch = call(admin, "POST", PREFIX + "/characters",
+            Map.of("hanzi", "丆", "strokeCount", 2, "meaningVi", "Synthetic",
+                "readings", List.of(Map.of("pinyin", "hǎn", "meaningVi", "Synthetic"))), 201);
+        UUID id = UUID.fromString(ch.get("id").asText());
+        String path = PREFIX + "/characters/" + id;
+        var strokeMedia = call(admin, "PUT", path + "/stroke-data",
+            Map.of("expectedRevisionNo", 1,
+                "items", List.of(Map.of("assetId", stroke, "strokeVersion", "fixture"))), 200);
+        var recording = Map.of("assetId", audio, "reading", "hǎn", "locale", "cmn", "isDefault", true);
+        var before = call(admin, "PUT", path + "/audio",
+            Map.of("expectedRevisionNo", 2, "items", List.of(recording)), 200);
+        assertThat(before.get("strokeData")).isEqualTo(strokeMedia.get("strokeData"));
+        assertThat(before.get("revisionNo").asInt()).isEqualTo(3);
+        call(admin, "POST", PREFIX + "/media/" + stroke + "/rights",
+            Map.of("decision", "RESTRICTED", "reason", "Synthetic restriction",
+                "expectedRowVersion", 3), 200);
+        // Even explicit removal of audio must not silently remove the other slot.
+        call(admin, "PUT", path + "/audio",
+            Map.of("expectedRevisionNo", 3, "items", List.of()), 409);
+        call(admin, "PUT", path + "/audio",
+            Map.of("expectedRevisionNo", 3, "items", List.of(recording)), 409);
+        assertThat(call(admin, "GET", path + "/media", null, 200)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_revisions WHERE character_id=?",
+            Integer.class, id)).isEqualTo(3);
+        // Explicitly replacing/removing the restricted slot itself is still possible.
+        var repaired = call(admin, "PUT", path + "/stroke-data",
+            Map.of("expectedRevisionNo", 3, "items", List.of()), 200);
+        assertThat(repaired.get("strokeData").isEmpty()).isTrue();
+        assertThat(repaired.get("audio")).isEqualTo(before.get("audio"));
+        assertThat(repaired.get("revisionNo").asInt()).isEqualTo(4);
+    }
+
     private byte[] generateFfmpegMp3() throws Exception {
         Path out = ROOT.resolve("qa-ffmpeg-e2e.mp3");
         try {
@@ -399,7 +485,18 @@ class MediaRevisionCoverageE2EAuditTest {
         return null;
     }
 
+    private byte[] syntheticStroke(int count) throws Exception {
+        return json.writeValueAsBytes(Map.of(
+            "strokes", java.util.Collections.nCopies(count, "M 0 0 L 1 1"),
+            "medians", java.util.Collections.nCopies(count, List.of(List.of(0, 0), List.of(1, 1)))));
+    }
+
     private UUID upload(String token, String format, String sourceType, byte[] bytes) throws Exception {
+        return upload(token, format, sourceType, bytes, Map.of());
+    }
+
+    private UUID upload(String token, String format, String sourceType, byte[] bytes,
+                        Map<String, Object> provenance) throws Exception {
         var decl = Map.of(
                 "format", format,
                 "sizeBytes", bytes.length,
@@ -408,7 +505,7 @@ class MediaRevisionCoverageE2EAuditTest {
                 "provider", "qa-e2e",
                 "sourceReference", "e2e-" + UUID.randomUUID(),
                 "licenseReference", "internal-qa",
-                "provenance", Map.of()
+                "provenance", provenance
         );
         String initResp = mvc.perform(post(PREFIX + "/media/uploads")
                 .header("Authorization", "Bearer " + token)

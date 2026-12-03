@@ -316,6 +316,40 @@ class HybridCheckpoint:
             if cursor.rowcount != 1:
                 raise PipelineError("Missing association intent")
 
+    def metadata_identity(self, ident: str):
+        # Only character metadata checkpoints use this additional table.
+        self.db.execute(
+            """CREATE TABLE IF NOT EXISTS character_metadata_identity (
+                source_id TEXT PRIMARY KEY REFERENCES hybrid_associations(source_id),
+                character_id TEXT NOT NULL, revision INTEGER NOT NULL
+            )"""
+        )
+        row = self.db.execute(
+            "SELECT character_id,revision FROM character_metadata_identity WHERE source_id=?",
+            (ident,),
+        ).fetchone()
+        return (
+            None if row is None else (uuid_text(row["character_id"]), row["revision"])
+        )
+
+    def metadata_verified(self, ident: str, character_id: str, revision: int):
+        character_id = uuid_text(character_id)
+        with self.db:
+            prior = self.metadata_identity(ident)
+            if prior is not None and prior != (character_id, revision):
+                raise PipelineError("Verified character identity changed")
+            self.db.execute(
+                """INSERT INTO character_metadata_identity VALUES (?,?,?)
+                   ON CONFLICT(source_id) DO NOTHING""",
+                (ident, character_id, revision),
+            )
+            cursor = self.db.execute(
+                "UPDATE hybrid_associations SET verified_revision=? WHERE source_id=?",
+                (revision, ident),
+            )
+            if cursor.rowcount != 1:
+                raise PipelineError("Missing metadata intent")
+
     def clear_failure(self, ident: str) -> None:
         with self.db:
             self.db.execute(

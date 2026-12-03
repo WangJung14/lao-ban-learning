@@ -190,15 +190,18 @@ class MediaUploadApiTest {
         assertThat(updated.get("revisionNo").asInt()).isEqualTo(4);
         assertThat(repository.wordLinks(UUID.fromString(wordId),4)).hasSize(2);
         var character=call(admin,"POST",prefix+"/characters",Map.of("hanzi","龥","readings",
-            java.util.List.of(Map.of("pinyin","yù","meaningVi","Synthetic")),"meaningVi","Synthetic"),201);
+            java.util.List.of(Map.of("pinyin","yù","meaningVi","Synthetic")),"meaningVi","Synthetic","strokeCount",1),201);
         String charId=character.get("id").asText(),charPath=prefix+"/characters/"+charId;
         call(admin,"PUT",charPath+"/audio",Map.of("expectedRevisionNo",1,"items",java.util.List.of(
             Map.of("assetId",audio,"reading","yù","locale","cmn","isDefault",true))),200);
+        call(admin,"PUT",charPath+"/stroke-data",Map.of("expectedRevisionNo",2,"items",java.util.List.of(
+            Map.of("assetId",stroke,"strokeVersion","wrong-version"))),409);
+        assertThat(repository.characterLinks(UUID.fromString(charId),2)).hasSize(1);
         var charMedia=call(admin,"PUT",charPath+"/stroke-data",Map.of("expectedRevisionNo",2,"items",java.util.List.of(
             Map.of("assetId",stroke,"strokeVersion","fixture"))),200);
         assertThat(charMedia.get("audio").size()).isEqualTo(1);
         var editedCharacter=call(admin,"PATCH",charPath,Map.of("expectedRevisionNo",3,"readings",
-            java.util.List.of(Map.of("pinyin","yù","meaningVi","Edited synthetic")),"meaningVi","Edited synthetic"),200);
+            java.util.List.of(Map.of("pinyin","yù","meaningVi","Edited synthetic")),"meaningVi","Edited synthetic","strokeCount",1),200);
         assertThat(editedCharacter.get("revisionNo").asInt()).isEqualTo(4);
         assertThat(repository.characterLinks(UUID.fromString(charId),4)).hasSize(2);
         call(admin,"PUT",wordPath+"/characters",Map.of("draftId",draft,"expectedRevisionNo",4,"characters",
@@ -230,6 +233,9 @@ class MediaUploadApiTest {
     private UUID uploadFixture(String admin,byte[] bytes,String format,String source,String reference)throws Exception{
         var declaration=new java.util.HashMap<>(declaration(bytes,reference));
         declaration.put("format",format);declaration.put("sourceType",source);
+        if (format.equals("HANZI_WRITER_JSON")) {
+            declaration.put("provenance", Map.of("hanzi", "龥", "sourceVersion", "fixture"));
+        }
         UUID id=UUID.fromString(init(admin,UUID.randomUUID(),declaration,201).get("id").asText());
         stage(admin,id,bytes,200);
         return UUID.fromString(complete(admin,id,200).get("assetId").asText());

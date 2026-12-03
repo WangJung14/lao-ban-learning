@@ -7,6 +7,12 @@ import com.laoban.media.application.model.MediaRecords.*;
 import com.laoban.media.application.model.RevisionMediaView.*;
 import com.laoban.media.application.port.in.MediaAssociationService;
 import com.laoban.media.application.port.out.MediaRepository;
+import com.laoban.media.application.port.out.MediaStorage;
+import com.laoban.media.application.port.out.MediaUploadCodec;
+import com.laoban.media.application.port.out.MediaProvenanceReader;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import com.laoban.media.domain.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -23,10 +29,42 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
     private final RevisionAssembly content;
     private final AuditService audit;
 
-    public MediaAssociationServiceImpl(MediaRepository media, RevisionAssembly content, AuditService audit) {
+    private final MediaStorage storage;
+    private final MediaUploadCodec codec;
+    private final MediaProvenanceReader provenance;
+
+    public MediaAssociationServiceImpl(MediaRepository media, RevisionAssembly content, AuditService audit,
+            MediaStorage storage, MediaUploadCodec codec, MediaProvenanceReader provenance) {
         this.media = media;
         this.content = content;
         this.audit = audit;
+        this.storage = storage;
+        this.codec = codec;
+        this.provenance = provenance;
+    }
+
+    private void validateStroke(AssetRow asset, Stroke stroke, RevisionAssembly.StrokeTarget target) {
+        Map<String, Object> evidence = provenance.read(asset.declaration().provenanceJson());
+        if (!target.hanzi().equals(evidence.get("hanzi"))
+                || !stroke.strokeVersion().equals(evidence.get("sourceVersion"))) {
+            throw conflict("Stroke provenance does not match character or source version");
+        }
+        if (target.strokeCount() == null) {
+            throw conflict("Character stroke count must be known before linking");
+        }
+        var object = asset.object().object();
+        try (var input = storage.open(object.key())) {
+            byte[] bytes = input.readNBytes((int) object.sizeBytes() + 1);
+            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            if (bytes.length != object.sizeBytes() || !digest.equals(object.key().sha256())) {
+                throw new IOException("Stored stroke integrity mismatch");
+            }
+            if (codec.strokeCount(bytes) != target.strokeCount()) {
+                throw conflict("Stroke count does not match character revision");
+            }
+        } catch (IOException | NoSuchAlgorithmException failure) {
+            throw new MediaException(MediaException.Kind.UNAVAILABLE, "Stroke bytes unavailable or corrupt");
+        }
     }
 
     private static MediaException invalid(String m){return new MediaException(MediaException.Kind.INVALID,m);}
@@ -159,9 +197,13 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
             stroke.forEach(l -> ids.add(l.assetId()));
             var assets = lockAssets(ids);
             audio.forEach(l -> require(assets, l.assetId(), MediaType.AUDIO));
-            stroke.forEach(l -> require(assets, l.assetId(), MediaType.STROKE_DATA));
+            for (var item : stroke) {
+                require(assets, item.assetId(), MediaType.STROKE_DATA);
+                validateStroke(assets.get(item.assetId()), item, content.strokeTarget(id, expected));
+            }
             for (var l : old) {
-                if (l.mediaType() != slot && eligible(assets, l.assetId(), l.mediaType())) {
+                if (l.mediaType() != slot) {
+                    require(assets, l.assetId(), l.mediaType());
                     media.insertCharacterLink(new CharacterLink(UUID.randomUUID(), id, revision, l.assetId(),
                         l.mediaType(), l.reading(), l.locale(), l.isDefault(), l.strokeVersion()));
                 }

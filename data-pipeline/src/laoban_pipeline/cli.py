@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
+from .character_cli import add_character_commands, character_command
 from .checkpoint import Checkpoint
 from .client import BackendClient, uuid_text
 from .dataset import PipelineError
@@ -58,6 +59,7 @@ def parser() -> argparse.ArgumentParser:
     status.add_argument(
         "--checkpoint", type=Path, default=Path(".pipeline/state.sqlite")
     )
+    add_character_commands(commands)
     add_media_commands(commands)
     return root
 
@@ -232,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         "status": status_command,
         "source-map": source_map_command,
         "media": media_command,
+        "character": character_command,
     }
     try:
         if hasattr(args, "poll_timeout") and not 0 < args.poll_timeout <= 3600:

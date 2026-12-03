@@ -4,6 +4,7 @@ import com.laoban.media.application.model.MediaRecords.*;
 import com.laoban.content.application.port.out.RevisionMediaInheritance;
 import com.laoban.media.application.port.out.MediaRepository;
 import com.laoban.media.domain.MediaType;
+import com.laoban.media.domain.MediaException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,21 @@ public class RevisionMediaInheritanceImpl implements RevisionMediaInheritance {
             repository.insertWordLink(new WordLink(UUID.randomUUID(),word,to,link.assetId(),link.mediaType(),
                 link.reading(),link.locale(),link.isDefault(),link.position(),link.altText()));
     }
+    @Override @Transactional(propagation=Propagation.MANDATORY)
+    public void copyWordPreservingAll(UUID word, int from, int to) {
+        var links = repository.wordLinks(word, from);
+        var eligible = eligible(links.stream().map(WordLink::assetId).toList());
+        if (links.stream().anyMatch(link -> !eligible.contains(link.assetId()))) {
+            throw new MediaException(MediaException.Kind.CONFLICT,
+                "Existing word media is no longer eligible; resolve explicitly before linking characters");
+        }
+        for (var link : links) {
+            repository.insertWordLink(new WordLink(UUID.randomUUID(), word, to, link.assetId(),
+                link.mediaType(), link.reading(), link.locale(), link.isDefault(),
+                link.position(), link.altText()));
+        }
+    }
+
     @Override @Transactional(propagation=Propagation.MANDATORY)
     public void copyCharacter(UUID id,int from,int to,Set<String> readings,boolean keepStroke){
         var links=repository.characterLinks(id,from).stream().filter(l->l.mediaType()==MediaType.AUDIO

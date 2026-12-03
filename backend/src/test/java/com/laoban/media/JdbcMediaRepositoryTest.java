@@ -231,4 +231,30 @@ class JdbcMediaRepositoryTest {
         return new MediaDeclaration(new StoredObject(new StorageKey(format, hash), 100),
             MediaDeclaration.SourceType.NATIVE, "synthetic", reference, "internal-fixture", provenance);
     }
+
+    @Test
+    void characterLinksOnlyAssembledInCreatingTransaction() {
+        UUID word = UUID.randomUUID(), character = UUID.randomUUID();
+        jdbc.update("INSERT INTO characters(id,hanzi) VALUES (?,'𠀀')", character);
+        jdbc.update("""
+            INSERT INTO character_revisions(character_id,revision_no,readings,meaning_vi,created_by)
+            VALUES (?,1,'[{"pinyin":"hē","meaningVi":"Synthetic"}]'::jsonb,'Synthetic',?)
+            """, character, ADMIN);
+        jdbc.update("INSERT INTO words(id) VALUES (?)", word);
+        String link = """
+            INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading)
+            VALUES (?,1,?,?,1,'hē')
+            """;
+        transaction.executeWithoutResult(status -> {
+            jdbc.update("""
+                INSERT INTO word_revisions(word_id,revision_no,hanzi,pinyin,meaning_vi,search_hanzi,search_pinyin,search_meaning)
+                VALUES (?,1,'𠀀𠀀','hē hē','Synthetic','𠀀𠀀','hehe','synthetic')
+                """, word);
+            jdbc.update(link, word, 0, character);
+        });
+        assertThatThrownBy(() -> jdbc.update(link, word, 1, character))
+            .isInstanceOf(DataAccessException.class).hasMessageContaining("sealed");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM word_character_links WHERE word_id=?", Integer.class, word))
+            .isEqualTo(1);
+    }
 }

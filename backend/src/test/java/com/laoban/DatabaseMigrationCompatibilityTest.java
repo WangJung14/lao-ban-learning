@@ -26,7 +26,7 @@ class DatabaseMigrationCompatibilityTest {
     private static final UUID RELEASE_ID = UUID.fromString("20000000-0000-4000-8000-000000000005");
 
     @Test
-    void upgradesExistingV7IdentityAndPublishedCatalogToV19WithoutChangingPublicBehavior() {
+    void upgradesExistingV7IdentityAndPublishedCatalogToV20WithoutChangingPublicBehavior() {
         try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")) {
             postgres.start();
             var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -61,7 +61,38 @@ class DatabaseMigrationCompatibilityTest {
             assertThat(catalog.topics(LEVEL_ID)).isEqualTo(topicsBefore);
             assertThat(catalog.words(new CatalogSearch("", LEVEL_ID, null, 0, 20))).isEqualTo(wordsBefore);
             assertThat(catalog.detail(WORD_ID)).isEqualTo(detailBefore);
-            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("19");
+            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("20");
+        }
+    }
+
+    @Test
+    void upgradeFromV19PreservesHistoricalCharacterLinksAndSealsOldRevisions() {
+        try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")) {
+            postgres.start();
+            var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            var jdbc = new JdbcTemplate(dataSource);
+            migrate(dataSource, "7");
+            seedV7Data(jdbc);
+            migrate(dataSource, "19");
+            UUID character = UUID.randomUUID();
+            jdbc.update("INSERT INTO characters(id,hanzi) VALUES (?,'学')", character);
+            jdbc.update("""
+                INSERT INTO character_revisions(character_id,revision_no,readings,meaning_vi,created_by)
+                VALUES (?,1,'[{"pinyin":"xué","meaningVi":"Synthetic"}]'::jsonb,'Synthetic',?)
+                """, character, USER_ID);
+            // Legacy link was inserted before V20, including a case-variant reading.
+            jdbc.update("""
+                INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading)
+                VALUES (?,1,0,?,1,'XUÉ')
+                """, WORD_ID, character);
+            migrate(dataSource, null);
+            assertThat(jdbc.queryForObject("SELECT reading FROM word_character_links WHERE word_id=?", String.class, WORD_ID)).isEqualTo("XUÉ");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading)
+                VALUES (?,1,1,?,1,'xué')
+                """, WORD_ID, character)).isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .hasMessageContaining("sealed");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM word_character_links WHERE word_id=?", Integer.class, WORD_ID)).isEqualTo(1);
         }
     }
 
