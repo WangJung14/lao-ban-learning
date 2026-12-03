@@ -1,0 +1,77 @@
+# Character ingestion — Task 07.06–07.09
+
+Status: implementation; requires green CI, independent QA and real Windows acceptance.
+All commands from data-pipeline. Use private local inputs; do not commit raw data, permissions, review files, credentials, reports or checkpoints.
+
+## Safety
+- Keep existing Task 04 source mapping export, 504 hybrid audio assets and Task 06 checkpoint unchanged.
+- No SQL writes, no automatic approval, no database reset.
+- Use distinct checkpoints under .pipeline/character-state/ for metadata, strokes and word links. Re-run the same command with the same input/decisions/checkpoint and a new report directory on interruption. Never delete a checkpoint to resolve conflict.
+- Parent report/checkpoint folders must exist. Output directory must be new and outside input directories.
+- First use a selected sample (5 characters, then 20–30, then full scope). For sample review files remove unselected rows. New scope requires new checkpoint. Already exact matching data is reused; differing existing links are blocked.
+- All online commands authenticate an ADMIN at loopback URL and verify the active managed level/draft.
+- Rights PENDING is not legal permission. Storage authorization and quality review are separate.
+
+## Command sequence
+
+1. Run extract, index-sources and enrich following CHARACTER_PHASE_1_GUIDE.md.
+2. Use character metadata-review-template --input PREPARED --index INDEX --output NEW_REPORT.
+3. Review each selected row in metadata-review-template.json; set approved=true only after checking sources, fill evidence, all metadata fields, exact readings and stroke count. No invented Vietnamese meanings. expectedRevisionNo=null allows create or exact reuse; explicit existing revision required for update. Existing character media blocks automatic metadata update.
+4. Common arguments: --input PREPARED --index INDEX --metadata-review REVIEW_JSON. Use these on all following commands. Run character review-plan COMMON --output NEW_REPORT to obtain planFingerprint.
+5. Create storage permissions JSON (schema below). Run character stroke-preflight COMMON --strokes HANZI_WRITER_DATA_DIR --storage-permissions PERMISSIONS --output NEW_MANIFEST_DIR. Validated bytes are copied to strokes/<sha256>.json; no network.
+6. Create metadata checkpoint path and run character import-metadata COMMON --level-id LEVEL --draft-id DRAFT --checkpoint METADATA.sqlite --output NEW_REPORT.
+7. Add --manifest NEW_MANIFEST_DIR/manifest.json --storage-permissions PERMISSIONS to COMMON for media commands. Run character upload-strokes COMMON --level-id LEVEL --draft-id DRAFT --checkpoint STROKES.sqlite --output NEW_REPORT.
+8. Run character stroke-review-export with same media arguments/checkpoint. Review each actual asset. Submit explicit decisions with character stroke-review-apply ... --decisions DECISIONS_JSON. Decision format matches hybrid-review-decisions-1; sourceId is Han character and runId from export. No auto-approve. Expected row version must match. Review and optional rights decisions are separate slots.
+9. Run character associate-strokes with same stroke checkpoint. Save associate-strokes.json; it contains pinned revisions and asset IDs.
+10. Run character context-review-template with original COMMON (no media flags). For each selected word independently review all Han codepoint positions, including repeated Han and polyphonic readings. Edit context-review-template.json; remove unselected words, set approved=true only after review.
+11. Run character associate-words with media COMMON, --level-id LEVEL --draft-id DRAFT --checkpoint WORD_LINKS.sqlite --output NEW_REPORT --stroke-result ASSOCIATE_STROKES_JSON --mappings TASK04_SOURCE_MAPPING --source hanzii-hsk1 --context-review CONTEXT_REVIEW_JSON.
+12. Use character ingest-status --checkpoint CHECKPOINT to inspect local progress. Local snapshot is not full acceptance. Task 07.10 must independently verify actual backend coverage and preservation of audio.
+
+## Storage permissions schema (synthetic example; not real permission)
+
+```json
+{
+  "schemaVersion": "character-stroke-storage-1",
+  "planFingerprint": "<from review-plan.json>",
+  "items": {
+    "一": {
+      "allowStorage": true,
+      "sha256": "<from indexed source evidence>",
+      "sourceReference": "<exact upstream reference>",
+      "licenseReference": "<reviewed license reference>",
+      "evidence": "<record actual permission evidence>"
+    }
+  }
+}
+```
+
+Do not copy placeholders as approval. Manifest is revalidated against original permission file, reviewed metadata, source evidence, SHA-256 and bounded SVG/median profile before API operations. Source authenticity and actual glyph shape require human/source review.
+
+## Asset decisions schema
+```json
+{
+  "schemaVersion": "hybrid-review-decisions-1",
+  "runId": "<from stroke-review-export>",
+  "items": [
+    {
+      "sourceId": "一",
+      "assetId": "<verified UUID>",
+      "sha256": "<verified SHA256>",
+      "slot": "review",
+      "decision": "APPROVED",
+      "expectedRowVersion": 1,
+      "reason": "<actual quality review>",
+      "evidence": "<actual evidence>"
+    }
+  ]
+}
+```
+
+For rights decisions use slot rights and CLEARED or RESTRICTED, with current rowVersion after re-export. Review rejection blocks association.
+
+## Development checks
+python -m ruff check .
+python -m ruff format --check .
+python -m unittest discover -s tests -v
+
+Backend mvn -B verify. No claim of full real dataset acceptance until evidence exists.

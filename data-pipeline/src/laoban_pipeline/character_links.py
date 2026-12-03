@@ -85,8 +85,10 @@ def contextual_decisions(validation, plan, path):
             candidates = plan["items"][char]["metadata"]["readings"]
             if value not in {entry["pinyin"] for entry in candidates}:
                 raise PipelineError("Context reading absent from reviewed metadata")
-            reviewed_text(reading.get("evidence"), 2000, "context evidence")
-            readings[position] = {"position": position, "hanzi": char, "reading": value}
+            evidence = reviewed_text(reading.get("evidence"), 2000, "context evidence")
+            readings[position] = {
+                "position": position, "hanzi": char, "reading": value, "evidence": evidence
+            }
         if set(readings) != set(expected):
             raise PipelineError("Every Han position requires an explicit reviewed reading")
         result[source_id] = [readings[i] for i in sorted(readings)]
@@ -223,6 +225,7 @@ def associate_words(client, store, plan, manifest, stroke_result, prepared, mapp
         mappingChecksum=reconciled["mappingChecksum"],
         sourceName=source,
         strokeFingerprint=fingerprint(stroke_result),
+        contextFingerprint=fingerprint(readings),
     )
     results = {}
     for source_id, item in sorted(items.items()):

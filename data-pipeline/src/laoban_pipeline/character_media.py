@@ -15,14 +15,6 @@ class CharacterMediaClient(CharacterClient, MediaClient):
     media_type = "STROKE_DATA"
     preview_type = "application/json"
 
-    def character_media(self, ident, revision=None):
-        return self.request(
-            "GET",
-            PREFIX + "/characters/" + uuid_text(ident) + "/media",
-            expected=200,
-            params={} if revision is None else {"revisionNo": revision},
-        )
-
     def replace_stroke(self, ident, revision, items):
         return self.request(
             "PUT",
