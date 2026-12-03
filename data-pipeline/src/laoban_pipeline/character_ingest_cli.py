@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from .character_analysis import analyze
+from .character_curation import curate, prefill_context
 from .character_enrichment import enrich
 from .character_import import CharacterClient, import_metadata, prepare_review
 from .character_links import associate_words, vocabulary_validation
@@ -21,8 +22,9 @@ from .characters import HAN
 from .dataset import PipelineError
 from .media.hybrid.checkpoint import HybridCheckpoint, fingerprint
 from .media.hybrid.cli import report_directory
-from .media.hybrid.manifest import ordinary_path
+from .media.hybrid.manifest import checksum, ordinary_path
 from .media.hybrid.review import review_apply
+from .payloads import parse_prepared
 from .reader import read_json
 from .reports import write_json
 
@@ -41,6 +43,8 @@ MEDIA = ONLINE - {"import-metadata"}
 def add_ingest_commands(actions):
     for action in (
         "metadata-review-template",
+        "curate-candidates",
+        "prefill-context",
         "review-plan",
         "stroke-preflight",
         "context-review-template",
@@ -50,8 +54,12 @@ def add_ingest_commands(actions):
         command.add_argument("--input", type=Path, required=True)
         command.add_argument("--index", type=Path, required=True)
         command.add_argument("--output", type=Path, required=True)
-        if action != "metadata-review-template":
+        if action not in {"metadata-review-template", "curate-candidates"}:
             command.add_argument("--metadata-review", type=Path, required=True)
+        if action == "curate-candidates":
+            command.add_argument("--glossary", type=Path)
+        if action == "prefill-context":
+            command.add_argument("--candidates", type=Path, required=True)
         if action == "stroke-preflight":
             command.add_argument("--strokes", type=Path, required=True)
         if action == "stroke-preflight" or action in MEDIA:
@@ -83,7 +91,10 @@ def add_ingest_commands(actions):
 def metadata_template(args):
     inventory = analyze(ordinary_path(args.input))
     _, index = read_json(ordinary_path(args.index))
-    report = enrich(inventory, index)
+    return template_from_report(enrich(inventory, index))
+
+
+def template_from_report(report):
     rows = []
     for item in report["characters"]:
         candidate = item["metadataCandidates"]
@@ -179,6 +190,8 @@ def ingest_command(args):
         "mappings",
         "context_review",
         "task06_report",
+        "glossary",
+        "candidates",
     ):
         value = getattr(args, name, None)
         if value is not None:
@@ -188,6 +201,35 @@ def ingest_command(args):
         if args.output.absolute().is_relative_to(root):
             raise PipelineError("Output must be outside stroke source directory")
     folder = report_directory(args.output, *inputs)
+    if action == "curate-candidates":
+        inventory = analyze(ordinary_path(args.input))
+        _, index = read_json(ordinary_path(args.index))
+        report = enrich(inventory, index)
+        raw, document = read_json(ordinary_path(args.input))
+        if checksum(raw) != report["preparedChecksum"]:
+            raise PipelineError("Prepared dataset changed during curation")
+        _, records, _ = parse_prepared(document)
+        glossary = {
+            "schemaVersion": "character-curation-glossary-1",
+            "enrichmentFingerprint": fingerprint(report),
+            "items": {},
+        }
+        if args.glossary:
+            _, glossary = read_json(ordinary_path(args.glossary))
+        try:
+            metadata, context, summary = curate(
+                records, report, template_from_report(report), glossary
+            )
+        except (KeyError, TypeError, AttributeError, ValueError, RecursionError):
+            raise PipelineError("Invalid curation input structure") from None
+        for name, value in (
+            ("metadata-candidates.json", metadata),
+            ("context-candidates.json", context),
+            ("curation-summary.json", summary),
+        ):
+            write_json(folder / name, value)
+        print(f"Character candidates: {summary['characters']}; proposed positions: {summary['proposedPositions']}; no approvals or backend writes")
+        return 0
     if action == "verify-coverage":
         try:
             plan = prepare_review(args.input, args.index, args.metadata_review)
@@ -224,6 +266,12 @@ def ingest_command(args):
             result = {"planFingerprint": fingerprint(plan), **plan}
         elif action == "context-review-template":
             result = context_template(args, plan)
+        elif action == "prefill-context":
+            _, candidates = read_json(ordinary_path(args.candidates))
+            try:
+                result = prefill_context(context_template(args, plan), candidates, plan["preparedChecksum"])
+            except (KeyError, TypeError, AttributeError, ValueError, RecursionError):
+                raise PipelineError("Invalid contextual candidate structure") from None
         elif action == "stroke-preflight":
             result = preflight(plan, args.strokes, args.storage_permissions, folder)
             write_json(folder / "manifest.json", result)
