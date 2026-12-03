@@ -16,6 +16,7 @@ from laoban_pipeline.character_media import (
 )
 from laoban_pipeline.character_sources import build_index
 from laoban_pipeline.character_stroke import load_manifest, preflight
+from laoban_pipeline.character_verification import verify_coverage
 from laoban_pipeline.client import UncertainRequest
 from laoban_pipeline.dataset import PipelineError
 from laoban_pipeline.media.hybrid.checkpoint import HybridCheckpoint, fingerprint
@@ -258,4 +259,17 @@ def character_smoke(root, prepared, mappings, level, draft, base_url):
             )
         coverage = client.coverage(level, draft)
         require(coverage["charactersWithStroke"] == 3, "Stroke coverage differs")
+        verification_args = (
+            client, plan, manifest, strokes, prepared, mappings, "synthetic-ci",
+            level, draft, context, root / "hybrid-verify" / "coverage.json",
+        )
+        report = verify_coverage(*verification_args)
+        require(report["fullAcceptance"], "Independent coverage verification failed")
+        require(report["verified"]["links"] == 4, "Verified link count differs")
+        sample = verify_coverage(*verification_args, scope="sample")
+        require(sample["scopePassed"] and not sample["fullAcceptance"], "Sample must not be full acceptance")
+        with patch.object(client, "preview_audio_hash", return_value="0" * 64):
+            corrupt = verify_coverage(*verification_args)
+            require(not corrupt["fullAcceptance"] and not corrupt["scopePassed"], "Corrupt audio must fail acceptance")
+        print("REAL CHARACTER COVERAGE PASSED: historical audio, exact links, full/sample gate, corrupt audio rejection")
     print("REAL CHARACTER SMOKE PASSED: metadata, stroke review, resume, links, audio")

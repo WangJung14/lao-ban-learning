@@ -16,6 +16,7 @@ from .character_media import (
     upload_strokes,
 )
 from .character_stroke import load_manifest, preflight
+from .character_verification import verify_coverage
 from .characters import HAN
 from .dataset import PipelineError
 from .media.hybrid.checkpoint import HybridCheckpoint, fingerprint
@@ -32,6 +33,7 @@ ONLINE = {
     "stroke-review-apply",
     "associate-strokes",
     "associate-words",
+    "verify-coverage",
 }
 MEDIA = ONLINE - {"import-metadata"}
 
@@ -60,16 +62,20 @@ def add_ingest_commands(actions):
             command.add_argument("--base-url", default="http://127.0.0.1:8080")
             command.add_argument("--level-id", required=True)
             command.add_argument("--draft-id", required=True)
-            command.add_argument("--checkpoint", type=Path, required=True)
+            if action != "verify-coverage":
+                command.add_argument("--checkpoint", type=Path, required=True)
         if action == "upload-strokes":
             command.add_argument("--retry-terminal", action="store_true")
         if action == "stroke-review-apply":
             command.add_argument("--decisions", type=Path, required=True)
-        if action == "associate-words":
+        if action in {"associate-words", "verify-coverage"}:
             command.add_argument("--stroke-result", type=Path, required=True)
             command.add_argument("--mappings", type=Path, required=True)
             command.add_argument("--source", required=True)
             command.add_argument("--context-review", type=Path, required=True)
+        if action == "verify-coverage":
+            command.add_argument("--task06-report", type=Path, required=True)
+            command.add_argument("--scope", choices=("sample", "full"), default="full")
     status = actions.add_parser("ingest-status")
     status.add_argument("--checkpoint", type=Path, required=True)
 
@@ -172,6 +178,7 @@ def ingest_command(args):
         "stroke_result",
         "mappings",
         "context_review",
+        "task06_report",
     ):
         value = getattr(args, name, None)
         if value is not None:
@@ -195,9 +202,23 @@ def ingest_command(args):
             print(f"Stroke preflight: {len(result['items'])}; no backend writes")
             return 0
         else:
-            result = online(args, action, plan)
+            if action == "verify-coverage":
+                try:
+                    result = verify_online(args, plan)
+                except (PipelineError, OSError, ValueError, KeyError, TypeError, KeyboardInterrupt):
+                    write_json(folder / "verify-coverage.json", {
+                        "schemaVersion": "character-coverage-1", "completed": False,
+                        "scopePassed": False, "fullAcceptance": False,
+                        "reason": "Verification interrupted or input/scope invalid; inspect CLI error",
+                    })
+                    raise
+            else:
+                result = online(args, action, plan)
     write_json(folder / (action + ".json"), result)
     print(f"Character {action}: completed; inspect report {folder}")
+    if action == "verify-coverage":
+        print(f"Scope passed: {result['scopePassed']}; full acceptance: {result['fullAcceptance']}")
+        return 0 if result["scopePassed"] else 1
     return 0
 
 
@@ -250,3 +271,15 @@ def online(args, action, plan):
         if action == "associate-strokes":
             return associate_strokes(client, store, plan, manifest, level, draft)
         raise PipelineError("Unsupported character action")
+
+
+def verify_online(args, plan):
+    manifest = load_manifest(plan, args.manifest, args.storage_permissions)
+    _, result = read_json(ordinary_path(args.stroke_result))
+    with CharacterMediaClient(args.base_url) as client:
+        authenticate(client)
+        return verify_coverage(
+            client, plan, manifest, result, args.input, args.mappings, args.source,
+            args.level_id, args.draft_id, args.context_review, args.task06_report,
+            scope=args.scope,
+        )

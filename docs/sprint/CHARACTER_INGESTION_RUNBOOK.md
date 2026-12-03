@@ -25,7 +25,7 @@ All commands from data-pipeline. Use private local inputs; do not commit raw dat
 9. Run character associate-strokes with same stroke checkpoint. Save associate-strokes.json; it contains pinned revisions and asset IDs.
 10. Run character context-review-template with original COMMON (no media flags). For each selected word independently review all Han codepoint positions, including repeated Han and polyphonic readings. Edit context-review-template.json; remove unselected words, set approved=true only after review.
 11. Run character associate-words with media COMMON, --level-id LEVEL --draft-id DRAFT --checkpoint WORD_LINKS.sqlite --output NEW_REPORT --stroke-result ASSOCIATE_STROKES_JSON --mappings TASK04_SOURCE_MAPPING --source hanzii-hsk1 --context-review CONTEXT_REVIEW_JSON.
-12. Use character ingest-status --checkpoint CHECKPOINT to inspect local progress. Local snapshot is not full acceptance. Task 07.10 must independently verify actual backend coverage and preservation of audio.
+12. Use character ingest-status --checkpoint CHECKPOINT to inspect local progress. Local snapshot is not full acceptance. Use independent verification below.
 
 ## Storage permissions schema (synthetic example; not real permission)
 
@@ -75,3 +75,25 @@ python -m ruff format --check .
 python -m unittest discover -s tests -v
 
 Backend mvn -B verify. No claim of full real dataset acceptance until evidence exists.
+
+## Task 07.10 — independent acceptance verification
+
+Keep the **original** successful Task 06 full-scope hybrid verification coverage.json from your local reports. Do not regenerate it after Character writes or edit the recorded revisions. The verifier reads the immutable historical word media at each Task 06 revision, compares the entire audio and image slot with current state, checks original hybrid asset identity/source/default flags and streams current audio bytes to validate SHA-256. Stroke bytes and exact pinned metadata/position/reading are verified independently. No checkpoint argument and no mutation of Task 06/07 checkpoints.
+
+```powershell
+python -m laoban_pipeline character verify-coverage `
+  --input data/processed/hsk1.json `
+  --index <source-index.json> `
+  --metadata-review <reviewed-metadata.json> `
+  --manifest <manifest.json> `
+  --storage-permissions <permissions.json> `
+  --stroke-result <associate-strokes.json> `
+  --context-review <context-review.json> `
+  --mappings <original-source-mappings.json> `
+  --source hanzii-hsk1 `
+  --level-id <level-uuid> --draft-id <draft-uuid> `
+  --task06-report <original-task06-coverage.json> `
+  --scope full --output .pipeline/character-reports/verify-full-01
+```
+
+Replace placeholders with actual paths/UUIDs. Parent exists and output is new. For sample use --scope sample; fullAcceptance must remain false even when all selected rows pass. Full mode derives target counts from the prepared dataset; for current HSK1 expect 300 distinct Han, 504 words, 828 positions. Read verify-coverage.json: expected/selected/verified, failures and backendCoverageAgrees. Exit 0 only if selected scope passes; exit 1 if any mismatch, incomplete full scope or validation error. Interrupted verification writes completed=false where possible. A report verifies recorded review decisions and backend integrity, not the linguistic correctness of source decisions. Run with no concurrent editorial/media changes; this is not a single DB transaction. Keep original Task06 report private; its local evidence is trusted, not cryptographically signed. No new service/migration/cache.
