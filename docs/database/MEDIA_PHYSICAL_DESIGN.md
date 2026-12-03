@@ -70,7 +70,7 @@ insert. This prevents late INSERT as well as UPDATE/DELETE on links,
 without backfilling or reopening old releases. Task 05 must assemble a new
 revision, copy only eligible unchanged links, insert new links, and advance
 the managed draft pointer in one transaction. A new association requires
-READY/APPROVED/CLEARED under an asset row lock. Word audio matches the
+READY/APPROVED with rights other than RESTRICTED under an asset row lock (V19). Word audio matches the
 revision's exact Pinyin; character audio matches a listed reading. This
 is a structural guard, not verification that the recording sounds correct.
 No automatic reuse merely because characters or bytes match.

@@ -7197,7 +7197,7 @@
     "/api/v1/admin/levels/{id}/media-coverage": {
       "get": {
         "summary": "Read managed draft coverage",
-        "description": "Count distinct current draft words and linked character revisions. Count only READY/APPROVED/CLEARED links; no filesystem availability claim. Default native/TTS counts are disjoint.",
+        "description": "Count distinct current draft words and linked character revisions. Count only READY/APPROVED links without an explicit RESTRICTED decision; no filesystem availability claim. Default native/TTS counts are disjoint.",
         "security": [
           {
             "bearerAuth": []

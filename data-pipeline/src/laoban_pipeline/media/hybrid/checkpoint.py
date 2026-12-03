@@ -119,7 +119,9 @@ class HybridCheckpoint:
             self.lock.close()
             self.lock = None
 
-    def bind(self, identity: dict, declarations: dict[str, dict], *, extend=False) -> str:
+    def bind(
+        self, identity: dict, declarations: dict[str, dict], *, extend=False
+    ) -> str:
         if not declarations:
             raise PipelineError("No authorized upload items")
         raw = canonical(identity)

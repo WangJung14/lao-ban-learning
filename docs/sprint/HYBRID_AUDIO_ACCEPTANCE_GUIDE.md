@@ -2,17 +2,17 @@
 
 Complete the preflight and source mapping first. The upload guide describes
 the shared arguments. Every command below uses the same prepared, manifest,
-id-mode, mappings, source, level, draft, authorization and checkpoint; provide
+id-mode, mappings, source, level, draft and checkpoint; provide
 a fresh --output directory for each invocation. Keep private inputs outside
 the output folder. Commands never modify the source audio.
 
 - media hybrid upload / resume: only explicitly authorized subset; all assets
-  must be physically verified; no automatic review or rights.
+  must be physically verified; no automatic quality approval or legal clearance.
 - media hybrid review-export: review-queue.csv and review-queue.json contain
   source ID, digest, asset ID, file, provenance reference and observed version.
   Listen locally and verify actual permission before approving.
 - media hybrid review-apply: add --decisions pointing to a private JSON file.
-  Each decision is explicit. No inferred approvals. Review and rights may be
+  Each decision is explicit. No inferred approvals. Rights review is optional (V19). Review and rights may be
   decided separately; versions must match. To apply both in one document,
   put review first at current version and rights second at current version+1.
   A concurrent change stops the run; export fresh queue and inspect.
@@ -67,4 +67,4 @@ revision, and physical coverage verification. No real audio in CI.
 Run Python tests/Ruff and full backend Maven verify. The developer must
 verify CI on exact final HEAD, then QA independently tests Windows and
 actual permitted sample data. 504-item real ingestion is not part of the
-automated smoke and must be executed by the operator after authorization.
+automated smoke and must be executed by the operator. Rights PENDING does not prevent an otherwise eligible link; RESTRICTED still does.

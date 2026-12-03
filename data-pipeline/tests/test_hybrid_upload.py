@@ -138,13 +138,22 @@ class HybridUploadTests(unittest.TestCase):
             **{
                 key: "fixture"
                 for key in (
-                    "backend", "actorId", "levelId", "draftId", "vocabularyRunId",
-                    "mappingChecksum", "preparedChecksum", "sourceChecksum", "idMode",
+                    "backend",
+                    "actorId",
+                    "levelId",
+                    "draftId",
+                    "vocabularyRunId",
+                    "mappingChecksum",
+                    "preparedChecksum",
+                    "sourceChecksum",
+                    "idMode",
                 )
             },
         }
         automatic = declarations(plan)
-        self.assertEqual(automatic["001"]["licenseReference"], "Not recorded in source metadata")
+        self.assertEqual(
+            automatic["001"]["licenseReference"], "Not recorded in source metadata"
+        )
         legacy = {
             **automatic["001"],
             "licenseReference": "old note",

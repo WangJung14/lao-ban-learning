@@ -1,68 +1,32 @@
-# Task 06 — authorized batch upload and resume
+# Hybrid audio upload (simplified Task 06)
+ 
+V19 supersedes the previous mandatory storage authorization and rights review workflow. There is one workflow, not separate personal and production modes. The source manifest retains attribution, provider, digest and upstream license claims; missing license metadata is recorded as unknown. This is not a legal clearance. New assets remain pending quality review, and explicit restrictions still block links.
 
-Do not use real data until the source reconciliation plan passes and permission
-to store the selected recordings is established. The operator supplies a
-private JSON authorization file, not a blanket permission switch. Review and
-usage rights stay pending. No publication or association at upload stage.
+## Upload and resume
 
-First follow HYBRID_AUDIO_PREFLIGHT_GUIDE.md to import vocabulary if necessary,
-export the mapping from the original completed import, and run hybrid plan.
-Create separate private directories under .pipeline for authorizations and
-checkpoints (not under the mapping report or original input directory).
-Use a fresh --output directory on every invocation.
-
-Authorization file schema example (replace values with actual evidence):
-
-```json
-{
-  "schemaVersion": "hybrid-storage-authorization-1",
-  "manifestChecksum": "<from validation.json>",
-  "items": [
-    {
-      "sourceId": "<exact source ID from plan>",
-      "sha256": "<exact audio digest>",
-      "allowStorage": true,
-      "licenseReference": "<verified permission/license reference>",
-      "evidence": "<basis for permission to store this recording>"
-    }
-  ]
-}
-```
-
-The plan command generates storage-authorization-template.json with every
-allowStorage set to false and empty evidence. Copy it to the private
-authorizations directory; set true only for recordings you have verified.
-Rows explicitly false are skipped. Start with a small subset;
-the entire authorization set is frozen for that checkpoint. Do not expand or
-modify it on resume; a separate run with disjoint authorized items requires
-a separate checkpoint. After a sample run is fully resolved and verified,
-a final full-scope run may reuse exact existing assets if declarations are
-identical; keep all prior checkpoints. Never start a fresh overlapping run
-while an older run has an uncertain write or unresolved conflict. Do not
-run two imports at once against the same target.
-Exact matching assets are reused; deduplication across independent concurrent
-checkpoints is not guaranteed. Missing checkpoint after an uncertain initialize
-requires manual investigation; do not simply create a new run.
-
-PowerShell (from data-pipeline; replace placeholders, not literal values):
+Run from data-pipeline with the backend running in local profile, IDENTITY_ENABLED=true and MEDIA_STORAGE_ENABLED=true. Use the original vocabulary mapping export and the original checkpoint (including the previous 5-item checkpoint, if present). Keep private data and reports out of Git.
 
 ```powershell
-New-Item -ItemType Directory -Force .pipeline/authorizations,.pipeline/hybrid-state,.pipeline/reports | Out-Null
-python -m laoban_pipeline media hybrid upload --prepared data/processed/hsk1.json --manifest data/media/native-hsk1-hybrid/manifest.json --id-mode raw --mappings ".pipeline/reports/<vocabulary-run-uuid>/source-mappings.json" --source hanzii-hsk1 --level-id "<level-uuid>" --draft-id "<draft-uuid>" --authorization .pipeline/authorizations/storage.json --checkpoint .pipeline/hybrid-state/hsk1-sample.sqlite --output .pipeline/reports/hybrid-upload-01
+New-Item -ItemType Directory -Force .pipeline/hybrid-state,.pipeline/hybrid-reports | Out-Null
+$hybridArgs = @(
+    "--prepared", "data/processed/hsk1.json",
+    "--manifest", "data/media/native-hsk1-hybrid/manifest.json",
+    "--id-mode", "raw",
+    "--mappings", ".pipeline/reports/<vocabulary-run-uuid>/source-mappings.json",
+    "--source", "hanzii-hsk1",
+    "--level-id", "<level-uuid>",
+    "--draft-id", "<draft-uuid>",
+    "--checkpoint", ".pipeline/hybrid-state/hsk1-sample.sqlite"
+)
+python -m laoban_pipeline media hybrid upload @hybridArgs --output ".pipeline/hybrid-reports/upload-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+```
+
+The upload command automatically selects all validated manifest rows. A matching existing checkpoint is extended atomically; old declaration metadata, idempotency keys, verified asset IDs, and association records are preserved. A conflicting dataset, actor, mapping, or recording identity is rejected. No new authorization JSON is required. The old --authorization option remains only for legacy subset replay. Do not supply it when expanding to the full manifest.
+
+Use resume with the same args and a fresh report path after interruption. Resume does not extend the saved scope. Only use --retry-terminal after inspecting a confirmed FAILED or EXPIRED upload; never discard the checkpoint after an uncertain write.
+
+```powershell
 python -m laoban_pipeline media hybrid status --checkpoint .pipeline/hybrid-state/hsk1-sample.sqlite
 ```
 
-If interrupted, use the identical upload parameters with action resume and
-a fresh output directory. Keep the original checkpoint and authorization
-file. Each invocation revalidates source files and authoritative mappings;
-an uncertain write stops the batch and the next invocation reads server
-state before proceeding. Only use --retry-terminal after confirming
-FAILED or EXPIRED from backend and fixing the cause. This creates a new
-attempt, never a new key for an uncertain in-flight request.
-
-Sequential upload displays one progress line per item; offline validation
-reports every 25. Preview verifies physical bytes before recording
-ASSET_CREATED. The report is a local snapshot; pending review/rights and
-association will be handled independently. Store checkpoints and reports
-privately; do not commit or delete them. Run full unittest/Ruff before
-starting real uploads.
+Next export the quality review queue, record explicit batch quality decisions after listening, associate and verify. Rights decisions are optional; the existing API remains available to record an actual restriction. Never auto-mark a license CLEARED. See HYBRID_AUDIO_ACCEPTANCE_GUIDE.md. Reports use a fresh sibling directory outside all input folders.
