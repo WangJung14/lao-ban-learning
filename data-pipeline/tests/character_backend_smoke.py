@@ -299,8 +299,10 @@ def character_smoke(root, prepared, mappings, level, draft, base_url):
 
         with patch.object(client, "verify_target", side_effect=changing_target):
             changed = verify_coverage(*verification_args)
-            require(not changed["scopePassed"] and not changed["fullAcceptance"],
-                    "Draft version change must fail acceptance")
+            require(
+                not changed["scopePassed"] and not changed["fullAcceptance"],
+                "Draft version change must fail acceptance",
+            )
         print(
             "REAL CHARACTER COVERAGE PASSED: historical audio, exact links, full/sample gate, corrupt audio rejection"
         )

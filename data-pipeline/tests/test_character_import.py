@@ -99,6 +99,8 @@ class MetadataImportTests(unittest.TestCase):
                 self.assertEqual(store.metadata_identity("一"), (ID, 1))
             client.row = {**client.row, "id": ACTOR}
             with HybridCheckpoint(path) as store:
-                with self.assertRaisesRegex(PipelineError, "identity missing or changed"):
+                with self.assertRaisesRegex(
+                    PipelineError, "identity missing or changed"
+                ):
                     import_metadata(client, store, PLAN, LEVEL, DRAFT)
         self.assertEqual(client.writes, 1)

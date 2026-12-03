@@ -328,7 +328,9 @@ class HybridCheckpoint:
             "SELECT character_id,revision FROM character_metadata_identity WHERE source_id=?",
             (ident,),
         ).fetchone()
-        return None if row is None else (uuid_text(row["character_id"]), row["revision"])
+        return (
+            None if row is None else (uuid_text(row["character_id"]), row["revision"])
+        )
 
     def metadata_verified(self, ident: str, character_id: str, revision: int):
         character_id = uuid_text(character_id)

@@ -138,7 +138,9 @@ class PhaseOneRegressionTests(unittest.TestCase):
     def test_dictionary_parent_symlink_is_rejected(self):
         source = self.root / "real"
         source.mkdir()
-        (source / "dict.txt").write_text('{"character":"行","pinyin":[]}\n', encoding="utf-8")
+        (source / "dict.txt").write_text(
+            '{"character":"行","pinyin":[]}\n', encoding="utf-8"
+        )
         alias = self.root / "alias"
         try:
             alias.symlink_to(source, target_is_directory=True)

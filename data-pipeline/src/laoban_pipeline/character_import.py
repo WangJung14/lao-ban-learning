@@ -214,7 +214,9 @@ def import_metadata(client, store, plan, level, draft):
             or pinned != (actual.get("id"), actual.get("revisionNo"))
             or verified != pinned[1]
         ):
-            raise PipelineError("Verified metadata identity missing or changed; reconcile manually")
+            raise PipelineError(
+                "Verified metadata identity missing or changed; reconcile manually"
+            )
         before = intent["before"]
         target = before if intent["noop"] else before + 1
         if (

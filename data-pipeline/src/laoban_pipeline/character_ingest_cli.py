@@ -192,14 +192,29 @@ def ingest_command(args):
         try:
             plan = prepare_review(args.input, args.index, args.metadata_review)
             result = verify_online(args, plan)
-        except (PipelineError, OSError, ValueError, KeyError, TypeError, AttributeError, KeyboardInterrupt) as exc:
-            write_json(folder / "verify-coverage.json", {
-                "schemaVersion": "character-coverage-1", "completed": False,
-                "scopePassed": False, "fullAcceptance": False,
-                "reason": "Verification interrupted or invalid input/scope; inspect CLI error",
-            })
+        except (
+            PipelineError,
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            KeyboardInterrupt,
+        ) as exc:
+            write_json(
+                folder / "verify-coverage.json",
+                {
+                    "schemaVersion": "character-coverage-1",
+                    "completed": False,
+                    "scopePassed": False,
+                    "fullAcceptance": False,
+                    "reason": "Verification interrupted or invalid input/scope; inspect CLI error",
+                },
+            )
             if isinstance(exc, (KeyError, TypeError, AttributeError)):
-                raise PipelineError("Invalid verification input or response shape") from None
+                raise PipelineError(
+                    "Invalid verification input or response shape"
+                ) from None
             raise
     elif action == "metadata-review-template":
         result = metadata_template(args)

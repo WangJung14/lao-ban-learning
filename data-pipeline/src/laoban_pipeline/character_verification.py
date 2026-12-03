@@ -141,7 +141,14 @@ def verify_audio(client, item, draft, current, baseline):
             raise PipelineError("Task 06 audio source type changed")
         if link["isDefault"]:
             default_kind = kind
-        evidence.append({"assetId": ident, "sha256": digest, "sizeBytes": size, "rowVersion": asset["rowVersion"]})
+        evidence.append(
+            {
+                "assetId": ident,
+                "sha256": digest,
+                "sizeBytes": size,
+                "rowVersion": asset["rowVersion"],
+            }
+        )
     if default_kind != baseline["defaultType"]:
         raise PipelineError("Task 06 default audio type changed")
     return {"defaultType": default_kind, "audioAssets": evidence}
@@ -335,14 +342,19 @@ def verify_coverage(
             latest = client.lookup([hanzi]).get(hanzi)
             asset = client.asset(row["assetId"])
             if (
-                not latest or latest.get("id") != row["id"]
+                not latest
+                or latest.get("id") != row["id"]
                 or latest.get("revisionNo") != row["revisionNo"]
                 or asset.get("rowVersion") != row["assetRowVersion"]
                 or not approved(asset)
             ):
-                raise PipelineError("Character or stroke changed after initial verification")
+                raise PipelineError(
+                    "Character or stroke changed after initial verification"
+                )
         except PipelineError as exc:
-            failures.append({"kind": "CHARACTER", "key": hanzi, "reason": failure_reason(exc)})
+            failures.append(
+                {"kind": "CHARACTER", "key": hanzi, "reason": failure_reason(exc)}
+            )
             del characters[hanzi]
     for item in reconciled["items"]:
         ident = item["sourceId"]
@@ -354,19 +366,33 @@ def verify_coverage(
             if current["revision"] != row["revisionNo"] or any(
                 link["hanzi"] not in characters for link in readings[ident]
             ):
-                raise PipelineError("Word or pinned character changed after initial verification")
+                raise PipelineError(
+                    "Word or pinned character changed after initial verification"
+                )
             for evidence in row["audioAssets"]:
                 asset = client.asset(evidence["assetId"])
-                if asset.get("rowVersion") != evidence["rowVersion"] or not approved(asset):
-                    raise PipelineError("Audio decision changed after initial verification")
+                if asset.get("rowVersion") != evidence["rowVersion"] or not approved(
+                    asset
+                ):
+                    raise PipelineError(
+                        "Audio decision changed after initial verification"
+                    )
             require_existing_eligible(client, current)
         except PipelineError as exc:
-            failures.append({"kind": "WORD", "key": ident, "reason": failure_reason(exc)})
+            failures.append(
+                {"kind": "WORD", "key": ident, "reason": failure_reason(exc)}
+            )
             del words[ident]
     coverage = client.coverage(level, draft)
     final_target = client.verify_target(level, draft)
     if final_target.get("rowVersion") != version:
-        failures.append({"kind": "SCOPE", "key": "draft", "reason": "Draft changed during verification"})
+        failures.append(
+            {
+                "kind": "SCOPE",
+                "key": "draft",
+                "reason": "Draft changed during verification",
+            }
+        )
     if (
         coverage.get("levelId") != level
         or coverage.get("draftId") != draft
