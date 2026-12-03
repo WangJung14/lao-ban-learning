@@ -88,9 +88,9 @@ class MediaRevisionCoverageE2EAuditTest {
         UUID img1 = approve(admin, upload(admin, "PNG", "MANUAL", png(0x111111)));
         UUID img2 = approve(admin, upload(admin, "PNG", "MANUAL", png(0x222222)));
         UUID stroke1 = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
-                "{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}".getBytes(StandardCharsets.UTF_8)));
+                syntheticStroke(8), Map.of("hanzi", "学", "sourceVersion", "v1")));
         UUID stroke2 = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
-                "{\"strokes\":[\"M 0 0 L 2 2\"],\"medians\":[[[0,0],[2,2]]]}".getBytes(StandardCharsets.UTF_8)));
+                syntheticStroke(9), Map.of("hanzi", "学", "sourceVersion", "v2")));
 
         var curriculum = call(admin, "POST", PREFIX + "/curriculums",
                 Map.of("code", "RC_" + UUID.randomUUID().toString().substring(0, 8), "name", "RevCov", "version", "1"), 201);
@@ -202,6 +202,8 @@ class MediaRevisionCoverageE2EAuditTest {
                         Map.of("assetId", nativeAudio, "reading", "xué", "locale", "cmn", "isDefault", true),
                         Map.of("assetId", ttsAudio, "reading", "xiào", "locale", "cmn", "isDefault", true)
                 )), 200);
+        call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,
+                "items", List.of(Map.of("assetId", stroke2, "strokeVersion", "v2"))), 409);
         call(admin, "PUT", ch1Path + "/stroke-data", Map.of("expectedRevisionNo", 2,
                 "items", List.of(Map.of("assetId", stroke1, "strokeVersion", "v1"))), 200);
 
@@ -399,7 +401,18 @@ class MediaRevisionCoverageE2EAuditTest {
         return null;
     }
 
+    private byte[] syntheticStroke(int count) throws Exception {
+        return json.writeValueAsBytes(Map.of(
+            "strokes", java.util.Collections.nCopies(count, "M 0 0 L 1 1"),
+            "medians", java.util.Collections.nCopies(count, List.of(List.of(0, 0), List.of(1, 1)))));
+    }
+
     private UUID upload(String token, String format, String sourceType, byte[] bytes) throws Exception {
+        return upload(token, format, sourceType, bytes, Map.of());
+    }
+
+    private UUID upload(String token, String format, String sourceType, byte[] bytes,
+                        Map<String, Object> provenance) throws Exception {
         var decl = Map.of(
                 "format", format,
                 "sizeBytes", bytes.length,
@@ -408,7 +421,7 @@ class MediaRevisionCoverageE2EAuditTest {
                 "provider", "qa-e2e",
                 "sourceReference", "e2e-" + UUID.randomUUID(),
                 "licenseReference", "internal-qa",
-                "provenance", Map.of()
+                "provenance", provenance
         );
         String initResp = mvc.perform(post(PREFIX + "/media/uploads")
                 .header("Authorization", "Bearer " + token)

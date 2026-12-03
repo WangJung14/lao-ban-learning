@@ -54,6 +54,13 @@ public class RevisionAssemblyImpl implements RevisionAssembly {
     }
 
     @Override
+    public StrokeTarget strokeTarget(UUID character, int revisionNo) {
+        var revision = characters.revision(character, revisionNo)
+            .orElseThrow(() -> ContentException.missing("Character revision not found"));
+        return new StrokeTarget(revision.hanzi(), revision.strokeCount());
+    }
+
+    @Override
     public void requireDraftLevel(UUID draft, UUID level) {
         var target = drafts.find(draft, false).orElseThrow(() -> ContentException.missing("Managed draft not found"));
         if (!target.id().equals(level)) {
