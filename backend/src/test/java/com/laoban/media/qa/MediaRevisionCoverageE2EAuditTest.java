@@ -427,6 +427,44 @@ class MediaRevisionCoverageE2EAuditTest {
             UUID.fromString(ch.get("id").asText()))).isEqualTo(2);
     }
 
+    @Test
+    void characterAudioPreservesEligibleStrokeAndRejectsRestrictedStrokeWithoutRevision() throws Exception {
+        String admin = token("ADMIN");
+        UUID stroke = approve(admin, upload(admin, "HANZI_WRITER_JSON", "MANUAL",
+            syntheticStroke(2), Map.of("hanzi", "丆", "sourceVersion", "fixture")));
+        UUID audio = approve(admin, upload(admin, "MP3", "MANUAL", frames(38)));
+        var ch = call(admin, "POST", PREFIX + "/characters",
+            Map.of("hanzi", "丆", "strokeCount", 2, "meaningVi", "Synthetic",
+                "readings", List.of(Map.of("pinyin", "hǎn", "meaningVi", "Synthetic"))), 201);
+        UUID id = UUID.fromString(ch.get("id").asText());
+        String path = PREFIX + "/characters/" + id;
+        var strokeMedia = call(admin, "PUT", path + "/stroke-data",
+            Map.of("expectedRevisionNo", 1,
+                "items", List.of(Map.of("assetId", stroke, "strokeVersion", "fixture"))), 200);
+        var recording = Map.of("assetId", audio, "reading", "hǎn", "locale", "cmn", "isDefault", true);
+        var before = call(admin, "PUT", path + "/audio",
+            Map.of("expectedRevisionNo", 2, "items", List.of(recording)), 200);
+        assertThat(before.get("strokeData")).isEqualTo(strokeMedia.get("strokeData"));
+        assertThat(before.get("revisionNo").asInt()).isEqualTo(3);
+        call(admin, "POST", PREFIX + "/media/" + stroke + "/rights",
+            Map.of("decision", "RESTRICTED", "reason", "Synthetic restriction",
+                "expectedRowVersion", 3), 200);
+        // Even explicit removal of audio must not silently remove the other slot.
+        call(admin, "PUT", path + "/audio",
+            Map.of("expectedRevisionNo", 3, "items", List.of()), 409);
+        call(admin, "PUT", path + "/audio",
+            Map.of("expectedRevisionNo", 3, "items", List.of(recording)), 409);
+        assertThat(call(admin, "GET", path + "/media", null, 200)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM character_revisions WHERE character_id=?",
+            Integer.class, id)).isEqualTo(3);
+        // Explicitly replacing/removing the restricted slot itself is still possible.
+        var repaired = call(admin, "PUT", path + "/stroke-data",
+            Map.of("expectedRevisionNo", 3, "items", List.of()), 200);
+        assertThat(repaired.get("strokeData").isEmpty()).isTrue();
+        assertThat(repaired.get("audio")).isEqualTo(before.get("audio"));
+        assertThat(repaired.get("revisionNo").asInt()).isEqualTo(4);
+    }
+
     private byte[] generateFfmpegMp3() throws Exception {
         Path out = ROOT.resolve("qa-ffmpeg-e2e.mp3");
         try {

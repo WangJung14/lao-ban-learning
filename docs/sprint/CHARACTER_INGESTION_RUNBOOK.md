@@ -105,3 +105,10 @@ Replace placeholders with actual paths/UUIDs. Parent exists and output is new. F
 - Coverage verifier compares draft row version before/after and rechecks previously verified character/asset/word revisions. It is still not a global snapshot; run in a quiescent environment.
 - Metadata checkpoint records verified character UUID and revision atomically. A legacy verified metadata checkpoint without a UUID fails closed; do not delete it or invent an identity. Preserve it and reconcile manually before continuing. Task 06 checkpoint is unchanged.
 - Source paths use ordinary path validation, including Windows reparse-point checks; checks are not an OS-level guarantee against concurrent path replacement.
+
+## Independent QA follow-up (reviewed baseline 27dc14e)
+
+- QA07-NEW-001: malformed dictionary JSON (including duplicate keys) and invalid UTF-8 in character source files fail as PipelineError; valid first-line dictionary/Unihan UTF-8 BOM handling is unchanged.
+- QA07-NEW-003: stroke JSON must be strict UTF-8 without BOM in both pipeline and backend (upload and association); do not transcode or silently strip bytes from a checksum-bound manifest. Character audio/stroke replacement must preserve the other slot atomically or return conflict; resolve a restricted slot explicitly before changing another slot.
+- QA07-NEW-002: DEFERRED to Task 08 performance backlog. Independent QA estimated approximately 11,573 sequential HTTP requests for full HSK1 verification (static estimate, not a measurement). Benchmark the full verifier, batch exact character lookups (up to 100), then reduce redundant reads without weakening revision/asset checks. No Redis/Elasticsearch dependency or change to verification behavior in this patch.
+- These changes require targeted regression and four green CI jobs on the new HEAD before acceptance; the prior independent QA verdict applies to baseline 27dc14e, not automatically to new commits.
