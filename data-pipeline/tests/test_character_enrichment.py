@@ -16,9 +16,7 @@ class CharacterEnrichmentTests(unittest.TestCase):
         self.root = Path(folder.name)
         self.dictionary = self.root / "dictionary.txt"
         self.dictionary.write_text(
-            json.dumps(
-                {"character": "行", "pinyin": ["xíng", "háng"], "radical": "行"}
-            )
+            json.dumps({"character": "行", "pinyin": ["xíng", "háng"], "radical": "行"})
             + "\n",
             encoding="utf-8",
         )
@@ -56,9 +54,7 @@ class CharacterEnrichmentTests(unittest.TestCase):
 
     def test_stroke_conflict_and_invalid_json(self):
         path = self.strokes / "行.json"
-        path.write_text(
-            '{"strokes":["M 0 0 Z"],"medians":[[[0,0]]]}', encoding="utf-8"
-        )
+        path.write_text('{"strokes":["M 0 0 Z"],"medians":[[[0,0]]]}', encoding="utf-8")
         result = enrich(self.inventory, build_index(self.inventory, self.args))
         self.assertIn("STROKE_COUNT_CONFLICT", result["characters"][0]["conflicts"])
         path.write_text('{"strokes":[],"strokes":[]}', encoding="utf-8")

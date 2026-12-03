@@ -158,7 +158,9 @@ def build_index(inventory: dict, args) -> dict:
             raise PipelineError("Vietnamese source must be a character-keyed object")
         vietnamese_source = {
             "version": require_text(args.vietnamese_version, "Vietnamese version"),
-            "reference": require_text(args.vietnamese_reference, "Vietnamese reference"),
+            "reference": require_text(
+                args.vietnamese_reference, "Vietnamese reference"
+            ),
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
     return {

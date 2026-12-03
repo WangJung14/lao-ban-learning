@@ -9,7 +9,9 @@ from .dataset import PipelineError
 
 
 def readings(values):
-    return {unicodedata.normalize("NFC", p.strip()).casefold() for p in values if p.strip()}
+    return {
+        unicodedata.normalize("NFC", p.strip()).casefold() for p in values if p.strip()
+    }
 
 
 def enrich_item(item: dict, entry: dict) -> dict:
@@ -43,12 +45,9 @@ def enrich_item(item: dict, entry: dict) -> dict:
         review.append("STROKE_CANDIDATE_NOT_FULLY_VALIDATED")
     else:
         missing.append("STROKE_DATA")
-    raw_counts = [
-        v for value in unihan.get("kTotalStrokes", []) for v in value.split()
-    ]
+    raw_counts = [v for value in unihan.get("kTotalStrokes", []) for v in value.split()]
     if any(
-        not (v.isascii() and v.isdecimal() and 1 <= int(v) <= 64)
-        for v in raw_counts
+        not (v.isascii() and v.isdecimal() and 1 <= int(v) <= 64) for v in raw_counts
     ):
         conflicts.append("INVALID_SOURCE_STROKE_COUNT")
     if len(counts) > 1:
@@ -87,7 +86,7 @@ def enrich_item(item: dict, entry: dict) -> dict:
                     and isinstance(meaning, str)
                     and meaning.strip()
                 ):
-                    key = unicodedata.normalize("NFC", p.strip())
+                    key = unicodedata.normalize("NFC", p.strip()).casefold()
                     vi_readings.setdefault(key, set()).add(meaning.strip())
     if not gloss:
         missing.append("MEANING_VI")
@@ -134,7 +133,8 @@ def enrich(inventory: dict, index: dict) -> dict:
         validate_entry(entry, index["sources"].get("vietnamese") is not None)
     try:
         items = [
-            enrich_item(item, entries[item["hanzi"]]) for item in inventory["characters"]
+            enrich_item(item, entries[item["hanzi"]])
+            for item in inventory["characters"]
         ]
     except (KeyError, TypeError, AttributeError, ValueError):
         raise PipelineError("Invalid character source index structure") from None

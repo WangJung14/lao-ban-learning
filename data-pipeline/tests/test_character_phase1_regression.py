@@ -59,22 +59,26 @@ class PhaseOneRegressionTests(unittest.TestCase):
         source = self.root / "source.json"
         output = self.root / "prepared.json"
         source.write_text(
-            json.dumps([{"id": "001", "hanzi": "行", "pinyin": "xíng",
-                         "meaning_vi": "Đi"}]),
+            json.dumps(
+                [{"id": "001", "hanzi": "行", "pinyin": "xíng", "meaning_vi": "Đi"}]
+            ),
             encoding="utf-8",
         )
         prepare(source, output)
-        with patch("laoban_pipeline.character_analysis.read_json",
-                   wraps=read_json) as reader:
+        with patch(
+            "laoban_pipeline.character_analysis.read_json", wraps=read_json
+        ) as reader:
             report = analyze(output)
         self.assertEqual(1, reader.call_count)
-        self.assertEqual(hashlib.sha256(output.read_bytes()).hexdigest(),
-                         report["preparedChecksum"])
+        self.assertEqual(
+            hashlib.sha256(output.read_bytes()).hexdigest(), report["preparedChecksum"]
+        )
 
     def test_missing_optional_dictionary_metadata_does_not_abort(self):
         path = self.root / "dictionary.txt"
-        path.write_text('{"character":"行","pinyin":[],"radical":null}\n',
-                        encoding="utf-8-sig")
+        path.write_text(
+            '{"character":"行","pinyin":[],"radical":null}\n', encoding="utf-8-sig"
+        )
         entries, digest = dictionary_index(path, {"行"})
         self.assertEqual("", entries["行"]["radical"])
         self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
@@ -103,8 +107,9 @@ class PhaseOneRegressionTests(unittest.TestCase):
     def test_case_only_reading_difference_not_conflict(self):
         result = enrich(self.inventory, self.index)["characters"][0]
         self.assertNotIn("MANDARIN_SOURCE_CONFLICT", result["conflicts"])
-        self.assertEqual(["xíng"], [r["pinyin"] for r in
-                                    result["metadataCandidates"]["readings"]])
+        self.assertEqual(
+            ["xíng"], [r["pinyin"] for r in result["metadataCandidates"]["readings"]]
+        )
 
     def test_malformed_source_stroke_count_reported(self):
         self.index["entries"]["行"]["unihan"]["kTotalStrokes"] = ["6 invalid"]
@@ -115,3 +120,17 @@ class PhaseOneRegressionTests(unittest.TestCase):
         self.index["entries"]["行"]["vietnamese"] = {"meaningVi": "Đi"}
         with self.assertRaises(PipelineError):
             enrich(self.inventory, self.index)
+
+    def test_vietnamese_case_matches_normalized_reading(self):
+        self.index["sources"]["vietnamese"] = {
+            "version": "test",
+            "reference": "synthetic",
+            "sha256": "e" * 64,
+        }
+        self.index["entries"]["行"]["vietnamese"] = {
+            "meaningVi": "Đi",
+            "readings": [{"pinyin": "XÍNG", "meaningVi": "Đi"}],
+        }
+        result = enrich(self.inventory, self.index)["characters"][0]
+        self.assertNotIn("READING_MEANING_VI", result["missing"])
+        self.assertEqual("NEEDS_REVIEW", result["enrichmentStatus"])

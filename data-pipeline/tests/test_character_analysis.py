@@ -20,9 +20,24 @@ class CharacterAnalysisTests(unittest.TestCase):
         self.source.write_text(
             json.dumps(
                 [
-                    {"id": "001", "hanzi": "妈妈", "pinyin": "māma", "meaning_vi": "Mẹ"},
-                    {"id": "002", "hanzi": "银行", "pinyin": "yínháng", "meaning_vi": "NH"},
-                    {"id": "003", "hanzi": "行走", "pinyin": "xíngzǒu", "meaning_vi": "Đi"},
+                    {
+                        "id": "001",
+                        "hanzi": "妈妈",
+                        "pinyin": "māma",
+                        "meaning_vi": "Mẹ",
+                    },
+                    {
+                        "id": "002",
+                        "hanzi": "银行",
+                        "pinyin": "yínháng",
+                        "meaning_vi": "NH",
+                    },
+                    {
+                        "id": "003",
+                        "hanzi": "行走",
+                        "pinyin": "xíngzǒu",
+                        "meaning_vi": "Đi",
+                    },
                 ]
             ),
             encoding="utf-8",
@@ -43,7 +58,9 @@ class CharacterAnalysisTests(unittest.TestCase):
             [o["wordPinyin"] for o in chars["行"]["occurrences"]],
         )
         self.assertTrue(
-            all(o["readingStatus"] == "NEEDS_REVIEW" for o in chars["行"]["occurrences"])
+            all(
+                o["readingStatus"] == "NEEDS_REVIEW" for o in chars["行"]["occurrences"]
+            )
         )
 
     def test_cli_is_offline_and_refuses_existing_output(self):
