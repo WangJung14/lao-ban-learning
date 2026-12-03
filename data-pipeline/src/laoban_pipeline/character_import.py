@@ -124,7 +124,10 @@ class CharacterClient(BackendClient):
     def character(self, ident, revision=None):
         params = {} if revision is None else {"revisionNo": revision}
         return self.request(
-            "GET", PREFIX + "/characters/" + uuid_text(ident), expected=200, params=params
+            "GET",
+            PREFIX + "/characters/" + uuid_text(ident),
+            expected=200,
+            params=params,
         )
 
     def character_media(self, ident, revision=None):
@@ -136,7 +139,10 @@ class CharacterClient(BackendClient):
 
     def create_character(self, hanzi, content):
         return self.request(
-            "POST", PREFIX + "/characters", expected=201, json={"hanzi": hanzi, **content}
+            "POST",
+            PREFIX + "/characters",
+            expected=201,
+            json={"hanzi": hanzi, **content},
         )
 
     def update_character(self, ident, expected, content):
@@ -183,13 +189,19 @@ def import_metadata(client, store, plan, level, draft):
         saved = store.association(hanzi)
         if saved is None:
             if actual is not None and matches(actual, hanzi, content):
-                intent = {"id": actual["id"], "before": actual["revisionNo"], "noop": True}
+                intent = {
+                    "id": actual["id"],
+                    "before": actual["revisionNo"],
+                    "noop": True,
+                }
             elif actual is None and expected is None:
                 intent = {"id": None, "before": 0, "noop": False}
             elif actual is not None and expected == actual["revisionNo"]:
                 intent = {"id": actual["id"], "before": expected, "noop": False}
             else:
-                raise PipelineError("Existing character differs; explicit revision review required")
+                raise PipelineError(
+                    "Existing character differs; explicit revision review required"
+                )
             store.association_intent(hanzi, intent)
             saved = store.association(hanzi)
         intent, verified = saved

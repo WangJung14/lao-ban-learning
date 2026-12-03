@@ -76,7 +76,11 @@ def stroke_count(raw):
             object_pairs_hook=unique_object,
             parse_constant=reject_constant,
         )
-        if not isinstance(data, dict) or set(data) - {"strokes", "medians", "radStrokes"}:
+        if not isinstance(data, dict) or set(data) - {
+            "strokes",
+            "medians",
+            "radStrokes",
+        }:
             raise ValueError
         strokes = data["strokes"]
         medians = data["medians"]
@@ -126,7 +130,9 @@ def checked_bytes(path, evidence, count):
         or evidence.get("strokeCount") != count
         or stroke_count(raw) != count
     ):
-        raise PipelineError("Stroke bytes do not match approved metadata and source index")
+        raise PipelineError(
+            "Stroke bytes do not match approved metadata and source index"
+        )
     return raw
 
 
@@ -155,8 +161,12 @@ def preflight(plan, source_root, permission_path, output):
         ):
             raise PipelineError("Explicit storage permission and checksum required")
         version = reviewed_text(plan["strokeVersion"], 100, "sourceVersion")
-        reference = reviewed_text(permission.get("sourceReference"), 2000, "sourceReference")
-        license_ref = reviewed_text(permission.get("licenseReference"), 2000, "licenseReference")
+        reference = reviewed_text(
+            permission.get("sourceReference"), 2000, "sourceReference"
+        )
+        license_ref = reviewed_text(
+            permission.get("licenseReference"), 2000, "licenseReference"
+        )
         reason = reviewed_text(permission.get("evidence"), 2000, "storage evidence")
         digest = checksum(raw)
         declaration = {
@@ -245,15 +255,14 @@ def load_manifest(plan, manifest_path, permission_path):
             or permission.get("sha256") != digest
             or declaration.get("sourceType") != "EXTERNAL"
             or declaration.get("provider") != "HANZI_WRITER_DATA"
-            or declaration.get("sourceReference") != reviewed_text(
-                permission.get("sourceReference"), 2000, "sourceReference"
-            )
-            or declaration.get("licenseReference") != reviewed_text(
+            or declaration.get("sourceReference")
+            != reviewed_text(permission.get("sourceReference"), 2000, "sourceReference")
+            or declaration.get("licenseReference")
+            != reviewed_text(
                 permission.get("licenseReference"), 2000, "licenseReference"
             )
-            or provenance.get("storageEvidence") != reviewed_text(
-                permission.get("evidence"), 2000, "storage evidence"
-            )
+            or provenance.get("storageEvidence")
+            != reviewed_text(permission.get("evidence"), 2000, "storage evidence")
         ):
             raise PipelineError("Stroke declaration does not match storage permission")
         checked_bytes(path.parent / row["file"], evidence, count)

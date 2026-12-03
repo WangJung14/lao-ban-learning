@@ -68,7 +68,13 @@ class MetadataImportTests(unittest.TestCase):
 
     def test_existing_mismatch_stops_without_explicit_update(self):
         client = FakeClient()
-        client.row = {"id": ID, "hanzi": "一", "revisionNo": 1, **CONTENT, "meaningVi": "Other"}
+        client.row = {
+            "id": ID,
+            "hanzi": "一",
+            "revisionNo": 1,
+            **CONTENT,
+            "meaningVi": "Other",
+        }
         with tempfile.TemporaryDirectory() as folder:
             with HybridCheckpoint(Path(folder) / "metadata.sqlite") as store:
                 with self.assertRaises(PipelineError):

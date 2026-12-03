@@ -57,7 +57,9 @@ class MediaClient(BackendClient):
         return self.request("GET", self.asset_path(asset_id), expected=200)
 
     def assets_by_digest(self, digest: str):
-        return self.pages(PREFIX + "/media", {"mediaType": self.media_type, "sha256": digest})
+        return self.pages(
+            PREFIX + "/media", {"mediaType": self.media_type, "sha256": digest}
+        )
 
     def preview_hash(self, asset_id: str, size: int) -> str:
         """Stream bounded decoded bytes, without storing a second audio copy."""

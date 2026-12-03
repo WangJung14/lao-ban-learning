@@ -112,7 +112,9 @@ def associate_strokes(client, store, plan, manifest, level, draft):
         client.verify_target(level, draft)
         asset = asset_for_item(client, store, hanzi)
         if not approved(asset):
-            raise PipelineError("Stroke requires explicit review and nonrestricted rights")
+            raise PipelineError(
+                "Stroke requires explicit review and nonrestricted rights"
+            )
         character = current_character(client, hanzi, plan)
         ident = character["id"]
         revision = character["revisionNo"]
@@ -123,11 +125,15 @@ def associate_strokes(client, store, plan, manifest, level, draft):
         for link in media["audio"]:
             existing = client.asset(uuid_text(link.get("assetId")))
             if existing.get("mediaType") != "AUDIO" or not approved(existing):
-                raise PipelineError("Existing character audio is not eligible; resolve manually")
+                raise PipelineError(
+                    "Existing character audio is not eligible; resolve manually"
+                )
         saved = store.association(hanzi)
         if saved is None:
             if media["strokeData"] and media["strokeData"] != desired:
-                raise PipelineError("Existing stroke differs; manual resolution required")
+                raise PipelineError(
+                    "Existing stroke differs; manual resolution required"
+                )
             intent = {
                 "id": ident,
                 "before": revision,

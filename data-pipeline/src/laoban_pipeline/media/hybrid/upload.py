@@ -202,7 +202,10 @@ def same_declaration(asset: dict, declaration: dict) -> bool:
             jsonb_equal(asset.get(field), declaration[field])
             for field in DECLARATION_FIELDS
         )
-        and asset.get("mediaType") == {"MP3": "AUDIO", "HANZI_WRITER_JSON": "STROKE_DATA"}.get(declaration["format"])
+        and asset.get("mediaType")
+        == {"MP3": "AUDIO", "HANZI_WRITER_JSON": "STROKE_DATA"}.get(
+            declaration["format"]
+        )
     )
 
 

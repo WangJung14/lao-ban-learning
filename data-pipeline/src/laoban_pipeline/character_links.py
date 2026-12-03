@@ -17,10 +17,7 @@ from .reader import read_json
 def vocabulary_validation(prepared, plan):
     raw, document = read_json(ordinary_path(prepared))
     source, records, _ = parse_prepared(document)
-    if (
-        checksum(raw) != plan["preparedChecksum"]
-        or source != plan["sourceChecksum"]
-    ):
+    if checksum(raw) != plan["preparedChecksum"] or source != plan["sourceChecksum"]:
         raise PipelineError("Prepared vocabulary changed after review")
     return {
         "valid": True,
@@ -69,14 +66,22 @@ def contextual_decisions(validation, plan, path):
         expected = {
             i: char for i, char in enumerate(word["hanzi"]) if HAN.fullmatch(char)
         }
-        if not expected or row.get("hanzi") != word["hanzi"] or row.get("pinyin") != word["pinyin"]:
+        if (
+            not expected
+            or row.get("hanzi") != word["hanzi"]
+            or row.get("pinyin") != word["pinyin"]
+        ):
             raise PipelineError("Context review word identity changed")
         readings = {}
         for reading in row["readings"]:
             if not isinstance(reading, dict):
                 raise PipelineError("Invalid contextual reading")
             position = reading.get("position")
-            if type(position) is not int or position not in expected or position in readings:
+            if (
+                type(position) is not int
+                or position not in expected
+                or position in readings
+            ):
                 raise PipelineError("Invalid or duplicate Han position")
             char = expected[position]
             if char not in plan["items"] or reading.get("hanzi") != char:
@@ -90,7 +95,9 @@ def contextual_decisions(validation, plan, path):
                 "position": position, "hanzi": char, "reading": value, "evidence": evidence
             }
         if set(readings) != set(expected):
-            raise PipelineError("Every Han position requires an explicit reviewed reading")
+            raise PipelineError(
+                "Every Han position requires an explicit reviewed reading"
+            )
         result[source_id] = [readings[i] for i in sorted(readings)]
     return result
 
@@ -118,7 +125,9 @@ def stroke_revisions(client, plan, manifest, stroke_result):
             raise PipelineError("Stroke asset is no longer eligible")
         media = client.character_media(ident)
         check_media(media, ident, rev)
-        if media["strokeData"] != [{"assetId": asset_id, "strokeVersion": plan["strokeVersion"]}]:
+        if media["strokeData"] != [
+            {"assetId": asset_id, "strokeVersion": plan["strokeVersion"]}
+        ]:
             raise PipelineError("Expected stroke asset is not linked")
         result[hanzi] = {"id": ident, "revisionNo": rev, "assetId": asset_id}
     return result
@@ -143,7 +152,9 @@ def link_word(client, store, item, desired, draft):
     if saved is None:
         require_existing_eligible(client, before)
         if existing and existing != desired:
-            raise PipelineError("Existing character links differ; manual resolution required")
+            raise PipelineError(
+                "Existing character links differ; manual resolution required"
+            )
         intent = {
             "wordId": word_id,
             "before": before,
@@ -158,7 +169,12 @@ def link_word(client, store, item, desired, draft):
         raise PipelineError("Word link intent changed")
     if before["revision"] == target and existing == desired:
         pass
-    elif verified is None and not intent["noop"] and before == intent["before"] and not existing:
+    elif (
+        verified is None
+        and not intent["noop"]
+        and before == intent["before"]
+        and not existing
+    ):
         require_existing_eligible(client, before)
         request = [
             {
@@ -197,8 +213,19 @@ def link_word(client, store, item, desired, draft):
     return {"wordId": word_id, "revisionNo": target, "links": len(desired)}
 
 
-def associate_words(client, store, plan, manifest, stroke_result, prepared, mappings,
-                    source, level, draft, decisions):
+def associate_words(
+    client,
+    store,
+    plan,
+    manifest,
+    stroke_result,
+    prepared,
+    mappings,
+    source,
+    level,
+    draft,
+    decisions,
+):
     validation = vocabulary_validation(prepared, plan)
     readings = contextual_decisions(validation, plan, decisions)
     reconciled = reconcile(client, validation, mappings, source, level, draft)
@@ -221,7 +248,13 @@ def associate_words(client, store, plan, manifest, stroke_result, prepared, mapp
             ],
         }
     bind_stage(
-        client, store, "word-links", plan, level, draft, items,
+        client,
+        store,
+        "word-links",
+        plan,
+        level,
+        draft,
+        items,
         mappingChecksum=reconciled["mappingChecksum"],
         sourceName=source,
         strokeFingerprint=fingerprint(stroke_result),
@@ -230,7 +263,9 @@ def associate_words(client, store, plan, manifest, stroke_result, prepared, mapp
     results = {}
     for source_id, item in sorted(items.items()):
         client.verify_target(level, draft)
-        results[source_id] = link_word(client, store, words[source_id], item["links"], draft)
+        results[source_id] = link_word(
+            client, store, words[source_id], item["links"], draft
+        )
     return {
         "schemaVersion": "character-word-link-result-1",
         "planFingerprint": fingerprint(plan),

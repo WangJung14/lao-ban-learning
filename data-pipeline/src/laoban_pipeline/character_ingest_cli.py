@@ -26,16 +26,23 @@ from .reader import read_json
 from .reports import write_json
 
 ONLINE = {
-    "import-metadata", "upload-strokes", "stroke-review-export",
-    "stroke-review-apply", "associate-strokes", "associate-words",
+    "import-metadata",
+    "upload-strokes",
+    "stroke-review-export",
+    "stroke-review-apply",
+    "associate-strokes",
+    "associate-words",
 }
 MEDIA = ONLINE - {"import-metadata"}
 
 
 def add_ingest_commands(actions):
     for action in (
-        "metadata-review-template", "review-plan", "stroke-preflight",
-        "context-review-template", *sorted(ONLINE),
+        "metadata-review-template",
+        "review-plan",
+        "stroke-preflight",
+        "context-review-template",
+        *sorted(ONLINE),
     ):
         command = actions.add_parser(action)
         command.add_argument("--input", type=Path, required=True)
@@ -157,8 +164,15 @@ def ingest_command(args):
             print(store.summary())
         return 0
     inputs = [args.input, args.index]
-    for name in ("metadata_review", "storage_permissions", "manifest", "decisions",
-                 "stroke_result", "mappings", "context_review"):
+    for name in (
+        "metadata_review",
+        "storage_permissions",
+        "manifest",
+        "decisions",
+        "stroke_result",
+        "mappings",
+        "context_review",
+    ):
         value = getattr(args, name, None)
         if value is not None:
             inputs.append(value)
@@ -193,20 +207,38 @@ def online(args, action, plan):
         manifest = load_manifest(plan, args.manifest, args.storage_permissions)
     client_type = CharacterMediaClient if action in MEDIA else CharacterClient
     level, draft = args.level_id, args.draft_id
-    with client_type(args.base_url) as client, HybridCheckpoint(args.checkpoint) as store:
+    with (
+        client_type(args.base_url) as client,
+        HybridCheckpoint(args.checkpoint) as store,
+    ):
         authenticate(client)
         if action == "import-metadata":
             return import_metadata(client, store, plan, level, draft)
         if action == "upload-strokes":
             return upload_strokes(
-                client, store, plan, manifest, args.manifest.absolute().parent,
-                level, draft, retry=args.retry_terminal,
+                client,
+                store,
+                plan,
+                manifest,
+                args.manifest.absolute().parent,
+                level,
+                draft,
+                retry=args.retry_terminal,
             )
         if action == "associate-words":
             _, result = read_json(ordinary_path(args.stroke_result))
             return associate_words(
-                client, store, plan, manifest, result, args.input, args.mappings,
-                args.source, level, draft, args.context_review,
+                client,
+                store,
+                plan,
+                manifest,
+                result,
+                args.input,
+                args.mappings,
+                args.source,
+                level,
+                draft,
+                args.context_review,
             )
         bind_stroke(client, store, plan, manifest, level, draft)
         if action == "stroke-review-export":
