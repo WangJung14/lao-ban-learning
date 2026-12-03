@@ -1,4 +1,5 @@
 """Offline, unapproved metadata and contextual reading candidates."""
+
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -21,7 +22,9 @@ def neutral(value):
     return unicodedata.normalize(
         "NFC",
         "".join(
-            c for c in unicodedata.normalize("NFD", value) if c not in "\u0304\u0301\u030c\u0300"
+            c
+            for c in unicodedata.normalize("NFD", value)
+            if c not in "\u0304\u0301\u030c\u0300"
         ),
     )
 
@@ -42,7 +45,9 @@ def align(word, pinyin, options, source_options=None):
         for offset, parts, cost in paths:
             for value, penalty in sorted(values.items()):
                 if target.startswith(value, offset):
-                    next_paths.append((offset + len(value), (*parts, value), cost + penalty))
+                    next_paths.append(
+                        (offset + len(value), (*parts, value), cost + penalty)
+                    )
                     if len(next_paths) > 4096:
                         return None, "AMBIGUOUS"
         paths = next_paths
@@ -110,7 +115,11 @@ def curate(records, report, template, glossary):
             direct[w.hanzi].setdefault(normalized(w.pinyin), []).append(w)
     options, source_options = {}, {}
     for c, row in chars.items():
-        if not HAN.fullmatch(c) or rows[c]["approved"] is not False or rows[c]["candidates"] != row["metadataCandidates"]:
+        if (
+            not HAN.fullmatch(c)
+            or rows[c]["approved"] is not False
+            or rows[c]["candidates"] != row["metadataCandidates"]
+        ):
             raise PipelineError("Use original unapproved metadata template")
         source_options[c] = {
             normalized(x["pinyin"]) for x in row["metadataCandidates"]["readings"]
@@ -119,7 +128,10 @@ def curate(records, report, template, glossary):
         if not isinstance(g, dict) or not isinstance(g.get("readings", {}), dict):
             raise PipelineError("Invalid glossary entry")
         additions = set(g.get("readings", {}))
-        if any(not p or p != normalized(p) or len(p) > 100 or (p == "r" and c != "儿") for p in additions):
+        if any(
+            not p or p != normalized(p) or len(p) > 100 or (p == "r" and c != "儿")
+            for p in additions
+        ):
             raise PipelineError("Invalid glossary reading")
         options[c] = source_options[c] | set(direct[c]) | additions
     contexts, counts, used = [], Counter(), defaultdict(set)
@@ -129,22 +141,26 @@ def curate(records, report, template, glossary):
         if parts:
             for c, p in zip(w.hanzi, parts, strict=True):
                 used[c].add(p)
-        contexts.append({
-            "sourceId": w.source_id,
-            "hanzi": w.hanzi,
-            "pinyin": w.pinyin,
-            "approved": False,
-            "status": status,
-            "readings": [
-                {
-                    "position": i,
-                    "hanzi": c,
-                    "reading": parts[i] if parts else "",
-                    "evidence": f"HSK candidate alignment sourceId={w.source_id}; {status}; operator review required." if parts else "",
-                }
-                for i, c in enumerate(w.hanzi)
-            ],
-        })
+        contexts.append(
+            {
+                "sourceId": w.source_id,
+                "hanzi": w.hanzi,
+                "pinyin": w.pinyin,
+                "approved": False,
+                "status": status,
+                "readings": [
+                    {
+                        "position": i,
+                        "hanzi": c,
+                        "reading": parts[i] if parts else "",
+                        "evidence": f"HSK candidate alignment sourceId={w.source_id}; {status}; operator review required."
+                        if parts
+                        else "",
+                    }
+                    for i, c in enumerate(w.hanzi)
+                ],
+            }
+        )
     metadata, issues = [], []
     for c, row in sorted(chars.items()):
         candidate = row["metadataCandidates"]
@@ -158,12 +174,18 @@ def curate(records, report, template, glossary):
         for p in sorted(all_readings):
             vi = g.get("readings", {}).get(p, "")
             if not vi:
-                vi = "; ".join(dict.fromkeys(w.meaning_vi.strip() for w in direct[c].get(p, [])))
+                vi = "; ".join(
+                    dict.fromkeys(w.meaning_vi.strip() for w in direct[c].get(p, []))
+                )
             vi = gloss_text(vi, 500)
             if not vi:
                 flags.append(f"MISSING_READING_GLOSS:{p}")
             readings.append({"pinyin": p, "meaningVi": vi})
-        general = gloss_text(g.get("meaningVi") or "; ".join(dict.fromkeys(w.meaning_vi.strip() for w in direct_rows)), 1000)
+        general = gloss_text(
+            g.get("meaningVi")
+            or "; ".join(dict.fromkeys(w.meaning_vi.strip() for w in direct_rows)),
+            1000,
+        )
         if not general:
             flags.append("MISSING_GENERAL_GLOSS")
         traditional = [v for v in candidate["traditionalVariants"] if v != c]
@@ -184,24 +206,30 @@ def curate(records, report, template, glossary):
             flags.append("ERHUA_REPRESENTATION_REVIEW")
         evidence = "Unapproved source candidates; "
         if direct_rows:
-            evidence += "HSK single-character sourceIds=" + ",".join(w.source_id for w in direct_rows) + "; "
+            evidence += (
+                "HSK single-character sourceIds="
+                + ",".join(w.source_id for w in direct_rows)
+                + "; "
+            )
         if g:
             evidence += "local glossary draft; "
         evidence += "operator review required."
-        metadata.append({
-            **rows[c],
-            "approved": False,
-            "evidence": evidence,
-            "metadata": {
-                "traditional": selected,
-                "readings": readings,
-                "strokeCount": count,
-                "radical": candidate["radical"] or "",
-                "meaningVi": general,
-                "notes": gloss_text(g.get("notes", ""), 2000),
-            },
-            "curationFlags": flags,
-        })
+        metadata.append(
+            {
+                **rows[c],
+                "approved": False,
+                "evidence": evidence,
+                "metadata": {
+                    "traditional": selected,
+                    "readings": readings,
+                    "strokeCount": count,
+                    "radical": candidate["radical"] or "",
+                    "meaningVi": general,
+                    "notes": gloss_text(g.get("notes", ""), 2000),
+                },
+                "curationFlags": flags,
+            }
+        )
         if flags:
             issues.append({"hanzi": c, "flags": flags})
     draft = {**template, "items": metadata}
@@ -219,9 +247,13 @@ def curate(records, report, template, glossary):
         "directCharacters": sum(bool(direct[c]) for c in chars),
         "compoundOnlyCharacters": sum(not direct[c] for c in chars),
         "contextStatuses": dict(counts),
-        "proposedPositions": sum(bool(r["reading"]) for w in contexts for r in w["readings"]),
+        "proposedPositions": sum(
+            bool(r["reading"]) for w in contexts for r in w["readings"]
+        ),
         "missingGeneralGlosses": sum(not r["metadata"]["meaningVi"] for r in metadata),
-        "missingReadingGlosses": sum(not p["meaningVi"] for r in metadata for p in r["metadata"]["readings"]),
+        "missingReadingGlosses": sum(
+            not p["meaningVi"] for r in metadata for p in r["metadata"]["readings"]
+        ),
         "readingCandidates": sum(len(r["metadata"]["readings"]) for r in metadata),
         "approvedCharacters": 0,
         "approvedWords": 0,
@@ -243,13 +275,21 @@ def prefill_context(template, candidates, prepared_checksum):
     if len(by_id) != len(candidates["items"]):
         raise PipelineError("Duplicate candidate source ID")
     for w in template["items"]:
-        if w["approved"] is not False or any(r["reading"] or r["evidence"] for r in w["readings"]):
+        if w["approved"] is not False or any(
+            r["reading"] or r["evidence"] for r in w["readings"]
+        ):
             raise PipelineError("Use fresh context template")
         source = by_id.get(w["sourceId"])
-        if not source or source.get("approved") is not False or any(source[k] != w[k] for k in ("hanzi", "pinyin")):
+        if (
+            not source
+            or source.get("approved") is not False
+            or any(source[k] != w[k] for k in ("hanzi", "pinyin"))
+        ):
             raise PipelineError("Context identity mismatch")
         by_pos = {r["position"]: r for r in source["readings"]}
-        if len(by_pos) != len(source["readings"]) or set(by_pos) != {r["position"] for r in w["readings"]}:
+        if len(by_pos) != len(source["readings"]) or set(by_pos) != {
+            r["position"] for r in w["readings"]
+        }:
             raise PipelineError("Context position mismatch")
         for r in w["readings"]:
             s = by_pos[r["position"]]

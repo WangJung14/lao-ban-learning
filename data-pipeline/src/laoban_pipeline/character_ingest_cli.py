@@ -228,7 +228,9 @@ def ingest_command(args):
             ("curation-summary.json", summary),
         ):
             write_json(folder / name, value)
-        print(f"Character candidates: {summary['characters']}; proposed positions: {summary['proposedPositions']}; no approvals or backend writes")
+        print(
+            f"Character candidates: {summary['characters']}; proposed positions: {summary['proposedPositions']}; no approvals or backend writes"
+        )
         return 0
     if action == "verify-coverage":
         try:
@@ -269,7 +271,9 @@ def ingest_command(args):
         elif action == "prefill-context":
             _, candidates = read_json(ordinary_path(args.candidates))
             try:
-                result = prefill_context(context_template(args, plan), candidates, plan["preparedChecksum"])
+                result = prefill_context(
+                    context_template(args, plan), candidates, plan["preparedChecksum"]
+                )
             except (KeyError, TypeError, AttributeError, ValueError, RecursionError):
                 raise PipelineError("Invalid contextual candidate structure") from None
         elif action == "stroke-preflight":
