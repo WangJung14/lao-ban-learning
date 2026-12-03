@@ -9,7 +9,9 @@ from laoban_pipeline.client import UncertainRequest
 from laoban_pipeline.dataset import PipelineError
 from laoban_pipeline.media.hybrid.checkpoint import HybridCheckpoint
 from laoban_pipeline.media.hybrid.upload import (
+    bind_manifest_scope,
     declarations,
+    run_identity,
     same_declaration,
     upload_item,
 )
@@ -113,6 +115,54 @@ class HybridUploadTests(unittest.TestCase):
         path.write_text(json.dumps(document), encoding="utf-8")
         with self.assertRaises(PipelineError):
             declarations(plan, path)
+
+    def test_manifest_declaration_and_legacy_scope_expansion(self):
+        item = {
+            "sourceId": "001",
+            "sha256": "a" * 64,
+            "sizeBytes": 3,
+            "sourceType": "NATIVE",
+            "hanzi": "你",
+            "pinyin": "nǐ",
+            "selected": {"provider": "AUDIO_CMN", "blob": "b" * 40},
+            "sourceMetadata": {},
+            "wordId": "word",
+            "importJobId": "job",
+            "originalRevisionNo": 1,
+        }
+        plan = {
+            "valid": True,
+            "sourceName": "synthetic",
+            "manifestChecksum": "c" * 64,
+            "items": [item, {**item, "sourceId": "002", "wordId": "word2"}],
+            **{
+                key: "fixture"
+                for key in (
+                    "backend", "actorId", "levelId", "draftId", "vocabularyRunId",
+                    "mappingChecksum", "preparedChecksum", "sourceChecksum", "idMode",
+                )
+            },
+        }
+        automatic = declarations(plan)
+        self.assertEqual(automatic["001"]["licenseReference"], "Not recorded in source metadata")
+        legacy = {
+            **automatic["001"],
+            "licenseReference": "old note",
+            "provenance": {
+                **automatic["001"]["provenance"],
+                "storageEvidence": "old evidence",
+            },
+        }
+        with HybridCheckpoint(self.path) as store:
+            run = store.bind(run_identity(plan), {"001": legacy})
+            store.verified_asset("001", ASSET)
+            self.assertEqual(bind_manifest_scope(store, plan), {"001": legacy})
+            expanded = bind_manifest_scope(store, plan, expand=True)
+            self.assertEqual(set(expanded), {"001", "002"})
+            self.assertEqual(expanded["001"], legacy)
+            self.assertEqual(store.item("001")["asset_id"], ASSET)
+            self.assertEqual(store.require_run(), run)
+            self.assertEqual(bind_manifest_scope(store, plan), expanded)
 
     def test_provenance_boolean_is_not_json_number(self):
         asset = {

@@ -15,7 +15,7 @@ from .client import MediaClient
 from .manifest import checksum, inspect_manifest, ordinary_path
 from .reconciliation import read_mapping, reconcile
 from .review import review_apply, review_export
-from .upload import batch_upload, declarations, run_identity
+from .upload import batch_upload, bind_manifest_scope, declarations, run_identity
 from .verification import verify
 
 
@@ -41,7 +41,7 @@ def add_hybrid_commands(actions) -> None:
         command.add_argument("--draft-id", required=True)
         command.add_argument("--base-url", default="http://127.0.0.1:8080")
         if action != "plan":
-            command.add_argument("--authorization", type=Path, required=True)
+            command.add_argument("--authorization", type=Path, help="Legacy replay only")
             command.add_argument("--checkpoint", type=Path, required=True)
             if action in {"upload", "resume"}:
                 command.add_argument("--retry-terminal", action="store_true")
@@ -94,7 +94,7 @@ def hybrid_command(args) -> int:
     inputs = [args.prepared, args.manifest]
     if args.hybrid_action != "validate":
         inputs.append(args.mappings)
-    if args.hybrid_action not in {"validate", "plan"}:
+    if getattr(args, "authorization", None) is not None:
         inputs.append(args.authorization)
     if args.hybrid_action == "review-apply":
         inputs.append(args.decisions)
@@ -128,7 +128,6 @@ def hybrid_command(args) -> int:
             if not plan["valid"]:
                 write_json(folder / "source-reconciliation.json", plan)
                 return 1
-            authorized = declarations(plan, args.authorization)
             if args.hybrid_action != "upload":
                 ordinary_path(args.checkpoint)
             checkpoint_parent = ordinary_path(args.checkpoint.parent, directory=True)
@@ -148,7 +147,13 @@ def hybrid_command(args) -> int:
             with HybridCheckpoint(checkpoint_path) as store:
                 if args.hybrid_action != "upload":
                     store.require_run()
-                store.bind(run_identity(plan), authorized)
+                if args.authorization is not None:
+                    authorized = declarations(plan, args.authorization)
+                    store.bind(run_identity(plan), authorized)
+                else:
+                    authorized = bind_manifest_scope(
+                        store, plan, expand=args.hybrid_action == "upload"
+                    )
                 if args.hybrid_action == "review-export":
                     review_export(client, store, plan, folder)
                     return 0
@@ -181,7 +186,7 @@ def hybrid_command(args) -> int:
                     )
                 finally:
                     write_json(folder / "upload-results.json", store.summary())
-            print("Authorized assets uploaded; review and rights are not approved.")
+            print("Audio assets uploaded; quality review remains separate.")
             return 0
     # Refuse to report a usable snapshot if source inputs changed while planning.
     for path, key in (
@@ -191,24 +196,6 @@ def hybrid_command(args) -> int:
         if checksum(read_json(ordinary_path(path))[0]) != report[key]:
             raise PipelineError("Input changed while planning")
     write_json(folder / "source-reconciliation.json", plan)
-    if plan["valid"]:
-        write_json(
-            folder / "storage-authorization-template.json",
-            {
-                "schemaVersion": "hybrid-storage-authorization-1",
-                "manifestChecksum": plan["manifestChecksum"],
-                "items": [
-                    {
-                        "sourceId": item["sourceId"],
-                        "sha256": item["sha256"],
-                        "allowStorage": False,
-                        "licenseReference": "",
-                        "evidence": "",
-                    }
-                    for item in plan["items"]
-                ],
-            },
-        )
     print(f"Mapped vocabulary: {plan['mapped']}/{plan['totalVocabulary']}")
     print(f"Plan report: {folder / 'source-reconciliation.json'}")
     print("Read-only snapshot; no media or content writes were sent.")

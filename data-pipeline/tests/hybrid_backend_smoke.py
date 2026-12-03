@@ -51,7 +51,6 @@ def hybrid_smoke(client, root, prepared, mappings, level, draft):
     clips.mkdir(parents=True)
     _, records, _ = load_prepared(prepared)
     rows = []
-    permissions = []
     for index, record in enumerate(records):
         _, digest = generate_clip(clips, 400 + index * 100)
         # Mock provider evidence: these are generated test tones, not real speech.
@@ -71,15 +70,6 @@ def hybrid_smoke(client, root, prepared, mappings, level, draft):
                 "sha256": digest,
             }
         )
-        permissions.append(
-            {
-                "sourceId": record.source_id,
-                "sha256": digest,
-                "allowStorage": True,
-                "licenseReference": "internal-synthetic-fixture",
-                "evidence": "Generated sine tone for disposable CI only",
-            }
-        )
     manifest = folder / "manifest.json"
     write_json(
         manifest,
@@ -93,16 +83,7 @@ def hybrid_smoke(client, root, prepared, mappings, level, draft):
     require(validation["valid"], "Synthetic manifest validation failed")
     plan = reconcile(client, validation, mappings, "synthetic-ci", level, draft)
     require(plan["valid"], "Synthetic reconciliation failed")
-    authorization = root / "synthetic-storage.json"
-    write_json(
-        authorization,
-        {
-            "schemaVersion": "hybrid-storage-authorization-1",
-            "manifestChecksum": validation["manifestChecksum"],
-            "items": permissions,
-        },
-    )
-    authorized = declarations(plan, authorization)
+    authorized = declarations(plan)
     state = root / "hybrid.sqlite"
     # Server completes, then client loses response. The original key survives.
     complete = client.complete

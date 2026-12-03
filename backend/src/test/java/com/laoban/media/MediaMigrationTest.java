@@ -80,7 +80,7 @@ class MediaMigrationTest {
         var flyway = Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
         flyway.migrate();
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("18");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("19");
     }
 
     @Test
@@ -242,7 +242,7 @@ class MediaMigrationTest {
         });
         jdbc.update("UPDATE media_assets SET status='ARCHIVED',archived_by=?,archived_at=now() WHERE id=?", ADMIN, audio);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM word_revision_media WHERE asset_id=?", Integer.class, audio))
-            .isEqualTo(1);
+            .isEqualTo(2);
         rejects(() -> transaction.executeWithoutResult(status -> {
             appendWord(word, 2);
             wordAudio(word, 2, audio, "xué xí", true);

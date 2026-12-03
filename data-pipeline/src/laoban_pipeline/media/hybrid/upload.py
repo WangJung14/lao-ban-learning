@@ -1,5 +1,6 @@
 """Authorized, resumable ingestion. Server is the authority on upload state."""
 
+import json
 import unicodedata
 from pathlib import Path
 
@@ -47,9 +48,38 @@ def required_text(value, limit):
     return value
 
 
-def declarations(plan: dict, authorization: Path) -> dict:
-    """Only explicit per-record permission permits upload; approval remains pending."""
-    _, document = read_json(ordinary_path(authorization))
+def declared_license(item):
+    """Record upstream metadata without claiming that rights were reviewed."""
+    selected = item["selected"]
+    metadata = item["sourceMetadata"].get("provider")
+    for value in (
+        selected.get("license"),
+        metadata.get("license") if isinstance(metadata, dict) else None,
+    ):
+        if isinstance(value, str) and value.strip():
+            return required_text(value.strip(), 2000)
+    return "Not recorded in source metadata"
+
+
+def declarations(plan: dict, authorization: Path | None = None) -> dict:
+    """Build deterministic declarations; legacy files remain supported for replay."""
+    if authorization is None:
+        document = {
+            "schemaVersion": "hybrid-storage-authorization-1",
+            "manifestChecksum": plan["manifestChecksum"],
+            "items": [
+                {
+                    "sourceId": item["sourceId"],
+                    "sha256": item["sha256"],
+                    "allowStorage": True,
+                    "licenseReference": declared_license(item),
+                    "evidence": "Source metadata recorded; rights not reviewed",
+                }
+                for item in plan["items"]
+            ],
+        }
+    else:
+        _, document = read_json(ordinary_path(authorization))
     if (
         plan.get("valid") is not True
         or not isinstance(document, dict)
@@ -115,6 +145,36 @@ def declarations(plan: dict, authorization: Path) -> dict:
     if not result:
         raise PipelineError("No explicitly authorized audio items")
     return result
+
+
+def declaration_identity(declaration):
+    # Operator license notes are immutable but are not recording identity.
+    provenance = dict(declaration["provenance"])
+    provenance.pop("storageEvidence", None)
+    return {
+        key: value
+        for key, value in {**declaration, "provenance": provenance}.items()
+        if key != "licenseReference"
+    }
+
+
+def bind_manifest_scope(store, plan, *, expand=False):
+    """Preserve legacy declarations and resume keys; only upload expands scope."""
+    current = declarations(plan)
+    saved = {
+        row["source_id"]: json.loads(row["declaration"]) for row in store.rows()
+    }
+    for ident, declaration in saved.items():
+        if ident not in current or not jsonb_equal(
+            declaration_identity(declaration), declaration_identity(current[ident])
+        ):
+            raise PipelineError("Saved declaration conflicts with manifest identity")
+    if saved and not expand:
+        effective = saved
+    else:
+        effective = {**current, **saved}
+    store.bind(run_identity(plan), effective, extend=expand)
+    return effective
 
 
 def jsonb_equal(left, right):

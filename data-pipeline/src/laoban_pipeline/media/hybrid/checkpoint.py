@@ -119,7 +119,7 @@ class HybridCheckpoint:
             self.lock.close()
             self.lock = None
 
-    def bind(self, identity: dict, declarations: dict[str, dict]) -> str:
+    def bind(self, identity: dict, declarations: dict[str, dict], *, extend=False) -> str:
         if not declarations:
             raise PipelineError("No authorized upload items")
         raw = canonical(identity)
@@ -144,7 +144,10 @@ class HybridCheckpoint:
                 ):
                     raise PipelineError("Checkpoint scope changed; refuse resume")
                 saved = self.rows()
-                if set(declarations) != {item["source_id"] for item in saved}:
+                saved_ids = {item["source_id"] for item in saved}
+                if not saved_ids <= set(declarations) or (
+                    not extend and saved_ids != set(declarations)
+                ):
                     raise PipelineError("Checkpoint item set changed")
                 for item in saved:
                     declaration = declarations[item["source_id"]]
@@ -152,6 +155,13 @@ class HybridCheckpoint:
                         "declaration_hash"
                     ] != fingerprint(declaration):
                         raise PipelineError("Checkpoint declaration changed")
+                for ident in sorted(set(declarations) - saved_ids):
+                    declaration = declarations[ident]
+                    self.db.execute(
+                        """INSERT INTO hybrid_items
+                           (source_id,declaration,declaration_hash) VALUES (?,?,?)""",
+                        (ident, canonical(declaration), fingerprint(declaration)),
+                    )
         return run_id
 
     def require_run(self):
