@@ -8,8 +8,8 @@ public interface CharacterService {
             this(characterId, position, reading, null);
         }
     }
-    ContentPage<CharacterRevision> list(int page,int size);
-    CharacterRevision get(UUID id);
+    ContentPage<CharacterRevision> list(UUID actor,int page,int size);
+    CharacterRevision get(UUID actor,UUID id);
     CharacterRevision getRevision(UUID actor, UUID id, int revisionNo);
     List<CharacterRevision> lookup(UUID actor, List<String> hanzi);
     CharacterRevision create(UUID actor,String hanzi,CharacterContent content);

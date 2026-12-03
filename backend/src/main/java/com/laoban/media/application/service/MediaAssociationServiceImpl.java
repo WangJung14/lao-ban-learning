@@ -202,6 +202,9 @@ public class MediaAssociationServiceImpl implements MediaAssociationService {
                 validateStroke(assets.get(item.assetId()), item, content.strokeTarget(id, expected));
             }
             for (var l : old) {
+                if (slot == MediaType.STROKE_DATA && l.mediaType() == MediaType.AUDIO) {
+                    require(assets, l.assetId(), MediaType.AUDIO);
+                }
                 if (l.mediaType() != slot && eligible(assets, l.assetId(), l.mediaType())) {
                     media.insertCharacterLink(new CharacterLink(UUID.randomUUID(), id, revision, l.assetId(),
                         l.mediaType(), l.reading(), l.locale(), l.isDefault(), l.strokeVersion()));

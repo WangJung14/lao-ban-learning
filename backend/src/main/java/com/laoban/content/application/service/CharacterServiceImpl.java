@@ -18,10 +18,10 @@ public class CharacterServiceImpl implements CharacterService {
         this.characters=characters;this.words=words;this.drafts=drafts;this.audit=audit;this.media=media;
     }
     private CharacterRevision find(UUID id,boolean lock){return characters.latest(id,lock).orElseThrow(()->ContentException.missing("Character not found"));}
-    @Override @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public ContentPage<CharacterRevision> list(int page,int size){ContentRules.page(page,size);return characters.list(page,size);}
-    @Override @Transactional(readOnly=true)
-    public CharacterRevision get(UUID id){return find(id,false);}
+    @Override @Transactional(isolation=Isolation.REPEATABLE_READ)
+    public ContentPage<CharacterRevision> list(UUID actor,int page,int size){audit.requireAdmin(actor);ContentRules.page(page,size);return characters.list(page,size);}
+    @Override @Transactional
+    public CharacterRevision get(UUID actor,UUID id){audit.requireAdmin(actor);return find(id,false);}
     @Override
     // Admin authorization acquires a PostgreSQL FOR SHARE lock.
     @Transactional
@@ -104,7 +104,7 @@ public class CharacterServiceImpl implements CharacterService {
                 .sorted(Comparator.comparingInt(WordCharacterLink::position)).toList())) {
             return before;
         }
-        int revision=words.append(word,before.content(),actor);words.insertCharacterLinks(word,revision,resolved);media.copyWord(word,before.revisionNo(),revision);
+        int revision=words.append(word,before.content(),actor);words.insertCharacterLinks(word,revision,resolved);media.copyWordPreservingAll(word,before.revisionNo(),revision);
         words.attach(draft,word,revision);drafts.bump(draft);
         var result=words.find(draft,word).orElseThrow();audit.record(actor,"WORD_CHARACTERS_LINKED","WORD",word,before,result,null);return result;
     }
