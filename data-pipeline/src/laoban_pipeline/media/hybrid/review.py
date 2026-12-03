@@ -101,9 +101,11 @@ def load_decisions(store, path: Path):
         version = raw.get("expectedRowVersion")
         if type(version) is not int or version < 1:
             raise PipelineError("Expected asset rowVersion must be positive")
-        reason = required_text(raw.get("reason"), 500)
-        evidence = required_text(raw.get("evidence"), 500)
-        reason = required_text(f"{reason} | Evidence: {evidence}", 500)
+        reason = required_text(raw.get("reason"), 500, "review reason")
+        evidence = required_text(raw.get("evidence"), 500, "review evidence")
+        reason = required_text(
+            f"{reason} | Evidence: {evidence}", 500, "combined review reason and evidence"
+        )
         rows.append(
             {
                 "sourceId": ident,

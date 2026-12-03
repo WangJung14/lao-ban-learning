@@ -106,9 +106,16 @@ class HybridCheckpoint:
             self.db.execute("PRAGMA foreign_keys=ON")
             self.db.execute("PRAGMA synchronous=FULL")
             self.db.executescript(SCHEMA)
-        except (sqlite3.Error, OSError, PipelineError):
+        except PipelineError:
             self.__exit__()
-            raise PipelineError("Hybrid checkpoint unavailable or in use") from None
+            raise
+        except sqlite3.Error as exc:
+            self.__exit__()
+            code = getattr(exc, "sqlite_errorname", "SQLITE_ERROR")
+            raise PipelineError(f"Hybrid checkpoint SQLite failure ({code})") from None
+        except OSError:
+            self.__exit__()
+            raise PipelineError("Hybrid checkpoint filesystem unavailable") from None
         return self
 
     def __exit__(self, *args):

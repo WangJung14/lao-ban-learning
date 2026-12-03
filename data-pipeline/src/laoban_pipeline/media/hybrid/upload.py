@@ -36,7 +36,7 @@ RUN_FIELDS = (
 )
 
 
-def required_text(value, limit):
+def required_text(value, limit, field_name):
     if (
         not isinstance(value, str)
         or not value
@@ -44,7 +44,10 @@ def required_text(value, limit):
         or len(value.encode("utf-16-le", errors="surrogatepass")) // 2 > limit
         or any(unicodedata.category(c) in {"Cc", "Cs"} for c in value)
     ):
-        raise PipelineError("Invalid storage authorization or source metadata")
+        raise PipelineError(
+            f"Invalid {field_name}: required text, max {limit} UTF-16 units, "
+            "no outer whitespace or control characters"
+        )
     return value
 
 
@@ -57,7 +60,7 @@ def declared_license(item):
         metadata.get("license") if isinstance(metadata, dict) else None,
     ):
         if isinstance(value, str) and value.strip():
-            return required_text(value.strip(), 2000)
+            return required_text(value.strip(), 2000, "source license")
     return "Not recorded in source metadata"
 
 
@@ -105,9 +108,9 @@ def declarations(plan: dict, authorization: Path | None = None) -> dict:
             continue
         if permission.get("allowStorage") is not True:
             raise PipelineError("Explicit boolean permission to store is required")
-        license_ref = required_text(permission.get("licenseReference"), 2000)
-        reason = required_text(permission.get("evidence"), 2000)
-        provider = required_text(item["selected"].get("provider"), 100)
+        license_ref = required_text(permission.get("licenseReference"), 2000, "licenseReference")
+        reason = required_text(permission.get("evidence"), 2000, "storage evidence")
+        provider = required_text(item["selected"].get("provider"), 100, "provider")
         provenance = {
             "sourceName": plan["sourceName"],
             "sourceId": ident,
@@ -316,7 +319,8 @@ def batch_upload(client, store, plan, authorized, root, *, retry_terminal=False)
                 else "Local file unavailable",
             )
             print(
-                f"Upload {number}/{total}: STOPPED; resume with same checkpoint",
+                f"Upload {number}/{total}: STOPPED at sourceId={ident!r}; "
+                f"{store.item(ident)['error']}; resume with same checkpoint",
                 flush=True,
             )
             if isinstance(exc, (UncertainRequest, ApiError)):

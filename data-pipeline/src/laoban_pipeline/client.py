@@ -11,9 +11,12 @@ from .dataset import PipelineError
 
 
 class ApiError(PipelineError):
-    def __init__(self, status: int):
+    def __init__(self, status: int, method: str = "", path: str = ""):
         self.status = status
-        super().__init__(f"Backend returned HTTP {status}")
+        # Never include query parameters, headers, request/response bodies or origins.
+        route = urlsplit(path).path
+        context = f" ({method} {route})" if method and route else ""
+        super().__init__(f"Backend returned HTTP {status}{context}")
 
 
 class UncertainRequest(PipelineError):
@@ -104,9 +107,9 @@ class BackendClient:
             raise PipelineError("Backend returned an unexpected response")
         return data
 
-    def _accept_tokens(self, response: httpx.Response) -> None:
+    def _accept_tokens(self, response: httpx.Response, path: str) -> None:
         if response.status_code != 200:
-            raise ApiError(response.status_code)
+            raise ApiError(response.status_code, "POST", path)
         data = self._object(response)
         access = data.get("accessToken")
         refresh = data.get("refreshToken")
@@ -124,7 +127,7 @@ class BackendClient:
             authenticated=False,
             json={"email": email, "password": password},
         )
-        self._accept_tokens(response)
+        self._accept_tokens(response, "/api/v1/auth/login")
         me = self.request("GET", "/api/v1/me", expected=200)
         if me.get("role") != "ADMIN":
             raise PipelineError("The authenticated account is not ADMIN")
@@ -143,7 +146,7 @@ class BackendClient:
             authenticated=False,
             json={"refreshToken": token},
         )
-        self._accept_tokens(response)
+        self._accept_tokens(response, "/api/v1/auth/refresh")
 
     def request(
         self,
@@ -170,7 +173,7 @@ class BackendClient:
                 continue
             accepted = (expected,) if isinstance(expected, int) else expected
             if response.status_code not in accepted:
-                raise ApiError(response.status_code)
+                raise ApiError(response.status_code, method, path)
             if expect_array:
                 try:
                     rows = response.json()
