@@ -11,7 +11,7 @@ def eligible(asset):
     return (
         asset.get("status") == "READY"
         and asset.get("reviewStatus") == "APPROVED"
-        and asset.get("rightsStatus") == "CLEARED"
+        and asset.get("rightsStatus") in {"PENDING", "CLEARED"}
     )
 
 

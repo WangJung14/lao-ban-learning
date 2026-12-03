@@ -89,7 +89,7 @@ class HybridAssociationTests(unittest.TestCase):
         self.client.replace_audio.assert_called_once()
 
     def test_pending_asset_never_writes(self):
-        self.incoming["rightsStatus"] = "PENDING"
+        self.incoming["reviewStatus"] = "PENDING_REVIEW"
         self.assertEqual(self.run_item([]), "PENDING_OR_RESTRICTED")
         self.client.replace_audio.assert_not_called()
 

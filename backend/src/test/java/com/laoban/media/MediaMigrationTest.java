@@ -215,6 +215,13 @@ class MediaMigrationTest {
             UPDATE media_assets SET review_status='APPROVED',reviewed_by=?,reviewed_at=now(),
                 review_reason='synthetic review' WHERE id=?
             """, ADMIN, audio);
+        // Quality-approved media can link without an optional rights decision.
+        UUID pendingRightsWord = word();
+        transaction.executeWithoutResult(status -> {
+            appendWord(pendingRightsWord, 1);
+            wordAudio(pendingRightsWord, 1, audio, "xué xí", true);
+        });
+        jdbc.update("UPDATE media_assets SET rights_status='RESTRICTED',rights_by=?,rights_at=now(),rights_reason='fixture restriction' WHERE id=?", ADMIN, audio);
         rejects(() -> transaction.executeWithoutResult(status -> {
             appendWord(word, 1);
             wordAudio(word, 1, audio, "xué xí", true);

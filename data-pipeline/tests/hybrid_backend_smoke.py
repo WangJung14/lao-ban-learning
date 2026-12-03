@@ -139,10 +139,7 @@ def hybrid_smoke(client, root, prepared, mappings, level, draft):
                 and row["rightsStatus"] == "PENDING",
                 "New asset must be pending",
             )
-            for offset, slot, decision in (
-                (0, "review", "APPROVED"),
-                (1, "rights", "CLEARED"),
-            ):
+            for offset, slot, decision in ((0, "review", "APPROVED"),):
                 decisions.append(
                     {
                         "sourceId": row["sourceId"],
@@ -213,7 +210,7 @@ def hybrid_smoke(client, root, prepared, mappings, level, draft):
             ],
         )
         blocked = associate(client, store, plan)
-        require(blocked["verified"] == 0, "Pending rights bypassed")
+        require(blocked["verified"] == 0, "Pending quality review bypassed")
         review_apply(client, store, plan, decision_file)
         review_apply(client, store, plan, decision_file)
         result = associate(client, store, plan)

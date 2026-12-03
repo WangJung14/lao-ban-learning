@@ -36,14 +36,14 @@ class MediaDomainRulesTest {
     }
 
     @Test
-    void linkingRequiresIndependentApprovalAndRights() {
+    void linkingRequiresQualityApprovalAndNoExplicitRestriction() {
         assertThat(MediaAssetState.pending().linkable()).isFalse();
         for (var state : MediaAssetState.Status.values()) {
             for (var review : MediaAssetState.Review.values()) {
                 for (var rights : MediaAssetState.Rights.values()) {
                     boolean expected = state == MediaAssetState.Status.READY
                         && review == MediaAssetState.Review.APPROVED
-                        && rights == MediaAssetState.Rights.CLEARED;
+                        && rights != MediaAssetState.Rights.RESTRICTED;
                     assertThat(new MediaAssetState(state, review, rights).linkable()).isEqualTo(expected);
                 }
             }

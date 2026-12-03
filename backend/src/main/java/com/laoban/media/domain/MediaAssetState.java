@@ -19,6 +19,6 @@ public record MediaAssetState(Status status, Review review, Rights rights) {
     }
 
     public boolean linkable() {
-        return status == Status.READY && review == Review.APPROVED && rights == Rights.CLEARED;
+        return status == Status.READY && review == Review.APPROVED && rights != Rights.RESTRICTED;
     }
 }

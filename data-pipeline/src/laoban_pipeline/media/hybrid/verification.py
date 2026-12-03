@@ -67,7 +67,7 @@ def inspect_item(client, store, item, draft, root, authorized):
     result["rightsStatus"] = asset["rightsStatus"]
     result["linked"] = any(link["assetId"] == asset["id"] for link in media["audio"])
     if not eligible(asset):
-        result["status"] = "REVIEW_OR_RIGHTS_PENDING_OR_RESTRICTED"
+        result["status"] = "REVIEW_PENDING_OR_RESTRICTED"
     elif not result["linked"]:
         result["status"] = "NOT_LINKED"
     elif not default_ok:
