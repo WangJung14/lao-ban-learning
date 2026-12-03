@@ -65,9 +65,7 @@ def synthetic_plan(root, prepared):
                 "evidence": "Synthetic CI fixture, not linguistic approval",
                 "metadata": {
                     "traditional": "",
-                    "readings": [
-                        {"pinyin": p, "meaningVi": vi} for p, vi in pairs
-                    ],
+                    "readings": [{"pinyin": p, "meaningVi": vi} for p, vi in pairs],
                     "strokeCount": 1,
                     "radical": "",
                     "meaningVi": pairs[0][1],
@@ -143,7 +141,9 @@ def character_smoke(root, prepared, mappings, level, draft, base_url):
             )
         state = root / "character-strokes.sqlite"
         with HybridCheckpoint(state) as store:
-            uploaded = upload_strokes(client, store, plan, manifest, folder, level, draft)
+            uploaded = upload_strokes(
+                client, store, plan, manifest, folder, level, draft
+            )
             require(uploaded["verifiedAssets"] == 3, "Stroke upload failed")
             try:
                 associate_strokes(client, store, plan, manifest, level, draft)
@@ -191,7 +191,8 @@ def character_smoke(root, prepared, mappings, level, draft, base_url):
             strokes = associate_strokes(client, store, plan, manifest, level, draft)
             require(len(strokes["items"]) == 3, "Stroke association failed")
             require(
-                associate_strokes(client, store, plan, manifest, level, draft) == strokes,
+                associate_strokes(client, store, plan, manifest, level, draft)
+                == strokes,
                 "Stroke replay changed revision",
             )
         _, export = read_json(mappings)
@@ -230,18 +231,31 @@ def character_smoke(root, prepared, mappings, level, draft, base_url):
         )
         with HybridCheckpoint(root / "character-words.sqlite") as store:
             args = (
-                client, store, plan, manifest, strokes, prepared, mappings,
-                "synthetic-ci", level, draft, context,
+                client,
+                store,
+                plan,
+                manifest,
+                strokes,
+                prepared,
+                mappings,
+                "synthetic-ci",
+                level,
+                draft,
+                context,
             )
             result = associate_words(*args)
             require(result["wordsVerified"] == 2, "Word count differs")
             require(result["linksVerified"] == 4, "Link count differs")
-            require(associate_words(*args) == result, "Word link replay changed revision")
+            require(
+                associate_words(*args) == result, "Word link replay changed revision"
+            )
         for word, before in previous.items():
             after = client.word_media(word, draft)
             require(after["audio"] == before["audio"], "Existing audio changed")
             require(after["images"] == before["images"], "Existing image changed")
-            require(after["revisionNo"] == before["revisionNo"] + 1, "Unexpected revision")
+            require(
+                after["revisionNo"] == before["revisionNo"] + 1, "Unexpected revision"
+            )
         coverage = client.coverage(level, draft)
         require(coverage["charactersWithStroke"] == 3, "Stroke coverage differs")
     print("REAL CHARACTER SMOKE PASSED: metadata, stroke review, resume, links, audio")

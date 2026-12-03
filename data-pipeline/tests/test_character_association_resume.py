@@ -29,17 +29,29 @@ class FakeWordClient:
 
     def word(self, ident, draft):
         return {
-            "id": ident, "draftId": draft, "hanzi": "一", "pinyin": "yī",
-            "revisionNo": self.revision, "characters": self.links,
+            "id": ident,
+            "draftId": draft,
+            "hanzi": "一",
+            "pinyin": "yī",
+            "revisionNo": self.revision,
+            "characters": self.links,
         }
 
     def word_media(self, ident, draft):
-        return {"id": ident, "revisionNo": self.revision, "audio": self.audio, "images": []}
+        return {
+            "id": ident,
+            "revisionNo": self.revision,
+            "audio": self.audio,
+            "images": [],
+        }
 
     def asset(self, ident):
         return {
-            "id": ident, "status": "READY", "mediaType": "AUDIO",
-            "reviewStatus": "APPROVED", "rightsStatus": "CLEARED",
+            "id": ident,
+            "status": "READY",
+            "mediaType": "AUDIO",
+            "reviewStatus": "APPROVED",
+            "rightsStatus": "CLEARED",
         }
 
     def request(self, method, path, *, expected, json):

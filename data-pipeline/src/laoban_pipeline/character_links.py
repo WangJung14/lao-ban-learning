@@ -92,7 +92,10 @@ def contextual_decisions(validation, plan, path):
                 raise PipelineError("Context reading absent from reviewed metadata")
             evidence = reviewed_text(reading.get("evidence"), 2000, "context evidence")
             readings[position] = {
-                "position": position, "hanzi": char, "reading": value, "evidence": evidence
+                "position": position,
+                "hanzi": char,
+                "reading": value,
+                "evidence": evidence,
             }
         if set(readings) != set(expected):
             raise PipelineError(

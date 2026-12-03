@@ -227,8 +227,14 @@ def load_manifest(plan, manifest_path, permission_path):
             raise PipelineError("Invalid stroke manifest row")
         declaration = row["declaration"]
         if set(declaration) != {
-            "format", "sizeBytes", "sha256", "sourceType", "provider",
-            "sourceReference", "licenseReference", "provenance",
+            "format",
+            "sizeBytes",
+            "sha256",
+            "sourceType",
+            "provider",
+            "sourceReference",
+            "licenseReference",
+            "provenance",
         }:
             raise PipelineError("Invalid stroke declaration fields")
         digest = declaration.get("sha256")
@@ -241,7 +247,8 @@ def load_manifest(plan, manifest_path, permission_path):
             or declaration.get("format") != "HANZI_WRITER_JSON"
             or declaration.get("sizeBytes") != evidence.get("sizeBytes")
             or not isinstance(provenance, dict)
-            or set(provenance) != {"hanzi", "sourceVersion", "strokeCount", "storageEvidence"}
+            or set(provenance)
+            != {"hanzi", "sourceVersion", "strokeCount", "storageEvidence"}
             or provenance.get("hanzi") != hanzi
             or provenance.get("sourceVersion") != plan["strokeVersion"]
             or not positive(provenance.get("strokeCount"))

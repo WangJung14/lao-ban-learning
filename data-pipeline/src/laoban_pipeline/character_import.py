@@ -133,8 +133,10 @@ class CharacterClient(BackendClient):
     def character_media(self, ident, revision=None):
         params = {} if revision is None else {"revisionNo": revision}
         return self.request(
-            "GET", PREFIX + "/characters/" + uuid_text(ident) + "/media",
-            expected=200, params=params,
+            "GET",
+            PREFIX + "/characters/" + uuid_text(ident) + "/media",
+            expected=200,
+            params=params,
         )
 
     def create_character(self, hanzi, content):
@@ -231,7 +233,9 @@ def import_metadata(client, store, plan, level, draft):
                 or media.get("audio") != []
                 or media.get("strokeData") != []
             ):
-                raise PipelineError("Character already has media; manual update required")
+                raise PipelineError(
+                    "Character already has media; manual update required"
+                )
             after = client.update_character(actual["id"], before, content)
         else:
             raise PipelineError("Character changed; refuse automatic rebase")
