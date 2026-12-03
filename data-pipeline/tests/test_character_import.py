@@ -88,3 +88,17 @@ class MetadataImportTests(unittest.TestCase):
         ):
             with self.assertRaises(PipelineError):
                 metadata(invalid)
+
+    def test_verified_create_cannot_resume_with_a_different_uuid(self):
+        client = FakeClient()
+        client.lose = False
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "metadata.sqlite"
+            with HybridCheckpoint(path) as store:
+                import_metadata(client, store, PLAN, LEVEL, DRAFT)
+                self.assertEqual(store.metadata_identity("一"), (ID, 1))
+            client.row = {**client.row, "id": ACTOR}
+            with HybridCheckpoint(path) as store:
+                with self.assertRaisesRegex(PipelineError, "identity missing or changed"):
+                    import_metadata(client, store, PLAN, LEVEL, DRAFT)
+        self.assertEqual(client.writes, 1)

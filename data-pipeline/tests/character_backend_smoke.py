@@ -286,6 +286,21 @@ def character_smoke(root, prepared, mappings, level, draft, base_url):
                 not corrupt["fullAcceptance"] and not corrupt["scopePassed"],
                 "Corrupt audio must fail acceptance",
             )
+        original_verify_target = client.verify_target
+        reads = 0
+
+        def changing_target(level_id, draft_id):
+            nonlocal reads
+            reads += 1
+            target = original_verify_target(level_id, draft_id)
+            if reads > 1:
+                return {**target, "rowVersion": target["rowVersion"] + 1}
+            return target
+
+        with patch.object(client, "verify_target", side_effect=changing_target):
+            changed = verify_coverage(*verification_args)
+            require(not changed["scopePassed"] and not changed["fullAcceptance"],
+                    "Draft version change must fail acceptance")
         print(
             "REAL CHARACTER COVERAGE PASSED: historical audio, exact links, full/sample gate, corrupt audio rejection"
         )

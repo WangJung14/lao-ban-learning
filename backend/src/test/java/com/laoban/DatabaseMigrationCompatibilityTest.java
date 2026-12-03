@@ -65,6 +65,37 @@ class DatabaseMigrationCompatibilityTest {
         }
     }
 
+    @Test
+    void upgradeFromV19PreservesHistoricalCharacterLinksAndSealsOldRevisions() {
+        try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")) {
+            postgres.start();
+            var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            var jdbc = new JdbcTemplate(dataSource);
+            migrate(dataSource, "7");
+            seedV7Data(jdbc);
+            migrate(dataSource, "19");
+            UUID character = UUID.randomUUID();
+            jdbc.update("INSERT INTO characters(id,hanzi) VALUES (?,'学')", character);
+            jdbc.update("""
+                INSERT INTO character_revisions(character_id,revision_no,readings,meaning_vi,created_by)
+                VALUES (?,1,'[{"pinyin":"xué","meaningVi":"Synthetic"}]'::jsonb,'Synthetic',?)
+                """, character, USER_ID);
+            // Legacy link was inserted before V20, including a case-variant reading.
+            jdbc.update("""
+                INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading)
+                VALUES (?,1,0,?,1,'XUÉ')
+                """, WORD_ID, character);
+            migrate(dataSource, null);
+            assertThat(jdbc.queryForObject("SELECT reading FROM word_character_links WHERE word_id=?", String.class, WORD_ID)).isEqualTo("XUÉ");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading)
+                VALUES (?,1,1,?,1,'xué')
+                """, WORD_ID, character)).isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .hasMessageContaining("sealed");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM word_character_links WHERE word_id=?", Integer.class, WORD_ID)).isEqualTo(1);
+        }
+    }
+
     private static void migrate(DriverManagerDataSource dataSource, String target) {
         var configuration = Flyway.configure().dataSource(dataSource).locations("classpath:db/migration");
         if (target != null) {

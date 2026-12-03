@@ -97,3 +97,11 @@ python -m laoban_pipeline character verify-coverage `
 ```
 
 Replace placeholders with actual paths/UUIDs. Parent exists and output is new. For sample use --scope sample; fullAcceptance must remain false even when all selected rows pass. Full mode derives target counts from the prepared dataset; for current HSK1 expect 300 distinct Han, 504 words, 828 positions. Read verify-coverage.json: expected/selected/verified, failures and backendCoverageAgrees. Exit 0 only if selected scope passes; exit 1 if any mismatch, incomplete full scope or validation error. Interrupted verification writes completed=false where possible. A report verifies recorded review decisions and backend integrity, not the linguistic correctness of source decisions. Run with no concurrent editorial/media changes; this is not a single DB transaction. Keep original Task06 report private; its local evidence is trusted, not cryptographically signed. No new service/migration/cache.
+
+## Task 07.11 QA hardening
+
+- V20 seals historical word-character links via the existing V17 assembly marker; no historical row rewrite. On local upgrade retain the database and let Flyway migrate normally.
+- Character link and stroke replacement now reject an ineligible media slot that must be preserved, rather than silently dropping it. Explicit media repair remains an operator action.
+- Coverage verifier compares draft row version before/after and rechecks previously verified character/asset/word revisions. It is still not a global snapshot; run in a quiescent environment.
+- Metadata checkpoint records verified character UUID and revision atomically. A legacy verified metadata checkpoint without a UUID fails closed; do not delete it or invent an identity. Preserve it and reconcile manually before continuing. Task 06 checkpoint is unchanged.
+- Source paths use ordinary path validation, including Windows reparse-point checks; checks are not an OS-level guarantee against concurrent path replacement.

@@ -134,3 +134,15 @@ class PhaseOneRegressionTests(unittest.TestCase):
         result = enrich(self.inventory, self.index)["characters"][0]
         self.assertNotIn("READING_MEANING_VI", result["missing"])
         self.assertEqual("NEEDS_REVIEW", result["enrichmentStatus"])
+
+    def test_dictionary_parent_symlink_is_rejected(self):
+        source = self.root / "real"
+        source.mkdir()
+        (source / "dict.txt").write_text('{"character":"行","pinyin":[]}\n', encoding="utf-8")
+        alias = self.root / "alias"
+        try:
+            alias.symlink_to(source, target_is_directory=True)
+        except OSError:
+            self.skipTest("Symlink creation unavailable")
+        with self.assertRaises(PipelineError):
+            dictionary_index(alias / "dict.txt", {"行"})
