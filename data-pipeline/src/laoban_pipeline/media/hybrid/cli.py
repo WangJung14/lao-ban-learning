@@ -46,7 +46,9 @@ def add_hybrid_commands(actions) -> None:
         command.add_argument("--draft-id", required=True)
         command.add_argument("--base-url", default="http://127.0.0.1:8080")
         if action != "plan":
-            command.add_argument("--authorization", type=Path, help="Legacy replay only")
+            command.add_argument(
+                "--authorization", type=Path, help="Legacy replay only"
+            )
             command.add_argument("--checkpoint", type=Path, required=True)
             if action in {"upload", "resume"}:
                 command.add_argument("--retry-terminal", action="store_true")

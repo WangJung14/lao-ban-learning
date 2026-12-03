@@ -161,9 +161,7 @@ def declaration_identity(declaration):
 def bind_manifest_scope(store, plan, *, expand=False):
     """Preserve legacy declarations and resume keys; only upload expands scope."""
     current = declarations(plan)
-    saved = {
-        row["source_id"]: json.loads(row["declaration"]) for row in store.rows()
-    }
+    saved = {row["source_id"]: json.loads(row["declaration"]) for row in store.rows()}
     for ident, declaration in saved.items():
         if ident not in current or not jsonb_equal(
             declaration_identity(declaration), declaration_identity(current[ident])
