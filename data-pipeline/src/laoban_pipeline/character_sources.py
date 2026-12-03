@@ -30,7 +30,11 @@ def source_lines(path: Path, digest):
             if len(line) > MAX_LINE or total > MAX_SOURCE:
                 raise PipelineError("Character source exceeds bounded input size")
             digest.update(line)
-            yield line.decode("utf-8-sig" if total == len(line) else "utf-8")
+            try:
+                decoded = line.decode("utf-8-sig" if total == len(line) else "utf-8")
+            except UnicodeDecodeError:
+                raise PipelineError("Character source must be valid UTF-8") from None
+            yield decoded
 
 
 def require_text(value, label):
@@ -45,9 +49,12 @@ def dictionary_index(path: Path, targets: set[str]) -> tuple[dict, str]:
     for line in source_lines(path, digest):
         if not line.strip():
             continue
-        row = json.loads(
-            line, object_pairs_hook=unique_object, parse_constant=reject_constant
-        )
+        try:
+            row = json.loads(
+                line, object_pairs_hook=unique_object, parse_constant=reject_constant
+            )
+        except (ValueError, RecursionError):
+            raise PipelineError("Invalid dictionary JSON line") from None
         if not isinstance(row, dict):
             raise PipelineError("Invalid dictionary row")
         char = require_text(row.get("character"), "dictionary character")

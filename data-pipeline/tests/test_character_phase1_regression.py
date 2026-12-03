@@ -148,3 +148,26 @@ class PhaseOneRegressionTests(unittest.TestCase):
             self.skipTest("Symlink creation unavailable")
         with self.assertRaises(PipelineError):
             dictionary_index(alias / "dict.txt", {"行"})
+
+    def test_malformed_dictionary_json_is_pipeline_error(self):
+        path = self.root / "dictionary.txt"
+        path.write_text('{"character":"行","pinyin":["xíng"]\n', encoding="utf-8")
+        with self.assertRaisesRegex(PipelineError, "Invalid dictionary JSON line"):
+            dictionary_index(path, {"行"})
+
+    def test_duplicate_dictionary_json_key_is_pipeline_error(self):
+        path = self.root / "dictionary.txt"
+        path.write_text(
+            '{"character":"行","character":"行","pinyin":[]}\n', encoding="utf-8"
+        )
+        with self.assertRaisesRegex(PipelineError, "Invalid dictionary JSON line"):
+            dictionary_index(path, {"行"})
+
+    def test_invalid_utf8_source_is_pipeline_error(self):
+        path = self.root / "unihan.txt"
+        path.write_bytes(b"# valid first line\nU+884C\tkMandarin\t\xff\xfe\n")
+        with self.assertRaisesRegex(PipelineError, "must be valid UTF-8"):
+            unihan_index([path], {"行"})
+        path.write_bytes(b"\xff\xfe\n")
+        with self.assertRaisesRegex(PipelineError, "must be valid UTF-8"):
+            dictionary_index(path, {"行"})
