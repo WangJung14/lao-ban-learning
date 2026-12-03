@@ -46,16 +46,25 @@ class CharacterCurationTests(unittest.TestCase):
         }
         report = {
             "preparedChecksum": "a" * 64,
-            "characters": [{
-                "hanzi": "书",
-                "occurrences": [{
-                    "sourceId": "1", "sourceRow": 1, "position": 0,
-                    "word": "书", "wordPinyin": "shū",
-                }],
-                "metadataCandidates": candidate,
-                "conflicts": [],
-                "sourceEvidence": {"stroke": {"status": "CANDIDATE", "strokeCount": 4}},
-            }],
+            "characters": [
+                {
+                    "hanzi": "书",
+                    "occurrences": [
+                        {
+                            "sourceId": "1",
+                            "sourceRow": 1,
+                            "position": 0,
+                            "word": "书",
+                            "wordPinyin": "shū",
+                        }
+                    ],
+                    "metadataCandidates": candidate,
+                    "conflicts": [],
+                    "sourceEvidence": {
+                        "stroke": {"status": "CANDIDATE", "strokeCount": 4}
+                    },
+                }
+            ],
         }
         template = {
             "schemaVersion": "character-metadata-review-1",
@@ -72,7 +81,9 @@ class CharacterCurationTests(unittest.TestCase):
     def test_direct_gloss_and_no_auto_approval(self):
         draft, context, summary = curate(*self.fixture())
         self.assertEqual(draft["items"][0]["metadata"]["meaningVi"], "Sách")
-        self.assertEqual(draft["items"][0]["metadata"]["readings"][0]["meaningVi"], "Sách")
+        self.assertEqual(
+            draft["items"][0]["metadata"]["readings"][0]["meaningVi"], "Sách"
+        )
         self.assertFalse(draft["items"][0]["approved"])
         self.assertFalse(context["items"][0]["approved"])
         self.assertEqual(summary["proposedPositions"], 1)
@@ -83,7 +94,9 @@ class CharacterCurationTests(unittest.TestCase):
         with self.assertRaises(PipelineError):
             curate(records, report, template, glossary)
         report["characters"][0]["occurrences"][0]["position"] = 1
-        template["enrichmentFingerprint"] = glossary["enrichmentFingerprint"] = fingerprint(report)
+        template["enrichmentFingerprint"] = glossary["enrichmentFingerprint"] = (
+            fingerprint(report)
+        )
         with self.assertRaisesRegex(PipelineError, "Occurrence mismatch"):
             curate(records, report, template, glossary)
 
@@ -92,13 +105,23 @@ class CharacterCurationTests(unittest.TestCase):
         template = {
             "schemaVersion": "character-context-review-1",
             "planFingerprint": "plan",
-            "items": [{
-                "sourceId": "1", "hanzi": "书", "pinyin": "shū", "approved": False,
-                "readings": [{
-                    "position": 0, "hanzi": "书", "reading": "", "evidence": "",
-                    "candidates": ["shū"],
-                }],
-            }],
+            "items": [
+                {
+                    "sourceId": "1",
+                    "hanzi": "书",
+                    "pinyin": "shū",
+                    "approved": False,
+                    "readings": [
+                        {
+                            "position": 0,
+                            "hanzi": "书",
+                            "reading": "",
+                            "evidence": "",
+                            "candidates": ["shū"],
+                        }
+                    ],
+                }
+            ],
         }
         result = prefill_context(template, candidates, "a" * 64)
         self.assertEqual(result["planFingerprint"], "plan")
