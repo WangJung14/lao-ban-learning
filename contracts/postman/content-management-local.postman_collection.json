@@ -1743,6 +1743,37 @@
           }
         }
       ]
+    },
+    {
+      "name": "Character lookup — synthetic local fixture",
+      "item": [
+        {
+          "name": "Lookup exact Han identities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/characters/lookup?hanzi=%E5%AD%A6&hanzi=%E4%B9%A0"
+          }
+        },
+        {
+          "name": "Read immutable character revision",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/characters/{{characterId}}?revisionNo=1"
+          }
+        }
+      ]
     }
   ]
 }

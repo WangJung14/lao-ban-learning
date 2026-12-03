@@ -411,4 +411,30 @@ class ContentManagementTest {
         submit(admin,UUID.randomUUID(),body,400);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM content_import_jobs WHERE draft_id=?",Long.class,UUID.fromString(draft))).isZero();
     }
+
+    @Test
+    void characterLookupRevisionAndDuplicateReadingValidation() throws Exception {
+        var admin = actor("ADMIN");
+        var user = actor("USER");
+        var body = Map.of("hanzi", "𠀀", "readings",
+            List.of(Map.of("pinyin", "hē", "meaningVi", "Synthetic")),
+            "meaningVi", "Synthetic", "strokeCount", 2);
+        String id = postAdmin(admin, "characters", body, 201).get("id").asText();
+        mvc.perform(get("/api/v1/admin/characters/lookup").param("hanzi", "𠀀", "龘")
+            .header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(id));
+        mvc.perform(get("/api/v1/admin/characters/lookup").param("hanzi", "𠀀", "𠀀")
+            .header("Authorization", "Bearer " + admin.token())).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/characters/lookup").param("hanzi", "𠀀")
+            .header("Authorization", "Bearer " + user.token())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/characters/" + id).param("revisionNo", "1")
+            .header("Authorization", "Bearer " + admin.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(1));
+        mvc.perform(get("/api/v1/admin/characters/" + id).param("revisionNo", "2")
+            .header("Authorization", "Bearer " + admin.token())).andExpect(status().isNotFound());
+        postAdmin(admin, "characters", Map.of("hanzi", "龘", "meaningVi", "Synthetic",
+            "readings", List.of(Map.of("pinyin", "dá", "meaningVi", "A"),
+                Map.of("pinyin", "DÁ", "meaningVi", "B"))), 400);
+    }
 }

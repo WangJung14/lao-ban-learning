@@ -29,6 +29,12 @@ public class JdbcCharacterRepository implements CharacterRepository {
     @Override public ContentPage<CharacterRevision> list(int page,int size){
         return ContentPage.of(jdbc.query(SELECT+" ORDER BY c.id LIMIT ? OFFSET ?",this::map,size,(long)page*size),page,size,jdbc.queryForObject("SELECT count(*) FROM characters",Long.class));
     }
+    @Override
+    public List<CharacterRevision> lookup(List<String> hanzi) {
+        String placeholders = String.join(",", Collections.nCopies(hanzi.size(), "?"));
+        return jdbc.query(SELECT + " WHERE c.hanzi IN (" + placeholders + ") ORDER BY c.hanzi",
+            this::map, hanzi.toArray());
+    }
     @Override public Optional<CharacterRevision> latest(UUID id,boolean lock){
         if(lock&&jdbc.query("SELECT id FROM characters WHERE id=? FOR UPDATE",(r,i)->r.getObject(1,UUID.class),id).isEmpty())return Optional.empty();
         return jdbc.query(SELECT+" WHERE c.id=?",this::map,id).stream().findFirst();

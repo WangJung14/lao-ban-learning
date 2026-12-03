@@ -8,6 +8,10 @@ public record CharacterContent(String traditional,List<Reading> readings,Integer
         traditional=ContentRules.optional(traditional,8,"traditional");
         if(!traditional.isEmpty())singleHan(traditional);
         if(readings==null||readings.isEmpty()||readings.size()>20||readings.stream().anyMatch(Objects::isNull))throw ContentException.invalid("Readings required");
+        var distinct = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        if (readings.stream().anyMatch(reading -> !distinct.add(reading.pinyin()))) {
+            throw ContentException.invalid("Duplicate character reading");
+        }
         readings=List.copyOf(readings);
         if(strokeCount!=null&&(strokeCount<1||strokeCount>64))throw ContentException.invalid("Invalid stroke count");
         radical=ContentRules.optional(radical,16,"radical");meaningVi=ContentRules.required(meaningVi,1000,"meaningVi");notes=ContentRules.optional(notes,2000,"notes");

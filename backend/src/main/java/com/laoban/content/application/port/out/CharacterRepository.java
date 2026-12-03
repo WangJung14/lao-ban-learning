@@ -4,6 +4,7 @@ import com.laoban.content.application.model.ContentPage;
 import java.util.*;
 public interface CharacterRepository {
     ContentPage<CharacterRevision> list(int page,int size);
+    List<CharacterRevision> lookup(List<String> hanzi);
     Optional<CharacterRevision> latest(UUID id,boolean lock);
     Optional<CharacterRevision> revision(UUID id, int revisionNo);
     void insert(UUID id,String hanzi);
