@@ -4,7 +4,7 @@ from .character_import import PREFIX, CharacterClient, bind_stage, matches
 from .character_stroke import MAX_BYTES, checked_bytes
 from .client import uuid_text
 from .dataset import PipelineError
-from .media.hybrid.checkpoint import fingerprint
+from .media.hybrid.checkpoint import canonical, fingerprint
 from .media.hybrid.client import MediaClient
 from .media.hybrid.review import asset_for_item
 from .media.hybrid.upload import upload_item
@@ -105,7 +105,7 @@ def approved(asset):
 
 def check_media(view, ident, revision):
     if (
-        view.get("ownerId") != ident
+        view.get("id") != ident
         or view.get("revisionNo") != revision
         or not isinstance(view.get("audio"), list)
         or not isinstance(view.get("strokeData"), list)
@@ -127,6 +127,11 @@ def associate_strokes(client, store, plan, manifest, level, draft):
         desired = [{"assetId": asset["id"], "strokeVersion": plan["strokeVersion"]}]
         media = client.character_media(ident)
         check_media(media, ident, revision)
+        media["audio"] = sorted(media["audio"], key=canonical)
+        for link in media["audio"]:
+            existing = client.asset(uuid_text(link.get("assetId")))
+            if existing.get("mediaType") != "AUDIO" or not approved(existing):
+                raise PipelineError("Existing character audio is not eligible; resolve manually")
         saved = store.association(hanzi)
         if saved is None:
             if media["strokeData"] and media["strokeData"] != desired:
@@ -155,6 +160,7 @@ def associate_strokes(client, store, plan, manifest, level, draft):
         ):
             client.replace_stroke(ident, revision, desired)
             media = client.character_media(ident)
+            media["audio"] = sorted(media["audio"], key=canonical)
         else:
             raise PipelineError("Character stroke revision changed; refuse rebase")
         check_media(media, ident, target)
