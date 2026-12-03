@@ -230,7 +230,17 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
         require(at == b.length && pictures == 1);
     }
 
-    private void stroke(byte[] bytes) throws Exception {
+    @Override
+    public int strokeCount(byte[] bytes) {
+        try {
+            require(bytes.length <= MediaFormat.HANZI_WRITER_JSON.maxBytes());
+            return stroke(bytes);
+        } catch (Exception invalid) {
+            throw new MediaException(MediaException.Kind.INVALID_BYTES, "Invalid stroke content");
+        }
+    }
+
+    private int stroke(byte[] bytes) throws Exception {
         JsonNode n = parse(bytes);
         require(n != null && n.isObject());
         var keys = n.fieldNames();
@@ -243,13 +253,15 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
             && strokes.size() <= 64 && strokes.size() == medians.size());
         if (n.has("radStrokes")) {
             require(n.get("radStrokes").isArray());
+            var seen = new java.util.HashSet<Integer>();
             for (JsonNode index : n.get("radStrokes")) {
                 require(index.isIntegralNumber() && index.canConvertToInt()
-                    && index.intValue() >= 0 && index.intValue() < strokes.size());
+                    && index.intValue() >= 0 && index.intValue() < strokes.size()
+                    && seen.add(index.intValue()));
             }
         }
         for (int i = 0; i < strokes.size(); i++) {
-            require(strokes.get(i).isTextual() && safePath(strokes.get(i).textValue()));
+            require(strokes.get(i).isTextual() && SvgStrokePath.valid(strokes.get(i).textValue()));
             JsonNode median = medians.get(i);
             require(median.isArray() && median.size() >= 2 && median.size() <= 4096);
             for (JsonNode point : median) {
@@ -260,12 +272,7 @@ public final class StrictMediaUploadCodec implements MediaUploadCodec {
                 }
             }
         }
-    }
-
-    // Restrict to SVG path command/number tokens; renderer still must use safe DOM APIs.
-    private static boolean safePath(String path) {
-        return path.length() <= 32768 && path.stripLeading().matches("[Mm][0-9.,+\\-\\sEeMmLlHhVvCcSsQqTtAaZz]*")
-            && path.codePoints().anyMatch(Character::isDigit);
+        return strokes.size();
     }
 
     private static void dimensions(int width, int height) {
