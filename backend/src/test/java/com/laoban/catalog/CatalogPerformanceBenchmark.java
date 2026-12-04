@@ -410,7 +410,7 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
                             long keyCount =
                                     jdbc.queryForObject(
                                             "SELECT key_count FROM dictionary_search_projections"
-                                                + " WHERE release_id=?",
+                                                    + " WHERE release_id=?",
                                             Long.class,
                                             release);
                             var insertStats =

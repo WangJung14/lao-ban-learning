@@ -1119,13 +1119,13 @@ $gate$
             assertThat(
                             count(
                                     "SELECT count(*) FROM published_topic_snapshots WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     second.draft()))
                     .isZero();
             assertThat(
                             count(
                                     "SELECT count(*) FROM release_character_revisions WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     second.draft()))
                     .isZero();
         } finally {
