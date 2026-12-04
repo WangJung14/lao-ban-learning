@@ -1,11 +1,20 @@
 package com.laoban.catalog.api;
 
-import com.laoban.catalog.application.model.CatalogDtos.*;
+import com.laoban.catalog.application.model.CatalogDtos.CharacterDetail;
+import com.laoban.catalog.application.model.CatalogDtos.CharacterSummary;
+import com.laoban.catalog.application.model.CatalogDtos.PublicRelease;
+import com.laoban.catalog.application.model.CatalogDtos.RelatedWord;
+import com.laoban.catalog.application.model.CatalogDtos.ResultPage;
+import com.laoban.catalog.application.model.CatalogDtos.SearchItem;
 import com.laoban.catalog.application.port.in.DictionaryService;
 import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
 
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 

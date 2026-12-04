@@ -1,15 +1,23 @@
 package com.laoban.catalog.application.service;
 
-import com.laoban.catalog.application.model.CatalogDtos.*;
+import com.laoban.catalog.application.model.CatalogDtos.CharacterDetail;
+import com.laoban.catalog.application.model.CatalogDtos.CharacterSummary;
+import com.laoban.catalog.application.model.CatalogDtos.PublicRelease;
+import com.laoban.catalog.application.model.CatalogDtos.RelatedWord;
+import com.laoban.catalog.application.model.CatalogDtos.ResultPage;
+import com.laoban.catalog.application.model.CatalogDtos.SearchItem;
 import com.laoban.catalog.application.port.in.DictionaryService;
 import com.laoban.catalog.application.port.out.DictionaryRepository;
 import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.*;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
