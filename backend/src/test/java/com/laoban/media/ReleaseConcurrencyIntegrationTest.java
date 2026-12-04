@@ -511,7 +511,7 @@ class ReleaseConcurrencyIntegrationTest extends MediaApiTestSupport {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT id FROM catalog_releases WHERE level_id=? AND"
-                                    + " status='PUBLISHED'",
+                                        + " status='PUBLISHED'",
                                 UUID.class,
                                 UUID.fromString(p.fixture().levelId())))
                 .isEqualTo(UUID.fromString(p.draft()));
@@ -542,7 +542,7 @@ class ReleaseConcurrencyIntegrationTest extends MediaApiTestSupport {
         assertThat(
                         count(
                                 "SELECT count(*) FROM content_level_drafts WHERE release_id=? AND"
-                                    + " closed_at IS NULL",
+                                        + " closed_at IS NULL",
                                 p.draft()))
                 .isEqualTo(1);
         assertThat(
@@ -558,7 +558,7 @@ class ReleaseConcurrencyIntegrationTest extends MediaApiTestSupport {
         assertThat(
                         count(
                                 "SELECT count(*) FROM dictionary_search_projections WHERE"
-                                    + " release_id=?",
+                                        + " release_id=?",
                                 p.draft()))
                 .isZero();
         assertThat(
