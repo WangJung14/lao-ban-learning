@@ -68,8 +68,12 @@ public class LevelServiceImpl implements LevelService {
         audit.requireAdmin(actor);
         var level =
                 levels.lockLevel(id).orElseThrow(() -> ContentException.missing("Level not found"));
-        if (level.archived() || level.draftId() != null)
+        if (level.archived() || level.draftId() != null) {
             throw ContentException.conflict("Level archived or already has managed draft");
+        }
+        if (levels.hasUnmanagedActiveRelease(id)) {
+            throw ContentException.conflict("Legacy release cannot be adopted into a managed draft");
+        }
         levels.createDraft(
                 id,
                 UUID.randomUUID(),

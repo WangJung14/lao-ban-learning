@@ -78,6 +78,20 @@ LEFT JOIN published_level_snapshots s ON s.release_id=active.id
     }
 
     @Override
+    public boolean hasUnmanagedActiveRelease(UUID id) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
+SELECT EXISTS(SELECT 1 FROM catalog_releases r
+WHERE r.level_id=? AND r.status='PUBLISHED'
+AND NOT EXISTS(SELECT 1 FROM catalog_release_seals s
+    WHERE s.release_id=r.id AND s.kind='MANAGED'))
+""",
+                        Boolean.class,
+                        id));
+    }
+
+    @Override
     public Optional<LevelDraft> find(UUID releaseId, boolean lock) {
         if (lock) {
             var rows =
@@ -157,14 +171,7 @@ INSERT INTO content_topic_drafts(release_id,level_id,topic_id,code,name,name_zh,
 SELECT ?,t.level_id,t.topic_id,t.code,t.name,t.name_zh,t.description,t.sort_order
 FROM published_topic_snapshots t JOIN catalog_releases r ON r.id=t.release_id
 WHERE r.level_id=? AND r.status='PUBLISHED'
-UNION ALL
-SELECT ?,t.level_id,t.id,NULL,t.name,'','',t.sort_order FROM topics t
-WHERE t.level_id=? AND EXISTS(SELECT 1 FROM release_word_topics m JOIN catalog_releases r ON r.id=m.release_id
-    WHERE m.topic_id=t.id AND r.status='PUBLISHED'
-    AND NOT EXISTS(SELECT 1 FROM catalog_release_seals s WHERE s.release_id=r.id))
 """,
-                    draft,
-                    id,
                     draft,
                     id);
             jdbc.update(

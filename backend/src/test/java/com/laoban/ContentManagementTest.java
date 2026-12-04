@@ -64,19 +64,32 @@ class ContentManagementTest {
         assertThat(level.get("actualVocabularyCount").asInt()).isZero();
         mvc.perform(get("/api/v1/levels/"+id)).andExpect(status().isNotFound());
         postAdmin(admin,"levels",body,409);
-        String legacy="00000000-0000-4000-8000-000000000002";
-        var draft=postAdmin(admin,"levels/"+legacy+"/drafts",Map.of("version","managed-test"),201);
-        assertThat(draft.get("actualVocabularyCount").asInt()).isEqualTo(20);
-        String draftId=draft.get("draftId").asText();
-        var patchBody=Map.of("draftId",draftId,"rowVersion",1,"name","New private name","sortOrder",1,"description","Private");
-        mvc.perform(patch("/api/v1/admin/levels/"+legacy).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(patchBody))).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("New private name"));
-        mvc.perform(get("/api/v1/levels/"+legacy)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("HSK 1 · Demo"));
-        postAdmin(admin,"levels/"+legacy+"/archive",Map.of("draftId",draftId,"rowVersion",2),409);
-        String wordId="00000000-0000-4000-8000-000000000108";
-        var edit=new HashMap<>(word(draftId));edit.put("expectedRevisionNo",1);edit.put("meaningVi","Private updated meaning");
-        mvc.perform(patch("/api/v1/admin/words/"+wordId).header("Authorization","Bearer "+admin.token()).contentType("application/json").content(json.writeValueAsString(edit))).andExpect(status().isOk()).andExpect(jsonPath("$.revisionNo").value(3));
-        mvc.perform(get("/api/v1/words/"+wordId)).andExpect(status().isOk()).andExpect(jsonPath("$.meaningVi").value("Học tập"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(()->jdbc.update("UPDATE word_revisions SET meaning_vi='tampered' WHERE word_id=? AND revision_no=1",UUID.fromString(wordId))).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        String legacy = "00000000-0000-4000-8000-000000000002";
+        UUID legacyId = UUID.fromString(legacy);
+        long releasesBefore = jdbc.queryForObject(
+                "SELECT count(*) FROM catalog_releases WHERE level_id=?", Long.class, legacyId);
+        long draftsBefore = jdbc.queryForObject(
+                "SELECT count(*) FROM content_level_drafts WHERE level_id=?", Long.class, legacyId);
+        postAdmin(admin, "levels/" + legacy + "/drafts", Map.of("version", "managed-test"), 409);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM catalog_releases WHERE level_id=?", Long.class, legacyId))
+                .isEqualTo(releasesBefore);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM content_level_drafts WHERE level_id=?", Long.class, legacyId))
+                .isEqualTo(draftsBefore);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM content_audit_logs WHERE entity_id=? AND action='LEVEL_DRAFT_CREATED'",
+                Long.class, legacyId)).isZero();
+        mvc.perform(get("/api/v1/levels/" + legacy))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("HSK 1 · Demo"));
+        UUID wordId = UUID.fromString("00000000-0000-4000-8000-000000000108");
+        mvc.perform(get("/api/v1/words/" + wordId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meaningVi").value("Học tập"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> jdbc.update("UPDATE word_revisions SET meaning_vi='tampered' WHERE word_id=? AND revision_no=1", wordId))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
     JsonNode newLevel(Actor admin)throws Exception{
         var cur=postAdmin(admin,"curriculums",curriculum(),201);
