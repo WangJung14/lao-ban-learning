@@ -769,6 +769,18 @@ class MediaUploadApiTest {
         mvc.perform(get("/api/v1/characters/" + charId)).andExpect(status().isNotFound());
         var first = publishFixture(admin, user, levelPath, firstDraft, null);
         assertThat(first.get("release").get("id").asText()).isEqualTo(firstDraft);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT word_count FROM dictionary_search_projections WHERE release_id=?",
+                                Long.class,
+                                UUID.fromString(firstDraft)))
+                .isEqualTo(1L);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT character_count FROM dictionary_search_projections WHERE release_id=?",
+                                Long.class,
+                                UUID.fromString(firstDraft)))
+                .isEqualTo(1L);
         mvc.perform(get("/api/v1/levels/" + levelId + "/release"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.counts.links").value(2));
@@ -1235,6 +1247,18 @@ class MediaUploadApiTest {
                                     Integer.class,
                                     target))
                     .isEqualTo(1);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM dictionary_search_projections WHERE release_id=?",
+                                    Long.class,
+                                    target))
+                    .isZero();
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM dictionary_search_keys WHERE release_id=?",
+                                    Long.class,
+                                    target))
+                    .isZero();
             assertThat(publicationAuditCount(target)).isZero();
             mvc.perform(get(levelPath.replace("/admin", "") + "/release"))
                     .andExpect(status().isOk())
