@@ -81,8 +81,15 @@ class CatalogPerformanceBenchmark {
     private final UUID release = UUID.randomUUID();
     private final String digest = "a".repeat(64);
 
-    private record Fixture(UUID word, UUID character, long links, long projectionMillis,
-            long keyCount, long insertStatements, long insertedRows, long activationMillis) {}
+    private record Fixture(
+            UUID word,
+            UUID character,
+            long links,
+            long projectionMillis,
+            long keyCount,
+            long insertStatements,
+            long insertedRows,
+            long activationMillis) {}
 
     private record Scenario(String name, String path, int sqlBudget, int p95Target) {}
 
@@ -148,10 +155,24 @@ class CatalogPerformanceBenchmark {
         out.put("projectionInsertStatements", fixture.insertStatements());
         out.put("projectionInsertedRows", fixture.insertedRows());
         out.put("activationMs", fixture.activationMillis());
-        System.out.println("R0704_BUILD " + words + " " + json.writeValueAsString(Map.of(
-                "buildMs", fixture.projectionMillis(), "keyCount", fixture.keyCount(),
-                "insertStatements", fixture.insertStatements(), "insertedRows", fixture.insertedRows(),
-                "activationMs", fixture.activationMillis(), "fastupdate", compareFastUpdate)));
+        System.out.println(
+                "R0704_BUILD "
+                        + words
+                        + " "
+                        + json.writeValueAsString(
+                                Map.of(
+                                        "buildMs",
+                                        fixture.projectionMillis(),
+                                        "keyCount",
+                                        fixture.keyCount(),
+                                        "insertStatements",
+                                        fixture.insertStatements(),
+                                        "insertedRows",
+                                        fixture.insertedRows(),
+                                        "activationMs",
+                                        fixture.activationMillis(),
+                                        "fastupdate",
+                                        compareFastUpdate)));
         out.put("ginFastUpdate", compareFastUpdate);
         out.put("ginAfterBuild", ginAfterBuild);
         out.put("ginAfterAnalyze", ginAfterAnalyze);
@@ -386,14 +407,23 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
                             long start = System.nanoTime();
                             new JdbcReleaseSearchProjection(jdbc, json).buildProjection(release);
                             long buildMillis = (System.nanoTime() - start) / 1_000_000;
-                            long keyCount = jdbc.queryForObject(
-                                    "SELECT key_count FROM dictionary_search_projections WHERE release_id=?",
-                                    Long.class, release);
-                            var insertStats = jdbc.queryForObject("""
+                            long keyCount =
+                                    jdbc.queryForObject(
+                                            "SELECT key_count FROM dictionary_search_projections"
+                                                + " WHERE release_id=?",
+                                            Long.class,
+                                            release);
+                            var insertStats =
+                                    jdbc.queryForObject(
+                                            """
 SELECT coalesce(sum(calls),0)::bigint AS calls,coalesce(sum(rows),0)::bigint AS rows
 FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
 AND query ILIKE 'INSERT INTO dictionary_search_keys(%'
-""", (r, n) -> new long[] {r.getLong("calls"), r.getLong("rows")});
+""",
+                                            (r, n) ->
+                                                    new long[] {
+                                                        r.getLong("calls"), r.getLong("rows")
+                                                    });
                             assertThat(insertStats[1]).isEqualTo(keyCount);
                             assertThat(insertStats[0]).isPositive().isLessThan(keyCount);
                             assertThat(insertStats[0] * 500).isGreaterThanOrEqualTo(keyCount);

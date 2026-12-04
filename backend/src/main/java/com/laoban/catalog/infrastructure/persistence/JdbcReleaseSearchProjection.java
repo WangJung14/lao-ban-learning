@@ -32,8 +32,12 @@ public class JdbcReleaseSearchProjection implements SearchProjectionRepository {
     private record IndexedKey(Source source, int ordinal, SearchKey key) {}
 
     private record InsertKey(
-            String entity_type, UUID entity_id, int revision_no, int key_no,
-            String channel, String key_value) {}
+            String entity_type,
+            UUID entity_id,
+            int revision_no,
+            int key_no,
+            String channel,
+            String key_value) {}
 
     private record Seal(String digest, long words, long characters) {}
 
@@ -195,27 +199,35 @@ WHERE p.release_id=?
         // Bounded set-based insert. JdbcTemplate still applies the remaining transaction
         // timeout to this statement. All original per-row guards, generated grams and
         // deferred FKs execute normally; no COPY, trigger bypass or separate transaction.
-        var payload = keys.stream()
-                .map(value -> new InsertKey(value.source().type(), value.source().id(),
-                        value.source().revision(), value.ordinal(), value.key().channel(),
-                        value.key().value()))
-                .toList();
+        var payload =
+                keys.stream()
+                        .map(
+                                value ->
+                                        new InsertKey(
+                                                value.source().type(),
+                                                value.source().id(),
+                                                value.source().revision(),
+                                                value.ordinal(),
+                                                value.key().channel(),
+                                                value.key().value()))
+                        .toList();
         final String encoded;
         try {
             encoded = json.writeValueAsString(payload);
         } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Cannot encode search projection batch", failure);
         }
-        int inserted = jdbc.update(
-                """
+        int inserted =
+                jdbc.update(
+                        """
 INSERT INTO dictionary_search_keys(release_id,normalizer_version,entity_type,entity_id,revision_no,key_no,channel,key_value)
 SELECT ?,?,k.entity_type,k.entity_id,k.revision_no,k.key_no,k.channel,k.key_value
 FROM jsonb_to_recordset(?::jsonb) AS k(entity_type varchar,entity_id uuid,revision_no integer,
     key_no integer,channel varchar,key_value text)
 """,
-                release,
-                NORMALIZER_VERSION,
-                encoded);
+                        release,
+                        NORMALIZER_VERSION,
+                        encoded);
         if (inserted != keys.size()) {
             throw new IllegalStateException("Search projection batch count mismatch");
         }
