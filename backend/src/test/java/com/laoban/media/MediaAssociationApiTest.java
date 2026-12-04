@@ -1,0 +1,480 @@
+package com.laoban.media;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.laoban.media.infrastructure.persistence.JdbcMediaRepository;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.UUID;
+
+@Testcontainers
+@SpringBootTest(
+        properties = {
+            "identity.enabled=true",
+            "media.storage.enabled=true",
+            "identity.otp-secret=synthetic-test-key-not-for-production-123",
+            "identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456"
+        })
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class MediaAssociationApiTest extends MediaApiTestSupport {
+    private static final Path ROOT = temporaryRoot();
+
+    @Container
+    static final PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void config(DynamicPropertyRegistry registry) {
+        registry.add("DB_URL", db::getJdbcUrl);
+        registry.add("DB_USERNAME", db::getUsername);
+        registry.add("DB_PASSWORD", db::getPassword);
+        registry.add("media.storage.root", ROOT::toString);
+    }
+
+    @Autowired JdbcMediaRepository repository;
+
+    @Test
+    void assetDecisionsAssociationsAndInheritancePreserveHistory() throws Exception {
+        String admin = token("ADMIN");
+        String user = token("USER");
+        String prefix = "/api/v1/admin";
+        byte[] picture = png(0x765432);
+        UUID image = uploadFixture(admin, picture, "PNG", "MANUAL", "association-image");
+        UUID audio = uploadFixture(admin, frames(), "MP3", "NATIVE", "synthetic-frames");
+        UUID stroke =
+                uploadFixture(
+                        admin,
+                        "{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}"
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        "HANZI_WRITER_JSON",
+                        "MANUAL",
+                        "synthetic-stroke");
+        String imagePath = prefix + "/media/" + image;
+        mvc.perform(get(imagePath + "/preview").header("Authorization", "Bearer " + user))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(imagePath + "/preview").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(picture))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        var curriculum =
+                call(
+                        admin,
+                        "POST",
+                        prefix + "/curriculums",
+                        Map.of(
+                                "code",
+                                "M_" + UUID.randomUUID().toString().substring(0, 8),
+                                "name",
+                                "Media fixture",
+                                "version",
+                                "1",
+                                "description",
+                                "Synthetic"),
+                        201);
+        var level =
+                call(
+                        admin,
+                        "POST",
+                        prefix + "/levels",
+                        Map.of(
+                                "curriculumId",
+                                curriculum.get("id").asText(),
+                                "code",
+                                "HSK1",
+                                "name",
+                                "Media fixture",
+                                "description",
+                                "Synthetic",
+                                "sortOrder",
+                                1,
+                                "targetVocabularyCount",
+                                1),
+                        201);
+        String draft = level.get("draftId").asText(), levelId = level.get("id").asText();
+        var word =
+                call(
+                        admin,
+                        "POST",
+                        prefix + "/words",
+                        Map.of(
+                                "draftId",
+                                draft,
+                                "hanzi",
+                                "龥",
+                                "pinyin",
+                                "yù",
+                                "meaningVi",
+                                "Synthetic"),
+                        201);
+        String wordId = word.get("id").asText(), wordPath = prefix + "/words/" + wordId;
+        var audioBody =
+                Map.of(
+                        "draftId",
+                        draft,
+                        "expectedRevisionNo",
+                        1,
+                        "items",
+                        java.util.List.of(
+                                Map.of(
+                                        "assetId",
+                                        audio,
+                                        "reading",
+                                        "yù",
+                                        "locale",
+                                        "cmn",
+                                        "isDefault",
+                                        true)));
+        call(admin, "PUT", wordPath + "/audio", audioBody, 409);
+        approve(admin, audio);
+        approve(admin, image);
+        approve(admin, stroke);
+        var assets =
+                call(
+                        admin,
+                        "GET",
+                        prefix + "/media?mediaType=IMAGE&sha256=" + sha(picture) + "&size=1",
+                        null,
+                        200);
+        assertThat(assets.get("items").get(0).get("id").asText()).isEqualTo(image.toString());
+        assertThat(assets.get("totalPages").asInt()).isEqualTo(1);
+        call(
+                admin,
+                "PUT",
+                wordPath + "/audio",
+                Map.of(
+                        "draftId",
+                        draft,
+                        "expectedRevisionNo",
+                        1,
+                        "items",
+                        java.util.List.of(
+                                Map.of(
+                                        "assetId",
+                                        audio,
+                                        "reading",
+                                        "yú",
+                                        "locale",
+                                        "cmn",
+                                        "isDefault",
+                                        true))),
+                400);
+        var attached = call(admin, "PUT", wordPath + "/audio", audioBody, 200);
+        assertThat(attached.get("revisionNo").asInt()).isEqualTo(2);
+        call(admin, "PUT", wordPath + "/audio", audioBody, 409);
+        var withImage =
+                call(
+                        admin,
+                        "PUT",
+                        wordPath + "/images",
+                        Map.of(
+                                "draftId",
+                                draft,
+                                "expectedRevisionNo",
+                                2,
+                                "items",
+                                java.util.List.of(
+                                        Map.of(
+                                                "assetId",
+                                                image,
+                                                "position",
+                                                0,
+                                                "altText",
+                                                "Synthetic"))),
+                        200);
+        assertThat(withImage.get("audio").size()).isEqualTo(1);
+        assertThat(withImage.get("images").size()).isEqualTo(1);
+        var updated =
+                call(
+                        admin,
+                        "PATCH",
+                        wordPath,
+                        Map.of(
+                                "draftId",
+                                draft,
+                                "expectedRevisionNo",
+                                3,
+                                "hanzi",
+                                "龥",
+                                "pinyin",
+                                "yù",
+                                "meaningVi",
+                                "Edited synthetic"),
+                        200);
+        assertThat(updated.get("revisionNo").asInt()).isEqualTo(4);
+        assertThat(repository.wordLinks(UUID.fromString(wordId), 4)).hasSize(2);
+        var character =
+                call(
+                        admin,
+                        "POST",
+                        prefix + "/characters",
+                        Map.of(
+                                "hanzi",
+                                "龥",
+                                "readings",
+                                java.util.List.of(Map.of("pinyin", "yù", "meaningVi", "Synthetic")),
+                                "meaningVi",
+                                "Synthetic",
+                                "strokeCount",
+                                1),
+                        201);
+        String charId = character.get("id").asText(), charPath = prefix + "/characters/" + charId;
+        call(
+                admin,
+                "PUT",
+                charPath + "/audio",
+                Map.of(
+                        "expectedRevisionNo",
+                        1,
+                        "items",
+                        java.util.List.of(
+                                Map.of(
+                                        "assetId",
+                                        audio,
+                                        "reading",
+                                        "yù",
+                                        "locale",
+                                        "cmn",
+                                        "isDefault",
+                                        true))),
+                200);
+        call(
+                admin,
+                "PUT",
+                charPath + "/stroke-data",
+                Map.of(
+                        "expectedRevisionNo",
+                        2,
+                        "items",
+                        java.util.List.of(
+                                Map.of("assetId", stroke, "strokeVersion", "wrong-version"))),
+                409);
+        assertThat(repository.characterLinks(UUID.fromString(charId), 2)).hasSize(1);
+        var charMedia =
+                call(
+                        admin,
+                        "PUT",
+                        charPath + "/stroke-data",
+                        Map.of(
+                                "expectedRevisionNo",
+                                2,
+                                "items",
+                                java.util.List.of(
+                                        Map.of("assetId", stroke, "strokeVersion", "fixture"))),
+                        200);
+        assertThat(charMedia.get("audio").size()).isEqualTo(1);
+        var editedCharacter =
+                call(
+                        admin,
+                        "PATCH",
+                        charPath,
+                        Map.of(
+                                "expectedRevisionNo",
+                                3,
+                                "readings",
+                                java.util.List.of(
+                                        Map.of("pinyin", "yù", "meaningVi", "Edited synthetic")),
+                                "meaningVi",
+                                "Edited synthetic",
+                                "strokeCount",
+                                1),
+                        200);
+        assertThat(editedCharacter.get("revisionNo").asInt()).isEqualTo(4);
+        assertThat(repository.characterLinks(UUID.fromString(charId), 4)).hasSize(2);
+        call(
+                admin,
+                "PUT",
+                wordPath + "/characters",
+                Map.of(
+                        "draftId",
+                        draft,
+                        "expectedRevisionNo",
+                        4,
+                        "characters",
+                        java.util.List.of(
+                                Map.of("characterId", charId, "position", 0, "reading", "yù"))),
+                200);
+        String coverage = prefix + "/levels/" + levelId + "/media-coverage?draftId=" + draft;
+        var counts = call(admin, "GET", coverage, null, 200);
+        assertThat(counts.get("totalWords").asInt()).isEqualTo(1);
+        assertThat(counts.get("wordsWithNativeDefault").asInt()).isEqualTo(1);
+        assertThat(counts.get("wordsWithImages").asInt()).isEqualTo(1);
+        assertThat(counts.get("charactersWithStroke").asInt()).isEqualTo(1);
+        assertThat(counts.get("charactersWithAudio").asInt()).isEqualTo(1);
+        // Real API dry run: verified bytes, exact revisions, rights gate, no publication.
+        var labelVersion =
+                call(admin, "GET", prefix + "/levels/" + levelId, null, 200)
+                        .get("rowVersion")
+                        .asLong();
+        call(
+                admin,
+                "PATCH",
+                prefix + "/releases/" + draft + "/version",
+                Map.of(
+                        "expectedDraftVersion",
+                        labelVersion,
+                        "version",
+                        "fixture-1",
+                        "reason",
+                        "Synthetic fixture"),
+                200);
+        String validationPath = prefix + "/levels/" + levelId + "/publish-validation";
+        var validationBody = new java.util.HashMap<String, Object>();
+        validationBody.put("draftId", draft);
+        validationBody.put(
+                "expectedDraftVersion",
+                call(admin, "GET", prefix + "/levels/" + levelId, null, 200)
+                        .get("rowVersion")
+                        .asLong());
+        validationBody.put("expectedActiveReleaseId", null);
+        mvc.perform(
+                        post(validationPath)
+                                .contentType("application/json")
+                                .content(json.writeValueAsBytes(validationBody)))
+                .andExpect(status().isUnauthorized());
+        call(user, "POST", validationPath, validationBody, 403);
+        var first = call(admin, "POST", validationPath, validationBody, 200);
+        assertThat(first.get("valid").asBoolean()).isFalse();
+        assertThat(first.get("counts").get("words").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("characters").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("links").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("wordsWithDefaultAudio").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("charactersWithStroke").asInt()).isEqualTo(1);
+        assertThat(first.get("contentDigest").asText()).hasSize(64);
+        assertThat(first.get("issues").get(0).get("code").asText())
+                .isEqualTo("TEXT_RIGHTS_REQUIRED");
+        var again = call(admin, "POST", validationPath, validationBody, 200);
+        assertThat(again.get("validationDigest").asText())
+                .isEqualTo(first.get("validationDigest").asText());
+        var rightsBody = new java.util.HashMap<String, Object>();
+        rightsBody.put("contentDigest", first.get("contentDigest").asText());
+        rightsBody.put("expectedDraftVersion", validationBody.get("expectedDraftVersion"));
+        rightsBody.put("expectedDecisionId", null);
+        rightsBody.put("status", "CLEARED");
+        rightsBody.put("offlineAllowed", false);
+        rightsBody.put("evidenceReference", "Synthetic test content");
+        rightsBody.put("reason", "Fixture");
+        call(user, "POST", prefix + "/releases/" + draft + "/text-rights", rightsBody, 403);
+        call(admin, "POST", prefix + "/releases/" + draft + "/text-rights", rightsBody, 201);
+        call(admin, "POST", prefix + "/releases/" + draft + "/text-rights", rightsBody, 409);
+        var allowed = call(admin, "POST", validationPath, validationBody, 200);
+        assertThat(allowed.get("valid").asBoolean()).isTrue();
+        assertThat(allowed.get("validationDigest").asText())
+                .isNotEqualTo(first.get("validationDigest").asText());
+        assertThat(allowed.get("contentDigest").asText())
+                .isEqualTo(first.get("contentDigest").asText());
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT status FROM catalog_releases WHERE id=?",
+                                String.class,
+                                UUID.fromString(draft)))
+                .isEqualTo("DRAFT");
+        mvc.perform(get("/api/v1/words/" + wordId)).andExpect(status().isNotFound());
+        var stale = new java.util.HashMap<>(validationBody);
+        stale.put("expectedDraftVersion", 1);
+        call(admin, "POST", validationPath, stale, 409);
+
+        call(
+                admin,
+                "POST",
+                prefix + "/media/" + audio + "/rights",
+                Map.of(
+                        "decision",
+                        "RESTRICTED",
+                        "reason",
+                        "Synthetic revocation",
+                        "expectedRowVersion",
+                        3),
+                200);
+        assertThat(call(admin, "GET", coverage, null, 200).get("wordsWithAudio").asInt()).isZero();
+        var restricted = call(admin, "POST", validationPath, validationBody, 200);
+        assertThat(restricted.get("valid").asBoolean()).isFalse();
+        assertThat(restricted.get("contentDigest").asText())
+                .isEqualTo(allowed.get("contentDigest").asText());
+        assertThat(restricted.get("validationDigest").asText())
+                .isNotEqualTo(allowed.get("validationDigest").asText());
+
+        assertThat(repository.wordLinks(UUID.fromString(wordId), 5)).hasSize(2);
+        var restored =
+                call(
+                        admin,
+                        "POST",
+                        wordPath + "/restore",
+                        Map.of(
+                                "draftId",
+                                draft,
+                                "revisionNo",
+                                3,
+                                "expectedRevisionNo",
+                                5,
+                                "reason",
+                                "Synthetic restore"),
+                        200);
+        assertThat(
+                        repository.wordLinks(
+                                UUID.fromString(wordId), restored.get("revisionNo").asInt()))
+                .hasSize(1);
+        var refs =
+                call(
+                        admin,
+                        "GET",
+                        prefix + "/media/" + audio + "/references?page=0&size=1",
+                        null,
+                        200);
+        assertThat(refs.get("totalElements").asInt()).isGreaterThan(1);
+        assertThat(refs.get("totalPages").asInt()).isGreaterThan(1);
+        call(
+                admin,
+                "POST",
+                imagePath + "/archive",
+                Map.of("reason", "Synthetic archive", "expectedRowVersion", 3),
+                200);
+        mvc.perform(get(imagePath + "/preview").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isConflict());
+        assertThat(call(admin, "GET", coverage, null, 200).get("wordsWithImages").asInt()).isZero();
+        var changedReading =
+                call(
+                        admin,
+                        "PATCH",
+                        wordPath,
+                        Map.of(
+                                "draftId",
+                                draft,
+                                "expectedRevisionNo",
+                                restored.get("revisionNo").asInt(),
+                                "hanzi",
+                                "龥",
+                                "pinyin",
+                                "yú",
+                                "meaningVi",
+                                "Changed synthetic"),
+                        200);
+        assertThat(
+                        repository.wordLinks(
+                                UUID.fromString(wordId), changedReading.get("revisionNo").asInt()))
+                .isEmpty();
+    }
+
+    @AfterAll
+    static void cleanup() throws IOException {
+        cleanupRoot(ROOT);
+    }
+}

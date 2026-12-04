@@ -62,16 +62,21 @@ class BackendClient:
         transport: httpx.BaseTransport | None = None,
     ):
         self.base_url = local_url(base_url)
+        self.http_request_count = 0
         self.http = httpx.Client(
             base_url=self.base_url,
             timeout=httpx.Timeout(30, connect=5),
             follow_redirects=False,
             trust_env=False,
             transport=transport,
+            event_hooks={"request": [self._count_request]},
         )
         self._access_token = None
         self._refresh_token = None
         self.actor_id = None
+
+    def _count_request(self, request):
+        self.http_request_count += 1
 
     def __enter__(self):
         return self

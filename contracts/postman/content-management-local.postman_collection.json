@@ -116,6 +116,58 @@
     {
       "key": "mediaRowVersion",
       "value": ""
+    },
+    {
+      "key": "releaseId",
+      "value": ""
+    },
+    {
+      "key": "releaseVersion",
+      "value": "review-fixture-1"
+    },
+    {
+      "key": "draftVersion",
+      "value": "1"
+    },
+    {
+      "key": "expectedActiveReleaseIdJson",
+      "value": "null"
+    },
+    {
+      "key": "expectedDecisionIdJson",
+      "value": "null"
+    },
+    {
+      "key": "expectedDraftVersionJson",
+      "value": "1"
+    },
+    {
+      "key": "contentDigest",
+      "value": ""
+    },
+    {
+      "key": "validationDigest",
+      "value": ""
+    },
+    {
+      "key": "targetReleaseId",
+      "value": ""
+    },
+    {
+      "key": "rightsStatus",
+      "value": "PENDING"
+    },
+    {
+      "key": "rightsEvidence",
+      "value": ""
+    },
+    {
+      "key": "releaseReason",
+      "value": ""
+    },
+    {
+      "key": "offlineAllowed",
+      "value": "false"
     }
   ],
   "item": [
@@ -1772,6 +1824,266 @@
             ],
             "url": "{{baseUrl}}/api/v1/admin/characters/{{characterId}}?revisionNo=1"
           }
+        }
+      ]
+    },
+    {
+      "name": "Release validation — read only",
+      "item": [
+        {
+          "name": "Validate managed draft (first release)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/publish-validation",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedDraftVersion\": {{levelRowVersion}},\n  \"expectedActiveReleaseId\": null\n}"
+            },
+            "description": "Refresh levelRowVersion with GET level; set expectedActiveReleaseId to existing published ID if any. HTTP 200 may contain valid=false; no publication or rights mutation."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Validation report\",()=>{const r=pm.response.json();pm.expect(r.valid).to.be.a(\"boolean\");pm.expect(r.contentDigest).to.match(/^[a-f0-9]{64}$/);pm.expect(r.validationDigest).to.match(/^[a-f0-9]{64}$/);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Managed release lifecycle — synthetic fixture only; run individually",
+      "description": "Do not run mutation requests on the real HSK1 dataset. Explicit rights evidence and current version/digest are required. Copy IDs/digests from the latest GET or validation; no automatic clearance.",
+      "item": [
+        {
+          "name": "Get release history",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/releases?page=0&size=20",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Read release IDs and current states."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get release",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/releases/{{releaseId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Read current draft version, content digest and rights decision ID."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Label open draft",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/admin/releases/{{releaseId}}/version",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedDraftVersion\": {{draftVersion}},\n  \"version\": \"{{releaseVersion}}\",\n  \"reason\": \"{{releaseReason}}\"\n}"
+            },
+            "description": "Refresh draft version afterwards. Only open managed drafts may be labeled."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validate managed draft",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/publish-validation",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedDraftVersion\": {{draftVersion}},\n  \"expectedActiveReleaseId\": {{expectedActiveReleaseIdJson}}\n}"
+            },
+            "description": "Nullable JSON variables must contain null or a quoted UUID. HTTP 200 does not mean valid=true."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record explicit text rights",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/releases/{{releaseId}}/text-rights",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentDigest\": \"{{contentDigest}}\",\n  \"expectedDraftVersion\": {{expectedDraftVersionJson}},\n  \"expectedDecisionId\": {{expectedDecisionIdJson}},\n  \"status\": \"{{rightsStatus}}\",\n  \"offlineAllowed\": {{offlineAllowed}},\n  \"evidenceReference\": \"{{rightsEvidence}}\",\n  \"reason\": \"{{releaseReason}}\"\n}"
+            },
+            "description": "Synthetic fixture with genuine test authorization only. PENDING default is deliberately not clearance. Refresh validation after any rights change."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish validated draft",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/publish",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedDraftVersion\": {{draftVersion}},\n  \"expectedActiveReleaseId\": {{expectedActiveReleaseIdJson}},\n  \"validationDigest\": \"{{validationDigest}}\",\n  \"reason\": \"{{releaseReason}}\"\n}"
+            },
+            "description": "Run only on synthetic fixture after a fresh valid=true report."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rollback eligible sealed release",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/rollback",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetReleaseId\": \"{{targetReleaseId}}\",\n  \"expectedActiveReleaseId\": \"{{releaseId}}\",\n  \"reason\": \"{{releaseReason}}\"\n}"
+            },
+            "description": "Target must be a previously sealed eligible release; rights are rechecked."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

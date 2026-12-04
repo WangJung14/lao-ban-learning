@@ -1,6 +1,7 @@
 """Independent, read-only reconciliation of Task 07 against live and historical APIs."""
 
 from collections import Counter
+from time import perf_counter
 
 from .character_import import PREFIX, matches, positive
 from .character_links import contextual_decisions, vocabulary_validation, word_links
@@ -113,7 +114,9 @@ def verify_audio(client, item, draft, current, baseline):
         row["assetId"] == baseline["assetId"] for row in current["audio"]
     ):
         raise PipelineError("Task 06 audio or unique default missing")
-    require_existing_eligible(client, current)
+    # Audio eligibility is checked on the exact asset immediately before and
+    # after streaming. Avoid a redundant audio read; still validate every image.
+    require_existing_eligible(client, {**current, "audio": []})
     evidence = []
     default_kind = None
     for link in current["audio"]:
@@ -188,9 +191,28 @@ def failure_reason(exc):
     return str(exc)
 
 
-def verify_character(client, hanzi, decision, manifest_item, saved, version):
+def batch_character_lookup(client, characters):
+    """Fresh bounded reads; never persist a cache across verification passes."""
+    requested = sorted(characters)
+    result = {}
+    for start in range(0, len(requested), 100):
+        chunk = requested[start : start + 100]
+        rows = client.lookup(chunk)
+        if not isinstance(rows, dict) or not set(rows).issubset(chunk):
+            raise PipelineError("Unexpected character batch lookup result")
+        result.update(rows)
+    return result
+
+
+def verify_character(
+    client, hanzi, decision, manifest_item, saved, version, *, batch_latest=None
+):
     ident, rev = saved["id"], saved["revisionNo"]
-    latest = client.lookup([hanzi]).get(hanzi)
+    latest = (
+        client.lookup([hanzi]).get(hanzi)
+        if batch_latest is None
+        else batch_latest.get(hanzi)
+    )
     exact = client.character(ident, rev)
     if (
         not matches(latest, hanzi, decision["metadata"])
@@ -211,7 +233,7 @@ def verify_character(client, hanzi, decision, manifest_item, saved, version):
     if (
         client.asset(saved["assetId"]) != asset
         or client.character_media(ident, rev) != media
-        or client.lookup([hanzi]).get(hanzi) != latest
+        or (batch_latest is None and client.lookup([hanzi]).get(hanzi) != latest)
     ):
         raise PipelineError("Character or stroke changed during verification")
     return {
@@ -236,17 +258,15 @@ def expected_links(rows, pinned):
 
 
 def verify_word(client, item, draft, baseline, desired):
-    current = snapshot(client, item, draft)
     word = client.word(item["wordId"], draft)
+    current = snapshot(client, item, draft, word=word)
     if word.get("revisionNo") != current["revision"] or word_links(word) != desired:
         raise PipelineError(
             "Word character position, reading or pinned revision mismatch"
         )
     audio = verify_audio(client, item, draft, current, baseline)
-    if (
-        snapshot(client, item, draft) != current
-        or client.word(item["wordId"], draft) != word
-    ):
+    after = client.word(item["wordId"], draft)
+    if after != word or snapshot(client, item, draft, word=after) != current:
         raise PipelineError("Word changed during verification")
     return {
         "wordId": item["wordId"],
@@ -275,6 +295,8 @@ def verify_coverage(
 ):
     if scope not in {"sample", "full"}:
         raise PipelineError("Invalid verification scope")
+    started = perf_counter()
+    requests_before = getattr(client, "http_request_count", None)
     initial_target = client.verify_target(level, draft)
     version = initial_target.get("rowVersion")
     if not positive(version):
@@ -303,6 +325,7 @@ def verify_coverage(
     characters = {}
     words = {}
     failures = []
+    initial_characters = batch_character_lookup(client, plan["items"])
     for hanzi, decision in sorted(plan["items"].items()):
         try:
             characters[hanzi] = verify_character(
@@ -312,11 +335,25 @@ def verify_coverage(
                 manifest["items"][hanzi],
                 pinned[hanzi],
                 plan["strokeVersion"],
+                batch_latest=initial_characters,
             )
         except PipelineError as exc:
             failures.append(
                 {"kind": "CHARACTER", "key": hanzi, "reason": failure_reason(exc)}
             )
+    # A fresh batch replaces the per-item latest re-read after byte verification.
+    # Compare the entire original metadata response, not only the revision number.
+    post_character_batch = batch_character_lookup(client, characters)
+    for hanzi in list(characters):
+        if post_character_batch.get(hanzi) != initial_characters.get(hanzi):
+            failures.append(
+                {
+                    "kind": "CHARACTER",
+                    "key": hanzi,
+                    "reason": "Character changed during verification",
+                }
+            )
+            del characters[hanzi]
     for item in reconciled["items"]:
         ident = item["sourceId"]
         if ident not in readings:
@@ -337,9 +374,10 @@ def verify_coverage(
             )
     # Second pass detects edits to previously verified entities and media decisions.
     # No claim of a global transaction: operator must keep content quiescent.
+    final_characters = batch_character_lookup(client, characters)
     for hanzi, row in list(characters.items()):
         try:
-            latest = client.lookup([hanzi]).get(hanzi)
+            latest = final_characters.get(hanzi)
             asset = client.asset(row["assetId"])
             if (
                 not latest
@@ -371,13 +409,19 @@ def verify_coverage(
                 )
             for evidence in row["audioAssets"]:
                 asset = client.asset(evidence["assetId"])
-                if asset.get("rowVersion") != evidence["rowVersion"] or not approved(
-                    asset
+                if (
+                    asset.get("id") != evidence["assetId"]
+                    or asset.get("mediaType") != "AUDIO"
+                    or asset.get("format") != "MP3"
+                    or asset.get("rowVersion") != evidence["rowVersion"]
+                    or asset.get("sha256") != evidence["sha256"]
+                    or asset.get("sizeBytes") != evidence["sizeBytes"]
+                    or not approved(asset)
                 ):
                     raise PipelineError(
                         "Audio decision changed after initial verification"
                     )
-            require_existing_eligible(client, current)
+            require_existing_eligible(client, {**current, "audio": []})
         except PipelineError as exc:
             failures.append(
                 {"kind": "WORD", "key": ident, "reason": failure_reason(exc)}
@@ -443,8 +487,17 @@ def verify_coverage(
         and len(words) == len(readings)
         and positions == selected_positions
     )
+    requests_after = getattr(client, "http_request_count", None)
     return {
         "schemaVersion": "character-coverage-1",
+        "performance": {
+            "elapsedSeconds": round(perf_counter() - started, 3),
+            "httpRequests": (
+                requests_after - requests_before
+                if isinstance(requests_after, int) and isinstance(requests_before, int)
+                else None
+            ),
+        },
         "completed": True,
         "scope": scope,
         "planFingerprint": fingerprint(plan),

@@ -42,3 +42,6 @@ replay_pid*.log
 /data-pipeline/.pipeline/
 .ruff_cache/
 *.egg-info/
+
+# Personal pipeline review utilities (never committed as product source).
+/data-pipeline/.local-tools/
