@@ -1177,7 +1177,7 @@ class MediaUploadApiTest {
         UUID prior = UUID.fromString(active);
         jdbc.execute(
                 """
-                CREATE FUNCTION qa08_reject_activation() RETURNS trigger LANGUAGE plpgsql AS $
+                CREATE FUNCTION qa08_reject_activation() RETURNS trigger LANGUAGE plpgsql AS $qa08$
                 BEGIN
                     IF NEW.id = TG_ARGV[0]::uuid AND NEW.status = 'PUBLISHED' THEN
                         IF NOT EXISTS (SELECT 1 FROM catalog_releases
@@ -1188,7 +1188,7 @@ class MediaUploadApiTest {
                     END IF;
                     RETURN NEW;
                 END;
-                $
+                $qa08$
                 """);
         try {
             jdbc.execute(
