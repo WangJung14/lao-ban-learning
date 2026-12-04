@@ -1373,8 +1373,9 @@ class ContentManagementTest {
         var level = newLevel(admin);
         UUID levelId = UUID.fromString(level.get("id").asText());
         UUID draft = UUID.fromString(level.get("draftId").asText());
-        UUID curriculum = jdbc.queryForObject(
-                "SELECT curriculum_id FROM levels WHERE id=?", UUID.class, levelId);
+        UUID curriculum =
+                jdbc.queryForObject(
+                        "SELECT curriculum_id FROM levels WHERE id=?", UUID.class, levelId);
         String digest = "a".repeat(64);
         Map<String, UUID> expectedDecisions = new HashMap<>();
         List<String> historical = new ArrayList<>();
@@ -1386,7 +1387,9 @@ class ContentManagementTest {
                     """
 INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED')
 """,
-                    release, levelId, "history-" + i);
+                    release,
+                    levelId,
+                    "history-" + i);
             if (i == 0) {
                 legacy = release.toString();
                 continue;
@@ -1396,19 +1399,24 @@ INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED'
 INSERT INTO published_level_snapshots(release_id,level_id,curriculum_id,name,description,sort_order)
 VALUES (?,?,?,'History','',0)
 """,
-                    release, levelId, curriculum);
+                    release,
+                    levelId,
+                    curriculum);
             jdbc.update(
                     """
 INSERT INTO catalog_release_seals(release_id,schema_version,content_digest,policy_version,kind,sealed_by,word_count,character_count,link_count)
 VALUES (?,1,?,1,'MANAGED',?,0,0,0)
 """,
-                    release, digest, admin.id());
+                    release,
+                    digest,
+                    admin.id());
             jdbc.update(
                     """
 INSERT INTO content_level_drafts(release_id,level_id,name,description,sort_order,closed_at)
 VALUES (?,?,'History','',0,now())
 """,
-                    release, levelId);
+                    release,
+                    levelId);
             appendHistoryDecision(admin, release, digest, "CLEARED", true);
             UUID latest = appendHistoryDecision(admin, release, digest, "RESTRICTED", false);
             expectedDecisions.put(release.toString(), latest);
@@ -1416,9 +1424,15 @@ VALUES (?,?,'History','',0,now())
             appendHistoryDecision(admin, release, "b".repeat(64), "CLEARED", true);
         }
         String detailPath = "/api/v1/admin/releases/" + draft;
-        JsonNode draftDetail = json.readTree(mvc.perform(
-                        get(detailPath).header("Authorization", "Bearer " + admin.token()))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode draftDetail =
+                json.readTree(
+                        mvc.perform(
+                                        get(detailPath)
+                                                .header("Authorization", "Bearer " + admin.token()))
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString());
         String draftDigest = draftDetail.get("contentDigest").asText();
         assertThat(draftDigest).matches("[a-f0-9]{64}");
         UUID draftDecision = appendHistoryDecision(admin, draft, draftDigest, "CLEARED", true);
@@ -1427,9 +1441,12 @@ VALUES (?,?,'History','',0,now())
         mvc.perform(get(path).header("Authorization", "Bearer " + user.token()))
                 .andExpect(status().isForbidden());
 
-        int draftIndex = jdbc.queryForObject(
-                "SELECT count(*) FROM catalog_releases WHERE level_id=? AND id<?",
-                Integer.class, levelId, draft);
+        int draftIndex =
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM catalog_releases WHERE level_id=? AND id<?",
+                        Integer.class,
+                        levelId,
+                        draft);
         int historicIndex = draftIndex == 0 ? 1 : 0;
         JsonNode small = historyPage(admin, path, historicIndex, 1);
         assertThat(small.get("items").size()).isEqualTo(1);
@@ -1451,7 +1468,8 @@ VALUES (?,?,'History','',0,now())
             actualOrder.add(id);
             if (id.equals(draft.toString())) {
                 assertThat(item.get("contentDigest").asText()).isEqualTo(draftDigest);
-                assertThat(item.get("textRightsDecisionId").asText()).isEqualTo(draftDecision.toString());
+                assertThat(item.get("textRightsDecisionId").asText())
+                        .isEqualTo(draftDecision.toString());
                 assertThat(item.get("offlineAllowed").asBoolean()).isTrue();
             } else if (id.equals(legacy)) {
                 assertThat(item.get("kind").asText()).isEqualTo("LEGACY");
@@ -1495,42 +1513,71 @@ VALUES (?,?,'History','',0,now())
 INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,offline_allowed,evidence_reference,reason,actor_id)
 VALUES (?,?,?,?,?,'synthetic history','test',?)
 """,
-                id, release, digest, status, offline, actor.id());
+                id,
+                release,
+                digest,
+                status,
+                offline,
+                actor.id());
         return id;
     }
 
     private JsonNode historyPage(Actor admin, String path, int page, int size) throws Exception {
         clearInvocations(jdbc);
-        return json.readTree(mvc.perform(
-                        get(path).param("page", String.valueOf(page))
-                                .param("size", String.valueOf(size))
-                                .header("Authorization", "Bearer " + admin.token()))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        return json.readTree(
+                mvc.perform(
+                                get(path)
+                                        .param("page", String.valueOf(page))
+                                        .param("size", String.valueOf(size))
+                                        .header("Authorization", "Bearer " + admin.token()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString());
     }
 
     private void assertHistoryQueryBudget(boolean includesDraft) {
-        verify(jdbc, times(1)).query(
-                contains("WITH selected AS MATERIALIZED"), any(RowMapper.class), any(Object[].class));
-        verify(jdbc, times(includesDraft ? 1 : 0)).queryForObject(
-                contains("SELECT jsonb_build_object("), eq(String.class), any(Object[].class));
-        verify(jdbc, times(includesDraft ? 1 : 0)).query(
-                contains("SELECT id,status,offline_allowed FROM release_distribution_decisions"),
-                any(RowMapper.class), any(Object[].class));
-        verify(jdbc, never()).query(
-                contains("SELECT d.release_id,d.level_id,d.row_version"),
-                any(RowMapper.class), any(Object[].class));
-        verify(jdbc, never()).query(
-                contains("SELECT w.word_id,w.hanzi,cardinality"),
-                any(RowMapper.class), any(Object[].class));
-        verify(jdbc, never()).query(
-                contains("SELECT l.word_id,l.position,l.character_id"),
-                any(RowMapper.class), any(Object[].class));
-        verify(jdbc, never()).query(
-                contains("SELECT cr.character_id,cr.character_revision_no"),
-                any(RowMapper.class), any(Object[].class));
-        verify(jdbc, never()).query(
-                contains("SELECT a.id,a.row_version,a.status"),
-                any(RowMapper.class), any(Object[].class));
+        verify(jdbc, times(1))
+                .query(
+                        contains("WITH selected AS MATERIALIZED"),
+                        any(RowMapper.class),
+                        any(Object[].class));
+        verify(jdbc, times(includesDraft ? 1 : 0))
+                .queryForObject(
+                        contains("SELECT jsonb_build_object("),
+                        eq(String.class),
+                        any(Object[].class));
+        verify(jdbc, times(includesDraft ? 1 : 0))
+                .query(
+                        contains(
+                                "SELECT id,status,offline_allowed FROM"
+                                    + " release_distribution_decisions"),
+                        any(RowMapper.class),
+                        any(Object[].class));
+        verify(jdbc, never())
+                .query(
+                        contains("SELECT d.release_id,d.level_id,d.row_version"),
+                        any(RowMapper.class),
+                        any(Object[].class));
+        verify(jdbc, never())
+                .query(
+                        contains("SELECT w.word_id,w.hanzi,cardinality"),
+                        any(RowMapper.class),
+                        any(Object[].class));
+        verify(jdbc, never())
+                .query(
+                        contains("SELECT l.word_id,l.position,l.character_id"),
+                        any(RowMapper.class),
+                        any(Object[].class));
+        verify(jdbc, never())
+                .query(
+                        contains("SELECT cr.character_id,cr.character_revision_no"),
+                        any(RowMapper.class),
+                        any(Object[].class));
+        verify(jdbc, never())
+                .query(
+                        contains("SELECT a.id,a.row_version,a.status"),
+                        any(RowMapper.class),
+                        any(Object[].class));
     }
-
 }
