@@ -3,6 +3,8 @@ package com.laoban.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.application.model.CatalogDtos.SearchItem;
 import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
@@ -14,6 +16,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,9 +39,10 @@ class DictionarySearchProjectionIntegrationTest {
     private static final UUID MELON = UUID.randomUUID();
     private static final UUID NOODLES = UUID.randomUUID();
     private static final UUID CHARACTER = UUID.randomUUID();
+    private static final UUID TOPIC_A = UUID.randomUUID();
 
     @Test
-    void backfillsSealedReleasesAndRanksLiteralQueriesWithoutLosingPagesOrRights() {
+    void backfillsSealedReleasesAndRanksLiteralQueriesWithoutLosingPagesOrRights() throws Exception {
         try (var db = new PostgreSQLContainer<>("postgres:17-alpine")) {
             db.start();
             var source =
@@ -200,6 +204,8 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                                             SHARED))
                     .isInstanceOf(DataAccessException.class);
 
+            assertEligibleScopeAndPlan(jdbc, source, catalog);
+
             // Text rights change is live authorization; immutable keys do not grant access.
             rights(jdbc, RELEASE_A, "RESTRICTED");
             assertThat(catalog.search(query("xi1"), "ALL").items()).isEmpty();
@@ -212,6 +218,82 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                                             new CatalogSearch("na3r", null, null, 0, 20, RELEASE_A),
                                             "WORD"))
                     .isInstanceOf(CatalogException.class);
+            // Wrong-digest clearance cannot restore an otherwise restricted release.
+            rights(jdbc, RELEASE_A, "CLEARED", "b".repeat(64));
+            assertThat(catalog.search(query("xi1"), "ALL").items()).isEmpty();
+            rights(jdbc, RELEASE_A, "CLEARED");
+            assertThat(catalog.search(query("xi1"), "ALL").items()).hasSize(3);
+            jdbc.update("UPDATE levels SET archived=true WHERE id=?", LEVEL_A);
+            assertThat(catalog.search(query("xi1"), "ALL").items()).isEmpty();
+            jdbc.update("UPDATE levels SET archived=false WHERE id=?", LEVEL_A);
+            jdbc.update("UPDATE catalog_releases SET status='RETIRED' WHERE id=?", RELEASE_A);
+            assertThat(catalog.search(query("xi1"), "ALL").items()).isEmpty();
+            jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?", RELEASE_A);
+            assertThat(catalog.search(query("xi1"), "ALL").items()).hasSize(3);
+            jdbc.update("UPDATE curriculums SET archived=true WHERE id=?", CURRICULUM);
+            assertThat(catalog.search(query("fixture tie"), "ALL").items()).isEmpty();
+        }
+    }
+
+    private static void assertEligibleScopeAndPlan(
+            JdbcTemplate jdbc, DriverManagerDataSource source, JdbcDictionaryRepository catalog)
+            throws Exception {
+        var topicQuery = new CatalogSearch("xi1", LEVEL_A, TOPIC_A, 0, 20, RELEASE_A);
+        assertThat(catalog.search(topicQuery, "ALL").items())
+                .extracting(SearchItem::id)
+                .containsExactly(STAR, CHARACTER);
+        assertThat(catalog.search(topicQuery, "WORD").items())
+                .extracting(SearchItem::id)
+                .containsExactly(STAR);
+        assertThat(catalog.search(topicQuery, "CHARACTER").items())
+                .extracting(SearchItem::id)
+                .containsExactly(CHARACTER);
+        assertThat(catalog.search(new CatalogSearch("xi1", LEVEL_B, TOPIC_A, 0, 20, RELEASE_A), "ALL")
+                .items()).isEmpty();
+        assertThat(catalog.search(new CatalogSearch("xi1", null, TOPIC_A, 0, 20), "ALL").items())
+                .extracting(SearchItem::id)
+                .containsExactly(STAR, CHARACTER);
+
+        class Capture extends JdbcTemplate {
+            String sql;
+            Object[] bindings;
+
+            Capture() {
+                super(source);
+            }
+
+            @Override
+            public <T> T query(String statement, ResultSetExtractor<T> extractor, Object... args) {
+                if (statement.startsWith("WITH needles")) {
+                    sql = statement;
+                    bindings = args.clone();
+                }
+                return super.query(statement, extractor, args);
+            }
+        }
+        var capture = new Capture();
+        var result = new JdbcDictionaryRepository(capture).search(
+                new CatalogSearch("fixture tie", null, null, 0, 1, RELEASE_A), "ALL");
+        assertThat(result.totalElements()).isEqualTo(3);
+        assertThat(capture.sql).contains("eligible_releases AS MATERIALIZED")
+                .doesNotContain("visible_catalog_words", "visible_catalog_characters");
+        var plan = new ObjectMapper().readTree(jdbc.queryForObject(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.sql,
+                String.class, capture.bindings)).get(0).get("Plan");
+        List<JsonNode> rightsScans = new ArrayList<>();
+        collectRightsScans(plan, rightsScans);
+        assertThat(rightsScans).hasSize(1);
+        assertThat(rightsScans.getFirst().path("Actual Loops").asLong()).isEqualTo(1);
+        System.out.println("R07.01 scoped rights scan loops: "
+                + rightsScans.getFirst().path("Actual Loops").asLong());
+    }
+
+    private static void collectRightsScans(JsonNode node, List<JsonNode> result) {
+        if ("release_distribution_decisions".equals(node.path("Relation Name").asText())) {
+            result.add(node);
+        }
+        for (JsonNode child : node.path("Plans")) {
+            collectRightsScans(child, result);
         }
     }
 
@@ -259,6 +341,9 @@ VALUES (?,1,0,?,1,'xīng')
         member(jdbc, RELEASE_A, SHARED, 1);
         member(jdbc, RELEASE_A, STAR, 1);
         member(jdbc, RELEASE_A, MELON, 1);
+        jdbc.update("INSERT INTO topics(id,level_id,name,sort_order) VALUES (?,?,'Fixture topic',1)", TOPIC_A, LEVEL_A);
+        jdbc.update("INSERT INTO release_word_topics(release_id,level_id,word_id,topic_id) VALUES (?,?,?,?)", RELEASE_A, LEVEL_A, STAR, TOPIC_A);
+        jdbc.update("INSERT INTO published_topic_snapshots(release_id,level_id,topic_id,name,name_zh,description,sort_order) VALUES (?,?,?,'Fixture topic','','',1)", RELEASE_A, LEVEL_A, TOPIC_A);
         jdbc.update(
                 "INSERT INTO"
                     + " release_character_revisions(release_id,character_id,character_revision_no)"
@@ -356,6 +441,10 @@ VALUES (?,1,?,1,'MANAGED',?,?,?,?)
     }
 
     private static void rights(JdbcTemplate jdbc, UUID release, String status) {
+        rights(jdbc, release, status, DIGEST);
+    }
+
+    private static void rights(JdbcTemplate jdbc, UUID release, String status, String digest) {
         jdbc.update(
                 """
 INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,evidence_reference,reason,actor_id)
@@ -363,7 +452,7 @@ VALUES (?,?,?,?,'synthetic fixture','test',?)
 """,
                 UUID.randomUUID(),
                 release,
-                DIGEST,
+                digest,
                 status,
                 ACTOR);
     }

@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/task08-performance.yml'
       - 'backend/src/test/java/com/laoban/catalog/CatalogPerformanceBenchmark.java'
+      - 'backend/src/main/java/com/laoban/catalog/infrastructure/persistence/JdbcRankedSearch.java'
+      - 'backend/src/test/java/com/laoban/catalog/DictionarySearchProjectionIntegrationTest.java'
       - 'data-pipeline/scripts/benchmark_verifier.py'
   workflow_dispatch:
     inputs:
