@@ -34,7 +34,8 @@ final class JdbcRankedSearch {
     record RankedPage(List<Hit> items, long total) {}
 
     // Contains candidates are selected by an extension-free GIN n-gram index and
-    // rechecked with literal strpos. Score, dedup and pagination stay in PostgreSQL.
+    // rechecked with literal strpos. Scope is materialized once per statement;
+    // no persistent authorization cache. Exact membership is checked before ranking.
     private static final String RANKED_KEYS =
             """
 WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simplified) AS (
@@ -43,6 +44,16 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
            ('PINYIN_PLAIN',?::text,900,700,550,'PINYIN_PLAIN',false),
            ('PINYIN_TONE',?::text,950,750,0,'PINYIN_TONE',false),
            ('VI',?::text,850,650,500,'VI',false)
+), eligible_releases AS MATERIALIZED (
+    SELECT v.release_id,v.level_id,v.name AS level_name,v.sort_order AS level_order,
+        v.version AS release_version,coalesce(s.kind='MANAGED',false) AS managed
+    FROM visible_catalog_levels v
+    LEFT JOIN catalog_release_seals s ON s.release_id=v.release_id
+    WHERE true
+""";
+
+    private static final String MATCHED_KEYS =
+            """
 ), matched AS (
     SELECT k.release_id,k.entity_type,k.entity_id,k.revision_no,n.simplified,
         CASE WHEN k.key_value=n.needle THEN n.exact_score
@@ -53,7 +64,7 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
              WHEN n.label='PINYIN_PLAIN' THEN 'PINYIN_CONTAINS'
              ELSE n.label || '_CONTAINS' END AS match_type
     FROM needles n JOIN dictionary_search_keys k ON k.channel=n.channel
-    JOIN visible_catalog_levels v ON v.release_id=k.release_id
+    JOIN eligible_releases v ON v.release_id=k.release_id
     JOIN dictionary_search_projections projection ON projection.release_id=k.release_id
         AND projection.normalizer_version=k.normalizer_version
     WHERE n.needle<>'' AND k.normalizer_version=2
@@ -64,16 +75,20 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
 
     private static final String RANKED_WORDS =
             """
-SELECT m.*,p.level_id,p.level_order FROM matched m
-JOIN visible_catalog_words p ON p.release_id=m.release_id AND p.word_id=m.entity_id
+SELECT m.*,v.level_id,v.level_order FROM matched m
+JOIN eligible_releases v ON v.release_id=m.release_id
+JOIN release_words p ON p.release_id=m.release_id AND p.word_id=m.entity_id
     AND p.revision_no=m.revision_no AND m.entity_type='WORD'
+WHERE true
 """;
 
     private static final String RANKED_CHARACTERS =
             """
-SELECT m.*,p.level_id,p.level_order FROM matched m
-JOIN visible_catalog_characters p ON p.release_id=m.release_id AND p.character_id=m.entity_id
-    AND p.revision_no=m.revision_no AND m.entity_type='CHARACTER'
+SELECT m.*,v.level_id,v.level_order FROM matched m
+JOIN eligible_releases v ON v.release_id=m.release_id AND v.managed
+JOIN release_character_revisions p ON p.release_id=m.release_id AND p.character_id=m.entity_id
+    AND p.character_revision_no=m.revision_no AND m.entity_type='CHARACTER'
+WHERE true
 """;
 
     private static final String RANKED_PAGE =
@@ -89,17 +104,16 @@ JOIN visible_catalog_characters p ON p.release_id=m.release_id AND p.character_i
 ), totals AS (
     SELECT count(*) AS total FROM best
 ), page_data AS (
-    SELECT c.*,p.hanzi,p.pinyin,p.meaning_vi,p.level_name,v.version AS release_version,
+    SELECT c.*,w.hanzi,w.pinyin,w.meaning_vi,v.level_name,v.release_version,
         w.traditional,NULL::jsonb AS readings,NULL::integer AS stroke_count,NULL::varchar AS radical
-    FROM chosen c JOIN visible_catalog_words p
-        ON c.entity_type='WORD' AND p.release_id=c.release_id AND p.word_id=c.entity_id AND p.revision_no=c.revision_no
-    JOIN visible_catalog_levels v ON v.release_id=p.release_id
-    JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
+    FROM chosen c JOIN eligible_releases v ON v.release_id=c.release_id
+    JOIN word_revisions w ON c.entity_type='WORD' AND w.word_id=c.entity_id AND w.revision_no=c.revision_no
     UNION ALL
-    SELECT c.*,p.hanzi,NULL::text,p.meaning_vi,NULL::text,p.release_version,p.traditional,
-        p.readings,p.stroke_count,p.radical
-    FROM chosen c JOIN visible_catalog_characters p
-        ON c.entity_type='CHARACTER' AND p.release_id=c.release_id AND p.character_id=c.entity_id AND p.revision_no=c.revision_no
+    SELECT c.*,h.hanzi,NULL::text,r.meaning_vi,NULL::text,v.release_version,r.traditional,
+        r.readings,r.stroke_count,r.radical
+    FROM chosen c JOIN eligible_releases v ON v.release_id=c.release_id AND v.managed
+    JOIN characters h ON c.entity_type='CHARACTER' AND h.id=c.entity_id
+    JOIN character_revisions r ON r.character_id=c.entity_id AND r.revision_no=c.revision_no
 )
 SELECT totals.total,d.*,d.entity_id AS word_id,d.entity_id AS character_id
 FROM totals LEFT JOIN page_data d ON true
@@ -152,34 +166,52 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         args.add(keys.plainPinyin());
         args.add(keys.tonePinyin());
         args.add(keys.vietnamese());
-        StringBuilder matchedScope = new StringBuilder();
+        StringBuilder releaseScope = new StringBuilder();
         if (q.releaseId() != null) {
-            matchedScope.append(" AND k.release_id=?");
+            releaseScope.append(" AND v.release_id=?");
             args.add(q.releaseId());
         }
         if (q.levelId() != null) {
-            matchedScope.append(" AND v.level_id=?");
+            releaseScope.append(" AND v.level_id=?");
             args.add(q.levelId());
         }
+        StringBuilder matchedScope = new StringBuilder();
         if (!type.equals("ALL")) {
             matchedScope.append(" AND k.entity_type=?");
             args.add(type);
         }
         List<String> branches = new ArrayList<>();
         if (!type.equals("CHARACTER")) {
-            var filter = support.filter(q, false);
-            branches.add(RANKED_WORDS + filter.sql());
-            args.addAll(filter.args());
+            String branch = RANKED_WORDS;
+            if (q.topicId() != null) {
+                branch += """
+ AND EXISTS(SELECT 1 FROM release_word_topics t WHERE t.release_id=p.release_id
+     AND t.word_id=p.word_id AND t.topic_id=?)
+""";
+                args.add(q.topicId());
+            }
+            branches.add(branch);
         }
         if (!type.equals("WORD")) {
-            var filter = support.filter(q, true);
-            branches.add(RANKED_CHARACTERS + filter.sql());
-            args.addAll(filter.args());
+            String branch = RANKED_CHARACTERS;
+            if (q.topicId() != null) {
+                branch += """
+ AND EXISTS(SELECT 1 FROM release_word_topics t JOIN release_words w
+     ON w.release_id=t.release_id AND w.word_id=t.word_id
+     JOIN word_character_links l ON l.word_id=w.word_id AND l.revision_no=w.revision_no
+     WHERE t.release_id=p.release_id AND t.topic_id=? AND l.character_id=p.character_id
+       AND l.character_revision_no=p.character_revision_no)
+""";
+                args.add(q.topicId());
+            }
+            branches.add(branch);
         }
         args.add(q.size());
         args.add((long) q.page() * q.size());
         String sql =
                 RANKED_KEYS
+                        + releaseScope
+                        + MATCHED_KEYS
                         + matchedScope
                         + "), eligible AS ("
                         + String.join(" UNION ALL ", branches)
