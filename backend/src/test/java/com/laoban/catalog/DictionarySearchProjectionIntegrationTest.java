@@ -549,7 +549,7 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
         assertThat(capture.sql)
                 .contains(
                         "k.channel IN"
-                            + " ('HANZI_SIMPLIFIED','HANZI_TRADITIONAL','PINYIN_PLAIN','VI')");
+                                + " ('HANZI_SIMPLIFIED','HANZI_TRADITIONAL','PINYIN_PLAIN','VI')");
         var all =
                 shared.search(
                         new CatalogSearch("fixture tie", null, null, 0, 20, RELEASE_A), "ALL");

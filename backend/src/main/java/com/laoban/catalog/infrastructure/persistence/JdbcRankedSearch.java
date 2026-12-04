@@ -97,8 +97,8 @@ final class JdbcRankedSearch {
 
     private static final String RANKED_KEYS =
             "WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simplified)"
-                + " AS (\n"
-                + "VALUES "
+                    + " AS (\n"
+                    + "VALUES "
                     + java.util.Arrays.stream(Channel.values())
                             .map(Channel::needleRow)
                             .collect(Collectors.joining(","))
@@ -259,7 +259,7 @@ WHERE k.normalizer_version=2 AND k.release_id=?
         }
         return branches.isEmpty()
                 ? "SELECT entity_type,entity_id,revision_no,0 AS rank_key FROM"
-                      + " dictionary_search_keys WHERE false"
+                        + " dictionary_search_keys WHERE false"
                 : String.join(" UNION ALL ", branches);
     }
 
