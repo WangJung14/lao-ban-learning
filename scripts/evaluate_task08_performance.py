@@ -126,11 +126,11 @@ def evaluate(root, sha, mode, pool):
     catalog = []
     for size in DATASETS:
         suffix = "" if pool == 5 else f"-pool-{pool}"
-        data = read(root / f"catalog-{size}-evidence" / f"catalog-{size}{suffix}.json")
+        data = read(root / f"catalog-{size}-evidence" / "r07" / f"catalog-{size}{suffix}.json")
         catalog.extend(catalog_report(data, sha, size, pool, mode))
     sweep = []
     for size in POOLS:
-        data = read(root / "pool-sweep-evidence" / f"catalog-50000-pool-{size}.json")
+        data = read(root / "pool-sweep-evidence" / "r07" / f"catalog-50000-pool-{size}.json")
         sweep.extend(catalog_report(data, sha, 50000, size, "SCREENING", sweep=True))
     candidates = [p for p in POOLS if all(not r["failures"] for r in sweep if r["pool"] == p)]
     verifier = read(root / "verifier-before-after-evidence" / "comparison.json")
