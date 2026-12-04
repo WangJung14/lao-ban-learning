@@ -14,15 +14,19 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - name: Preview Java formatting for Task 08
+      - name: Check Java formatting (no automatic fixes)
         working-directory: .
-        run: bash scripts/task08-format-preview.sh
+        env:
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/check-java-format.sh
       - name: Ensure FFmpeg for media QA
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: mvn -B verify
