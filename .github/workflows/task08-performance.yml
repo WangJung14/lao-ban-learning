@@ -1,0 +1,58 @@
+name: Task 08 Performance Evidence
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/task08-performance.yml'
+      - 'backend/src/test/java/com/laoban/catalog/CatalogPerformanceBenchmark.java'
+      - 'data-pipeline/scripts/benchmark_verifier.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Screening (2s/5s) or full (30s/120s)
+        type: choice
+        options: [full, screening]
+        default: full
+permissions:
+  contents: read
+concurrency:
+  group: r07-perf-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  catalog:
+    name: Catalog ${{ matrix.words }}
+    timeout-minutes: 65
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        words: [504, 10000, 50000]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Run isolated synthetic HTTP benchmark
+        env:
+          MODE: ${{ inputs.mode || 'screening' }}
+          WORDS: ${{ matrix.words }}
+        run: |
+          warm=2; seconds=5
+          if [ "$MODE" = full ]; then warm=30; seconds=120; fi
+          mvn -B -Dtest=CatalogPerformanceBenchmark -Dr07.words="$WORDS" -Dr07.warm="$warm" -Dr07.seconds="$seconds" test
+      - name: Upload actual measurements and query plans
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-${{ matrix.words }}-evidence
+          path: |
+            backend/target/r07/
+            backend/target/surefire-reports/*CatalogPerformanceBenchmark*
+          if-no-files-found: warn
+          retention-days: 14
