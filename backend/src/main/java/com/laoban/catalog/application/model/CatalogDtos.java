@@ -6,6 +6,21 @@ import java.util.UUID;
 public final class CatalogDtos {
     private CatalogDtos() {}
 
+    public record ReleaseCounts(
+            long words,
+            long characters,
+            long links,
+            long wordsWithDefaultAudio,
+            long charactersWithStroke) {}
+
+    public record PublicRelease(
+            UUID id,
+            UUID levelId,
+            String version,
+            String contentDigest,
+            int schemaVersion,
+            ReleaseCounts counts) {}
+
     public record Level(
             UUID id,
             String name,

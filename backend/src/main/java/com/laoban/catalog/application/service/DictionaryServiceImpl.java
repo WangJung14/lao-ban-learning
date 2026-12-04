@@ -4,8 +4,7 @@ import com.laoban.catalog.application.model.CatalogDtos.*;
 import com.laoban.catalog.application.port.in.DictionaryService;
 import com.laoban.catalog.application.port.out.DictionaryRepository;
 import com.laoban.catalog.domain.CatalogSearch;
-import com.laoban.release.domain.ReleaseCommands.PublicRelease;
-import com.laoban.release.domain.ReleaseException;
+import com.laoban.catalog.domain.CatalogException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -39,8 +38,8 @@ public class DictionaryServiceImpl implements DictionaryService {
 
     public ResultPage<SearchItem> search(CatalogSearch search, String type) {
         if (search.keyword().isBlank() || !Set.of("WORD", "CHARACTER", "ALL").contains(type))
-            throw new ReleaseException(
-                    ReleaseException.Kind.INVALID, "Invalid search type or keyword");
+            throw new CatalogException(
+                    CatalogException.Kind.INVALID, "Invalid search type or keyword");
         return repository.search(search, type);
     }
 }

@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.laoban.catalog.application.model.CatalogDtos.SearchItem;
+import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.domain.DictionaryRanking;
 import com.laoban.catalog.infrastructure.persistence.JdbcCatalogRepository;
-import com.laoban.release.domain.ReleaseException;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -210,7 +210,7 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                                     catalog.search(
                                             new CatalogSearch("na3r", null, null, 0, 20, RELEASE_A),
                                             "WORD"))
-                    .isInstanceOf(ReleaseException.class);
+                    .isInstanceOf(CatalogException.class);
         }
     }
 

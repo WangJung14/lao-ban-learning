@@ -4,19 +4,17 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.domain.DictionaryRanking;
 import com.laoban.catalog.domain.DictionaryRanking.SearchKey;
-import com.laoban.release.application.port.out.ReleaseSearchProjection;
+import com.laoban.catalog.application.port.out.SearchProjectionRepository;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 @Repository
-public class JdbcReleaseSearchProjection implements ReleaseSearchProjection {
+public class JdbcReleaseSearchProjection implements SearchProjectionRepository {
     public static final int NORMALIZER_VERSION = 2;
     private static final int BATCH_SIZE = 500;
     private static final UUID DEMO = UUID.fromString("00000000-0000-4000-8000-000000000050");
@@ -35,13 +33,8 @@ public class JdbcReleaseSearchProjection implements ReleaseSearchProjection {
 
     private record Seal(String digest, long words, long characters) {}
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void build(UUID releaseId) {
-        buildProjection(releaseId);
-    }
-
     /** Also used by Flyway with its transaction-bound connection, never a separate transaction. */
+    @Override
     public void buildProjection(UUID releaseId) {
         jdbc.queryForObject(
                 "SELECT id FROM catalog_releases WHERE id=? FOR UPDATE", UUID.class, releaseId);

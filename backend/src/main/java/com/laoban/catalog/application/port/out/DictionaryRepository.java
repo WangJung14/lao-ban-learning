@@ -2,7 +2,6 @@ package com.laoban.catalog.application.port.out;
 
 import com.laoban.catalog.application.model.CatalogDtos.*;
 import com.laoban.catalog.domain.CatalogSearch;
-import com.laoban.release.domain.ReleaseCommands.PublicRelease;
 
 import java.util.Optional;
 import java.util.UUID;

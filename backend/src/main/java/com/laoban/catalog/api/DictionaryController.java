@@ -3,8 +3,7 @@ package com.laoban.catalog.api;
 import com.laoban.catalog.application.model.CatalogDtos.*;
 import com.laoban.catalog.application.port.in.DictionaryService;
 import com.laoban.catalog.domain.CatalogSearch;
-import com.laoban.release.domain.ReleaseCommands.PublicRelease;
-import com.laoban.release.domain.ReleaseException;
+import com.laoban.catalog.domain.CatalogException;
 
 import org.springframework.web.bind.annotation.*;
 
@@ -24,12 +23,12 @@ public class DictionaryController {
         try {
             return new CatalogSearch(keyword, level, topic, page, size, release);
         } catch (IllegalArgumentException e) {
-            throw new ReleaseException(ReleaseException.Kind.INVALID, e.getMessage());
+            throw new CatalogException(CatalogException.Kind.INVALID, e.getMessage());
         }
     }
 
-    private static ReleaseException missing() {
-        return new ReleaseException(ReleaseException.Kind.NOT_FOUND, "Published content not found");
+    private static CatalogException missing() {
+        return new CatalogException(CatalogException.Kind.NOT_FOUND, "Published content not found");
     }
 
     @GetMapping("/levels/{id}/release")

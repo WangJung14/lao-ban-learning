@@ -7,9 +7,7 @@ import com.laoban.catalog.application.port.out.CatalogRepository;
 import com.laoban.catalog.application.port.out.DictionaryRepository;
 import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.domain.DictionaryRanking;
-import com.laoban.release.domain.ReleaseCommands.PublicRelease;
-import com.laoban.release.domain.ReleaseException;
-import com.laoban.release.domain.ReleaseValidation.Counts;
+import com.laoban.catalog.domain.CatalogException;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -94,8 +92,8 @@ WHERE t.level_id=? GROUP BY t.id,t.level_id,t.release_id,t.name,t.sort_order ORD
                                         + " release_id=?)",
                                 Boolean.class,
                                 release)))
-            throw new ReleaseException(
-                    ReleaseException.Kind.NOT_FOUND, "Published release not found");
+            throw new CatalogException(
+                    CatalogException.Kind.NOT_FOUND, "Published release not found");
     }
 
     private record Filter(String sql, List<Object> args) {}
@@ -281,8 +279,8 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
                                 Boolean.class,
                                 args.toArray()));
         if (missing) {
-            throw new ReleaseException(
-                    ReleaseException.Kind.UNAVAILABLE, "Dictionary search projection unavailable");
+            throw new CatalogException(
+                    CatalogException.Kind.UNAVAILABLE, "Dictionary search projection unavailable");
         }
     }
 
@@ -641,8 +639,8 @@ WHERE l.word_id=? AND l.revision_no=? ORDER BY l.position
                 characterBase(id, q.releaseId())
                         .orElseThrow(
                                 () ->
-                                        new ReleaseException(
-                                                ReleaseException.Kind.NOT_FOUND,
+                                        new CatalogException(
+                                                CatalogException.Kind.NOT_FOUND,
                                                 "Published character not found"))
                         .character();
         var f = filter(q, false);
@@ -753,7 +751,7 @@ FROM visible_catalog_levels v JOIN catalog_release_seals s ON s.release_id=v.rel
                                         r.getString("version"),
                                         r.getString("content_digest"),
                                         r.getInt("schema_version"),
-                                        new Counts(
+                                        new ReleaseCounts(
                                                 r.getLong("word_count"),
                                                 r.getLong("character_count"),
                                                 r.getLong("link_count"),
