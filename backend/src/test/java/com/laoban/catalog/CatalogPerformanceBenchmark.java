@@ -2,6 +2,7 @@ package com.laoban.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.infrastructure.persistence.JdbcDictionaryRepository;
@@ -174,12 +175,13 @@ class CatalogPerformanceBenchmark {
         assertThat(json.readTree(send(client, missing).body()).path("totalElements").asLong())
                 .isZero();
 
-        var plans = new LinkedHashMap<String, Object>();
+        var plans = new LinkedHashMap<String, JsonNode>();
         for (String term : List.of("needleunique", "common", "a", "absenttokenxyz")) {
             plans.put(term, explain(term, 0));
         }
         plans.put("deep", explain("common", words / 40));
         out.put("rankedQueryPlans", plans);
+        out.put("rankedQueryPlanSummaries", summarizePlans(words, plans));
         out.put("adminHistory", measureAdminHistory());
         var results = new ArrayList<Map<String, Object>>();
         for (Scenario scenario : scenarios) {
@@ -352,7 +354,7 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
                         });
     }
 
-    private Object explain(String term, int page) throws Exception {
+    private JsonNode explain(String term, int page) throws Exception {
         // Capture the exact SQL and bind values used by the repository; no hand-written proxy plan.
         class Capture extends JdbcTemplate {
             String rankedSql;
@@ -380,6 +382,38 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
                         "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.rankedSql,
                         String.class,
                         capture.bindings));
+    }
+
+    private Map<String, Object> summarizePlans(int words, Map<String, JsonNode> plans)
+            throws Exception {
+        var summaries = new LinkedHashMap<String, Object>();
+        for (var entry : plans.entrySet()) {
+            var document = entry.getValue().get(0);
+            var root = document.get("Plan");
+            var summary = new LinkedHashMap<String, Object>();
+            summary.put("executionMs", document.path("Execution Time").asDouble());
+            summary.put("rightsScanLoops", rightsScanLoops(root));
+            summary.put("sharedHitBlocks", root.path("Shared Hit Blocks").asLong());
+            summary.put("sharedReadBlocks", root.path("Shared Read Blocks").asLong());
+            summary.put("tempReadBlocks", root.path("Temp Read Blocks").asLong());
+            summary.put("tempWrittenBlocks", root.path("Temp Written Blocks").asLong());
+            summaries.put(entry.getKey(), summary);
+            System.out.println(
+                    "R0701_PLAN " + words + " " + entry.getKey() + " "
+                            + json.writeValueAsString(summary));
+            // One scoped release. Empty matches may allow PostgreSQL to skip scope execution.
+            assertThat(rightsScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
+        }
+        return summaries;
+    }
+
+    private static long rightsScanLoops(JsonNode node) {
+        long loops = "release_distribution_decisions".equals(node.path("Relation Name").asText())
+                ? node.path("Actual Loops").asLong() : 0;
+        for (JsonNode child : node.path("Plans")) {
+            loops += rightsScanLoops(child);
+        }
+        return loops;
     }
 
     private Map<String, Object> measureAdminHistory() {
