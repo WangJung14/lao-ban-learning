@@ -93,12 +93,20 @@ class DictionarySearchProjectionIntegrationTest {
             assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("28");
             assertThat(projectionFingerprint(jdbc)).isEqualTo(before);
             assertThat(pendingTuples(jdbc)).isZero();
-            assertThat(jdbc.queryForObject("""
+            assertThat(
+                            jdbc.queryForObject(
+                                    """
 SELECT 'fastupdate=off'=ANY(reloptions) FROM pg_class
 WHERE oid='dictionary_search_grams_idx'::regclass
-""", Boolean.class)).isTrue();
-            System.out.println("R0703_UPGRADE pending tuples " + pendingBefore + " -> "
-                    + pendingTuples(jdbc) + "; projection fingerprint unchanged");
+""",
+                                    Boolean.class))
+                    .isTrue();
+            System.out.println(
+                    "R0703_UPGRADE pending tuples "
+                            + pendingBefore
+                            + " -> "
+                            + pendingTuples(jdbc)
+                            + "; projection fingerprint unchanged");
             assertQueryGrams(jdbc);
             assertThat(
                             jdbc.queryForObject(
@@ -555,7 +563,8 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
 
     private static String projectionFingerprint(JdbcTemplate jdbc) {
         // Canonical rows include release ID, pinned revision, key value, grams and marker counts.
-        return jdbc.queryForObject("""
+        return jdbc.queryForObject(
+                """
 SELECT md5(coalesce((SELECT string_agg(to_jsonb(k)::text, E'\\n'
     ORDER BY release_id,entity_type,entity_id,revision_no,key_no)
     FROM dictionary_search_keys k),'') || '|' ||
@@ -563,20 +572,27 @@ SELECT md5(coalesce((SELECT string_agg(to_jsonb(k)::text, E'\\n'
     FROM dictionary_search_projections p),'') || '|' ||
     coalesce((SELECT string_agg(to_jsonb(s)::text, E'\\n' ORDER BY release_id)
     FROM catalog_release_seals s),''))
-""", String.class);
+""",
+                String.class);
     }
 
     private static void assertQueryGrams(JdbcTemplate jdbc) {
         // Unicode character lengths, repeated grams, combining marks, punctuation,
         // and literal false positives which must be eliminated by strpos.
-        assertThat(jdbc.queryForObject("""
+        assertThat(
+                        jdbc.queryForObject(
+                                """
 WITH samples(value) AS (VALUES ('a'),('aa'),('aaaa'),('abcXbcd'),('abcd'),
     ('中文'),('中国中文词'),('𠀀字'),('nǐhǎo'),('lü'),('a%b_c'),('xin|'),(''))
 SELECT count(*) FROM samples hay CROSS JOIN samples needle
 WHERE needle.value<>'' AND strpos(hay.value,needle.value)>0
     AND NOT (dictionary_search_grams(hay.value) @> dictionary_search_query_grams(needle.value))
-""", Long.class)).isZero();
-        assertThat(jdbc.queryForObject("""
+""",
+                                Long.class))
+                .isZero();
+        assertThat(
+                        jdbc.queryForObject(
+                                """
 SELECT dictionary_search_grams('abcXbcd') @> dictionary_search_query_grams('abcd')
     AND strpos('abcXbcd','abcd')=0
     AND cardinality(dictionary_search_query_grams('aaaa'))=1
@@ -584,13 +600,19 @@ SELECT dictionary_search_grams('abcXbcd') @> dictionary_search_query_grams('abcd
     AND cardinality(dictionary_search_query_grams('中'))=1
     AND cardinality(dictionary_search_query_grams('中文'))=1
     AND cardinality(dictionary_search_query_grams(''))=0
-""", Boolean.class)).isTrue();
-        assertThat(jdbc.queryForObject("""
+""",
+                                Boolean.class))
+                .isTrue();
+        assertThat(
+                        jdbc.queryForObject(
+                                """
 WITH samples(value) AS (VALUES ('abc'),('aabbcc'),('abcd'),('中'),('中文'),
     ('中文词典'),('𠀀字'),('nǐhǎo'),('a%b_c'),('xin|'))
 SELECT count(*) FROM samples
 WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value))
-""", Long.class)).isZero();
+""",
+                                Long.class))
+                .isZero();
     }
 
     private static void seedV25(JdbcTemplate jdbc) {

@@ -111,9 +111,20 @@ class CatalogPerformanceBenchmark {
             assertThat(ginAfterBuild.get("pending_tuples")).isEqualTo(0L);
             assertThat(ginAfterAnalyze.get("pending_tuples")).isEqualTo(0L);
         }
-        System.out.println("R0703_GIN " + words + " " + json.writeValueAsString(Map.of(
-                "fastupdate", compareFastUpdate, "buildMs", fixture.projectionMillis(),
-                "afterBuild", ginAfterBuild, "afterAnalyze", ginAfterAnalyze)));
+        System.out.println(
+                "R0703_GIN "
+                        + words
+                        + " "
+                        + json.writeValueAsString(
+                                Map.of(
+                                        "fastupdate",
+                                        compareFastUpdate,
+                                        "buildMs",
+                                        fixture.projectionMillis(),
+                                        "afterBuild",
+                                        ginAfterBuild,
+                                        "afterAnalyze",
+                                        ginAfterAnalyze)));
         var out = new LinkedHashMap<String, Object>();
         out.put("datasetWords", words);
         out.put("datasetCharacters", chars);
@@ -234,8 +245,11 @@ class CatalogPerformanceBenchmark {
         }
         out.put("measurements", results);
         out.put("ginAfterHttpLoad", ginStats());
-        Path output = Path.of("target", "r07", "catalog-" + words
-                + (compareFastUpdate ? "-fastupdate-on" : "") + ".json");
+        Path output =
+                Path.of(
+                        "target",
+                        "r07",
+                        "catalog-" + words + (compareFastUpdate ? "-fastupdate-on" : "") + ".json");
         Files.createDirectories(output.getParent());
         json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), out);
         assertThat(results).hasSize(scenarios.size() * 2);
@@ -436,12 +450,19 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
     }
 
     private Map<String, Long> ginStats() {
-        return jdbc.queryForObject("""
+        return jdbc.queryForObject(
+                """
 SELECT pending_pages,pending_tuples,pg_relation_size('dictionary_search_grams_idx') AS index_bytes
 FROM pgstatginindex('dictionary_search_grams_idx')
-""", (r, i) -> Map.of("pending_pages", r.getLong("pending_pages"),
-                "pending_tuples", r.getLong("pending_tuples"),
-                "index_bytes", r.getLong("index_bytes")));
+""",
+                (r, i) ->
+                        Map.of(
+                                "pending_pages",
+                                r.getLong("pending_pages"),
+                                "pending_tuples",
+                                r.getLong("pending_tuples"),
+                                "index_bytes",
+                                r.getLong("index_bytes")));
     }
 
     private static void collectIndexAccess(JsonNode node, List<Map<String, Object>> access) {
@@ -455,7 +476,9 @@ FROM pgstatginindex('dictionary_search_grams_idx')
             row.put("planRows", node.path("Plan Rows").asLong());
             row.put("sharedHitBlocks", node.path("Shared Hit Blocks").asLong());
             row.put("rowsRemovedByFilterPerLoop", node.path("Rows Removed by Filter").asDouble());
-            row.put("rowsRemovedByIndexRecheckPerLoop", node.path("Rows Removed by Index Recheck").asDouble());
+            row.put(
+                    "rowsRemovedByIndexRecheckPerLoop",
+                    node.path("Rows Removed by Index Recheck").asDouble());
             row.put("lossyHeapBlocks", node.path("Lossy Heap Blocks").asLong());
             access.add(row);
         }
