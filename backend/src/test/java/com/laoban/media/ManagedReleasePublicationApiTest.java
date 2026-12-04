@@ -90,7 +90,8 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
     @Test
     void replacementRollbackAndRevocationPreserveReleaseHistory() throws Exception {
         Fixture fixture = createFixture("龥");
-        publishFixture(fixture.admin(), fixture.user(), fixture.levelPath(), fixture.firstDraft(), null);
+        publishFixture(
+                fixture.admin(), fixture.user(), fixture.levelPath(), fixture.firstDraft(), null);
         String etag =
                 mvc.perform(get(fixture.mediaPath()))
                         .andExpect(status().isOk())
@@ -113,7 +114,12 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         UUID audio = uploadFixture(admin, audioBytes, "MP3", "NATIVE", "release-audio-" + hanzi);
         UUID stroke =
                 uploadFixture(
-                        admin, strokeBytes, "HANZI_WRITER_JSON", "MANUAL", "release-stroke-" + hanzi, hanzi);
+                        admin,
+                        strokeBytes,
+                        "HANZI_WRITER_JSON",
+                        "MANUAL",
+                        "release-stroke-" + hanzi,
+                        hanzi);
         approve(admin, audio);
         approve(admin, stroke);
         var curriculum =
