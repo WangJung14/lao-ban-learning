@@ -85,11 +85,13 @@ class ReleaseApiSchemaTest extends ReleaseRegressionTestSupport {
             request.contentType("application/json").content(json.writeValueAsBytes(body));
         }
         var result = mvc.perform(request).andExpect(status().is(code)).andReturn().getResponse();
-        assertThat(result.getContentType()).startsWith("application/json");
+        String mime = code < 400 ? "application/json" : "application/problem+json";
+        assertThat(result.getContentType()).startsWith(mime);
         var payload = json.readTree(result.getContentAsString());
-        OpenApiResponseAssertions.response(
-                adminContract, method, template, code, "application/json", payload);
-        checkedAdmin.add(key);
+        OpenApiResponseAssertions.response(adminContract, method, template, code, mime, payload);
+        if (code < 400) {
+            checkedAdmin.add(key);
+        }
         return payload;
     }
 
@@ -164,6 +166,9 @@ class ReleaseApiSchemaTest extends ReleaseRegressionTestSupport {
                         "reason",
                         "Contract rollback"),
                 200);
+
+        call(f.admin(), "POST", f.levelPath() + "/publish", p.body(), 409);
+        call(f.admin(), "GET", "/api/v1/admin/releases/" + UUID.randomUUID(), null, 404);
 
         problem("/api/v1/search", get("/api/v1/search").param("keyword", ""), 400);
         problem("/api/v1/characters/{id}", get("/api/v1/characters/" + UUID.randomUUID()), 404);
