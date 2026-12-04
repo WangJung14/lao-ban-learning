@@ -169,7 +169,7 @@ class CatalogPerformanceBenchmark {
                 "scope",
                 "synthetic sealed read model; no media objects or application publish validation");
         out.put("mode", warm == 30 && seconds == 120 ? "FULL" : "SCREENING");
-        out.put("sha", System.getenv().getOrDefault("GITHUB_SHA", "local-record-sha"));
+        out.put("sha", System.getenv().getOrDefault("R07_SOURCE_SHA", "local-record-sha"));
         out.put("postgres", jdbc.queryForObject("SELECT version()", String.class));
         out.put("java", System.getProperty("java.version"));
         out.put("os", System.getProperty("os.name") + " " + System.getProperty("os.arch"));
