@@ -9,9 +9,10 @@ import com.laoban.catalog.infrastructure.persistence.JdbcDictionaryRepository;
 import com.laoban.catalog.infrastructure.persistence.JdbcReleaseSearchProjection;
 import com.laoban.release.infrastructure.persistence.JdbcReleaseCommandRepository;
 import com.zaxxer.hikari.HikariDataSource;
+
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import io.micrometer.core.instrument.Counter;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,9 +72,11 @@ class CatalogPerformanceBenchmark {
         registry.add("DB_URL", db::getJdbcUrl);
         registry.add("DB_USERNAME", db::getUsername);
         registry.add("DB_PASSWORD", db::getPassword);
-        registry.add("spring.datasource.hikari.maximum-pool-size",
+        registry.add(
+                "spring.datasource.hikari.maximum-pool-size",
                 () -> Integer.getInteger("r07.poolSize", 5));
-        registry.add("spring.datasource.hikari.minimum-idle",
+        registry.add(
+                "spring.datasource.hikari.minimum-idle",
                 () -> Integer.getInteger("r07.poolSize", 5));
     }
 
@@ -104,7 +107,8 @@ class CatalogPerformanceBenchmark {
 
     private record Sample(long nanos, int status, int bytes, String failure) {}
 
-    private record PoolSnapshot(long acquires, double acquireMs, long usages, double usageMs, double timeouts) {}
+    private record PoolSnapshot(
+            long acquires, double acquireMs, long usages, double usageMs, double timeouts) {}
 
     private record PoolPoint(int active, int idle, int pending, int total) {}
 
@@ -278,8 +282,14 @@ class CatalogPerformanceBenchmark {
         awaitFullPool(pool);
         var results = new ArrayList<Map<String, Object>>();
         for (Scenario scenario : scenarios) {
-            if (poolSweep && !List.of("searchSelective", "searchBroad", "searchSingleLetter",
-                    "searchDeep", "wordDetail").contains(scenario.name())) {
+            if (poolSweep
+                    && !List.of(
+                                    "searchSelective",
+                                    "searchBroad",
+                                    "searchSingleLetter",
+                                    "searchDeep",
+                                    "wordDetail")
+                            .contains(scenario.name())) {
                 continue;
             }
             assertThat(send(client, scenario.path()).statusCode())
@@ -302,7 +312,8 @@ class CatalogPerformanceBenchmark {
                 List<Sample> samples;
                 double elapsed;
                 try {
-                    sampler.scheduleAtFixedRate(() -> points.add(poolPoint(pool)), 0, 50, TimeUnit.MILLISECONDS);
+                    sampler.scheduleAtFixedRate(
+                            () -> points.add(poolPoint(pool)), 0, 50, TimeUnit.MILLISECONDS);
                     samples = load(client, scenario.path(), workers, seconds);
                     elapsed = (System.nanoTime() - start) / 1e9;
                 } finally {
@@ -328,13 +339,17 @@ class CatalogPerformanceBenchmark {
                 result.put("poolMetrics", poolMetrics(poolBefore, poolAfter, points));
                 result.put("postLoadDrainMs", drainMs);
                 result.put("dbSqlExecutionMs", sqlExecutionMs());
-                result.put("dbCpuSeconds", dbBefore.cpuNanos() == null || dbAfter.cpuNanos() == null
-                        ? null : (dbAfter.cpuNanos() - dbBefore.cpuNanos()) / 1e9);
+                result.put(
+                        "dbCpuSeconds",
+                        dbBefore.cpuNanos() == null || dbAfter.cpuNanos() == null
+                                ? null
+                                : (dbAfter.cpuNanos() - dbBefore.cpuNanos()) / 1e9);
                 result.put("dbMemoryBeforeBytes", dbBefore.memoryBytes());
                 result.put("dbMemoryAfterBytes", dbAfter.memoryBytes());
                 results.add(result);
                 if (poolSweep) {
-                    System.out.println("R0706_POOL " + poolSize + " " + json.writeValueAsString(result));
+                    System.out.println(
+                            "R0706_POOL " + poolSize + " " + json.writeValueAsString(result));
                 }
                 System.out.println("R07_RESULT " + words + " " + json.writeValueAsString(result));
             }
@@ -345,8 +360,11 @@ class CatalogPerformanceBenchmark {
                 Path.of(
                         "target",
                         "r07",
-                        "catalog-" + words + (poolSweep || poolSize != 5 ? "-pool-" + poolSize : "")
-                                + (compareFastUpdate ? "-fastupdate-on" : "") + ".json");
+                        "catalog-"
+                                + words
+                                + (poolSweep || poolSize != 5 ? "-pool-" + poolSize : "")
+                                + (compareFastUpdate ? "-fastupdate-on" : "")
+                                + ".json");
         Files.createDirectories(output.getParent());
         json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), out);
         assertThat(results).hasSize(poolSweep ? 5 : scenarios.size() * 2);
@@ -747,12 +765,16 @@ CROSS JOIN (SELECT word_id,revision_no FROM release_words WHERE release_id=? ORD
                                             status = response.statusCode();
                                             bytes = response.body().length;
                                         } catch (java.io.IOException failure) {
-                                            // Record the exception type without disclosing response contents.
+                                            // Record the exception type without disclosing response
+                                            // contents.
                                             error = failure.getClass().getSimpleName();
                                         }
                                         samples.add(
                                                 new Sample(
-                                                        System.nanoTime() - start, status, bytes, error));
+                                                        System.nanoTime() - start,
+                                                        status,
+                                                        bytes,
+                                                        error));
                                     }
                                     return samples;
                                 }));
@@ -787,13 +809,17 @@ AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
 
     private static PoolPoint poolPoint(HikariDataSource pool) {
         var bean = pool.getHikariPoolMXBean();
-        return new PoolPoint(bean.getActiveConnections(), bean.getIdleConnections(),
-                bean.getThreadsAwaitingConnection(), bean.getTotalConnections());
+        return new PoolPoint(
+                bean.getActiveConnections(),
+                bean.getIdleConnections(),
+                bean.getThreadsAwaitingConnection(),
+                bean.getTotalConnections());
     }
 
     private static void awaitFullPool(HikariDataSource pool) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-        while (poolPoint(pool).total() < pool.getMaximumPoolSize() && System.nanoTime() < deadline) {
+        while (poolPoint(pool).total() < pool.getMaximumPoolSize()
+                && System.nanoTime() < deadline) {
             Thread.sleep(50);
         }
         assertThat(poolPoint(pool).total()).isEqualTo(pool.getMaximumPoolSize());
@@ -820,18 +846,25 @@ AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
         assertThat(acquire).as("Hikari acquisition timer").isNotNull();
         assertThat(usage).as("Hikari usage timer").isNotNull();
         assertThat(timeout).as("Hikari timeout counter").isNotNull();
-        return new PoolSnapshot(acquire.count(), acquire.totalTime(TimeUnit.MILLISECONDS),
-                usage.count(), usage.totalTime(TimeUnit.MILLISECONDS), timeout.count());
+        return new PoolSnapshot(
+                acquire.count(),
+                acquire.totalTime(TimeUnit.MILLISECONDS),
+                usage.count(),
+                usage.totalTime(TimeUnit.MILLISECONDS),
+                timeout.count());
     }
 
-    private static Map<String, Object> poolMetrics(PoolSnapshot before, PoolSnapshot after,
-            List<PoolPoint> points) {
+    private static Map<String, Object> poolMetrics(
+            PoolSnapshot before, PoolSnapshot after, List<PoolPoint> points) {
         var result = new LinkedHashMap<String, Object>();
         long acquires = after.acquires() - before.acquires();
         long usages = after.usages() - before.usages();
         result.put("acquisitions", acquires);
-        result.put("meanAcquireMs", acquires == 0 ? null : (after.acquireMs() - before.acquireMs()) / acquires);
-        result.put("meanUsageMs", usages == 0 ? null : (after.usageMs() - before.usageMs()) / usages);
+        result.put(
+                "meanAcquireMs",
+                acquires == 0 ? null : (after.acquireMs() - before.acquireMs()) / acquires);
+        result.put(
+                "meanUsageMs", usages == 0 ? null : (after.usageMs() - before.usageMs()) / usages);
         result.put("connectionTimeouts", after.timeouts() - before.timeouts());
         result.put("samples", points.size());
         result.put("meanActive", points.stream().mapToInt(PoolPoint::active).average().orElse(0));
@@ -839,8 +872,12 @@ AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
         result.put("meanPending", points.stream().mapToInt(PoolPoint::pending).average().orElse(0));
         result.put("maxPending", points.stream().mapToInt(PoolPoint::pending).max().orElse(0));
         result.put("maxTotal", points.stream().mapToInt(PoolPoint::total).max().orElse(0));
-        result.put("pendingSampleFraction", points.isEmpty() ? null
-                : (double) points.stream().filter(p -> p.pending() > 0).count() / points.size());
+        result.put(
+                "pendingSampleFraction",
+                points.isEmpty()
+                        ? null
+                        : (double) points.stream().filter(p -> p.pending() > 0).count()
+                                / points.size());
         return result;
     }
 
@@ -880,11 +917,13 @@ AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
     }
 
     private double sqlExecutionMs() {
-        return jdbc.queryForObject("""
+        return jdbc.queryForObject(
+                """
 SELECT coalesce(sum(total_exec_time),0)::double precision FROM pg_stat_statements
 WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
 AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
-""", Double.class);
+""",
+                Double.class);
     }
 
     private static long processCpu() {
@@ -917,10 +956,13 @@ AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
         row.put("requests", samples.size());
         row.put("statuses", counts);
         var failures = new TreeMap<String, Long>();
-        samples.stream().filter(s -> s.failure() != null)
+        samples.stream()
+                .filter(s -> s.failure() != null)
                 .forEach(s -> failures.merge(s.failure(), 1L, Long::sum));
         row.put("clientFailures", failures);
-        row.put("attemptP95Ms", percentile(samples.stream().map(Sample::nanos).sorted().toList(), 0.95));
+        row.put(
+                "attemptP95Ms",
+                percentile(samples.stream().map(Sample::nanos).sorted().toList(), 0.95));
         row.put("errorRate", error);
         row.put("requestsPerSecond", samples.size() / elapsed);
         row.put("successPerSecond", times.size() / elapsed);
