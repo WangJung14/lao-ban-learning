@@ -30,12 +30,12 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
             (SELECT count(*) FROM release_words w WHERE w.release_id=l.release_id) AS word_count
         FROM visible_catalog_levels l
         """;
-    private Level level(ResultSet r,int i)throws SQLException{
+    private Level mapLevel(ResultSet r,int i)throws SQLException{
         return new Level(id(r,"id"),r.getString("name"),r.getString("description"),id(r,"curriculum_id"),
             r.getLong("word_count"),r.getString("version"),id(r,"release_id"));
     }
-    public List<Level> levels(){return jdbc.query(LEVELS+" ORDER BY l.sort_order,l.level_id",this::level);}
-    public Optional<Level> level(UUID id){return jdbc.query(LEVELS+" WHERE l.level_id=?",this::level,id).stream().findFirst();}
+    public List<Level> levels(){return jdbc.query(LEVELS+" ORDER BY l.sort_order,l.level_id",this::mapLevel);}
+    public Optional<Level> level(UUID id){return jdbc.query(LEVELS+" WHERE l.level_id=?",this::mapLevel,id).stream().findFirst();}
     public Optional<List<Topic>> topics(UUID levelId){
         if(level(levelId).isEmpty())return Optional.empty();
         return Optional.of(jdbc.query("""

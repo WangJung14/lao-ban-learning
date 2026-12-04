@@ -3,7 +3,7 @@
   "info": {
     "title": "Lao Ban Learning public catalog",
     "version": "0.2.0",
-    "description": "Public catalog and dictionary (managed visible snapshots); media content route implemented separately."
+    "description": "Public dictionary and authorized media delivery. Managed snapshots only; demo metadata compatibility."
   },
   "paths": {
     "/api/v1/levels": {
@@ -729,6 +729,163 @@
           },
           "404": {
             "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{assetId}/content": {
+      "get": {
+        "operationId": "getPublicMediaContent",
+        "description": "Full bounded content; eligibility and storage check before 200 or 304; no Range/206 contract. No draft/retired-only/non-cleared content.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible bytes",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-cache"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "strokes",
+                    "medians"
+                  ],
+                  "properties": {
+                    "strokes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "medians": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "radStrokes": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified after eligibility and availability recheck",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage temporarily unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {

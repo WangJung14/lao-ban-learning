@@ -14,7 +14,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 
 @Configuration
 public class SecurityConfiguration {
-    private static final String[] CATALOG = {"/api/v1/levels", "/api/v1/levels/*", "/api/v1/topics", "/api/v1/words", "/api/v1/words/*", "/api/v1/levels/*/release", "/api/v1/characters", "/api/v1/characters/*", "/api/v1/characters/*/words", "/api/v1/search"};
+    private static final String[] CATALOG = {"/api/v1/levels", "/api/v1/levels/*", "/api/v1/topics", "/api/v1/words", "/api/v1/words/*", "/api/v1/levels/*/release", "/api/v1/characters", "/api/v1/characters/*", "/api/v1/characters/*/words", "/api/v1/search", "/api/v1/media/*/content"};
     private static final String[] PUBLIC_AUTH={"/api/v1/auth/register","/api/v1/auth/verify-email","/api/v1/auth/verify-email/resend",
         "/api/v1/auth/login","/api/v1/auth/refresh","/api/v1/auth/password-reset/request","/api/v1/auth/password-reset/verify","/api/v1/auth/password-reset/confirm"};
     private static final String[] PRIVATE_AUTH={"/api/v1/auth/logout","/api/v1/auth/password-change/request","/api/v1/auth/password-change/verify",

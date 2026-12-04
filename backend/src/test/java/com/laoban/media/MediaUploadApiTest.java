@@ -274,11 +274,106 @@ class MediaUploadApiTest {
         assertThat(repository.wordLinks(UUID.fromString(wordId),changedReading.get("revisionNo").asInt())).isEmpty();
     }
 
+    @Test
+    void managedPublishDictionaryMediaRollbackAndRevocation() throws Exception {
+        String admin=token("ADMIN"),user=token("USER"),prefix="/api/v1/admin";
+        byte[] audioBytes=frames();
+        byte[] strokeBytes="{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        UUID audio=uploadFixture(admin,audioBytes,"MP3","NATIVE","release-audio");
+        UUID stroke=uploadFixture(admin,strokeBytes,"HANZI_WRITER_JSON","MANUAL","release-stroke","龦");
+        approve(admin,audio);approve(admin,stroke);
+        var curriculum=call(admin,"POST",prefix+"/curriculums",Map.of("code","R_"+UUID.randomUUID().toString().substring(0,8),
+            "name","Release fixture","version","1"),201);
+        var level=call(admin,"POST",prefix+"/levels",Map.of("curriculumId",curriculum.get("id").asText(),"code","HSK1",
+            "name","Original level","sortOrder",1,"targetVocabularyCount",1),201);
+        String levelId=level.get("id").asText(),firstDraft=level.get("draftId").asText();
+        String levelPath=prefix+"/levels/"+levelId;
+        var topic=call(admin,"POST",prefix+"/topics",Map.of("levelId",levelId,"draftId",firstDraft,
+            "code","TEST","name","Frozen topic","nameZh","测试","description","Fixture","sortOrder",1),201);
+        String topicId=topic.get("id").asText();
+        var word=call(admin,"POST",prefix+"/words",Map.of("draftId",firstDraft,"hanzi","龦龦","pinyin","chángcháng",
+            "meaningVi","Synthetic original","topicIds",java.util.List.of(topicId)),201);
+        String wordId=word.get("id").asText(),wordPath=prefix+"/words/"+wordId;
+        var character=call(admin,"POST",prefix+"/characters",Map.of("hanzi","龦","readings",
+            java.util.List.of(Map.of("pinyin","cháng","meaningVi","Synthetic reading")),"meaningVi","Synthetic character","strokeCount",1),201);
+        String charId=character.get("id").asText();
+        call(admin,"PUT",prefix+"/characters/"+charId+"/stroke-data",Map.of("expectedRevisionNo",1,
+            "items",java.util.List.of(Map.of("assetId",stroke,"strokeVersion","fixture"))),200);
+        call(admin,"PUT",wordPath+"/audio",Map.of("draftId",firstDraft,"expectedRevisionNo",1,
+            "items",java.util.List.of(Map.of("assetId",audio,"reading","chángcháng","locale","cmn","isDefault",true))),200);
+        call(admin,"PUT",wordPath+"/characters",Map.of("draftId",firstDraft,"expectedRevisionNo",2,"characters",
+            java.util.List.of(Map.of("characterId",charId,"position",0,"reading","cháng"),Map.of("characterId",charId,"position",1,"reading","cháng"))),200);
+        String mediaPath="/api/v1/media/"+audio+"/content";
+        mvc.perform(get(mediaPath)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/characters/"+charId)).andExpect(status().isNotFound());
+        var first=publishFixture(admin,user,levelPath,firstDraft,null);
+        assertThat(first.get("release").get("id").asText()).isEqualTo(firstDraft);
+        mvc.perform(get("/api/v1/levels/"+levelId+"/release")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.counts.links").value(2));
+        mvc.perform(get("/api/v1/topics").param("levelId",levelId)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].name").value("Frozen topic"));
+        mvc.perform(get("/api/v1/words/"+wordId).param("releaseId",firstDraft)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.characters.length()").value(2)).andExpect(jsonPath("$.audio[0].assetId").value(audio.toString()));
+        mvc.perform(get("/api/v1/characters/"+charId).param("releaseId",firstDraft)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.strokeData[0].assetId").value(stroke.toString()));
+        mvc.perform(get("/api/v1/characters/"+charId+"/words").param("releaseId",firstDraft))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].occurrences.length()").value(2));
+        mvc.perform(get("/api/v1/search").param("keyword","chang2chang2").param("releaseId",firstDraft))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(wordId));
+        String etag=mvc.perform(get(mediaPath)).andExpect(status().isOk()).andExpect(content().bytes(audioBytes))
+            .andExpect(content().contentType("audio/mpeg")).andReturn().getResponse().getHeader("ETag");
+        mvc.perform(get(mediaPath).header("If-None-Match",etag)).andExpect(status().isNotModified());
+        mvc.perform(get("/api/v1/media/"+stroke+"/content")).andExpect(status().isOk()).andExpect(content().bytes(strokeBytes));
+        var next=call(admin,"POST",levelPath+"/drafts",Map.of("version","release-2"),201);
+        String secondDraft=next.get("draftId").asText();
+        assertThat(next.get("name").asText()).isEqualTo("Original level");
+        assertThat(next.get("targetVocabularyCount").asInt()).isEqualTo(1);
+        call(admin,"PATCH",levelPath,Map.of("draftId",secondDraft,"rowVersion",next.get("rowVersion").asLong(),
+            "name","Second level","sortOrder",1,"targetVocabularyCount",1),200);
+        mvc.perform(get("/api/v1/levels/"+levelId)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Original level"));
+        publishFixture(admin,user,levelPath,secondDraft,firstDraft);
+        mvc.perform(get("/api/v1/levels/"+levelId)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Second level"));
+        mvc.perform(get("/api/v1/words/"+wordId).param("releaseId",firstDraft)).andExpect(status().isNotFound());
+        call(admin,"POST",levelPath+"/rollback",Map.of("targetReleaseId",firstDraft,"expectedActiveReleaseId",secondDraft,"reason","Fixture rollback"),200);
+        mvc.perform(get("/api/v1/levels/"+levelId)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Original level"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog_releases WHERE level_id=? AND status='PUBLISHED'",Integer.class,UUID.fromString(levelId))).isEqualTo(1);
+        call(admin,"POST",prefix+"/media/"+audio+"/rights",Map.of("decision","RESTRICTED","reason","Fixture revoke","expectedRowVersion",3),200);
+        mvc.perform(get(mediaPath).header("If-None-Match",etag)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/words/"+wordId)).andExpect(status().isOk()).andExpect(jsonPath("$.audio.length()").value(0));
+        call(admin,"POST",levelPath+"/rollback",Map.of("targetReleaseId",secondDraft,"expectedActiveReleaseId",firstDraft,"reason","Ineligible rollback"),422);
+    }
+
+    private JsonNode publishFixture(String admin,String user,String levelPath,String draft,String active)throws Exception{
+        var validation=new java.util.HashMap<String,Object>();
+        validation.put("draftId",draft);
+        validation.put("expectedDraftVersion",call(admin,"GET",levelPath,null,200).get("rowVersion").asLong());
+        validation.put("expectedActiveReleaseId",active);
+        var report=call(admin,"POST",levelPath+"/publish-validation",validation,200);
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        var rights=new java.util.HashMap<String,Object>();
+        rights.put("contentDigest",report.get("contentDigest").asText());
+        rights.put("expectedDraftVersion",validation.get("expectedDraftVersion"));rights.put("expectedDecisionId",null);
+        rights.put("status","CLEARED");rights.put("offlineAllowed",false);rights.put("evidenceReference","Synthetic fixture only");rights.put("reason","Test");
+        call(admin,"POST","/api/v1/admin/releases/"+draft+"/text-rights",rights,201);
+        var approved=call(admin,"POST",levelPath+"/publish-validation",validation,200);
+        assertThat(approved.get("valid").asBoolean()).isTrue();
+        var publish=new java.util.HashMap<>(validation);publish.put("reason","Fixture publish");
+        publish.put("validationDigest",report.get("validationDigest").asText());
+        call(admin,"POST",levelPath+"/publish",publish,409);
+        publish.put("validationDigest",approved.get("validationDigest").asText());
+        call(user,"POST",levelPath+"/publish",publish,403);
+        return call(admin,"POST",levelPath+"/publish",publish,200);
+    }
+
     private UUID uploadFixture(String admin,byte[] bytes,String format,String source,String reference)throws Exception{
+        return uploadFixture(admin,bytes,format,source,reference,"龥");
+    }
+
+    private UUID uploadFixture(String admin,byte[] bytes,String format,String source,String reference,String hanzi)throws Exception{
         var declaration=new java.util.HashMap<>(declaration(bytes,reference));
         declaration.put("format",format);declaration.put("sourceType",source);
         if (format.equals("HANZI_WRITER_JSON")) {
-            declaration.put("provenance", Map.of("hanzi", "龥", "sourceVersion", "fixture"));
+            declaration.put("provenance", Map.of("hanzi", hanzi, "sourceVersion", "fixture"));
         }
         UUID id=UUID.fromString(init(admin,UUID.randomUUID(),declaration,201).get("id").asText());
         stage(admin,id,bytes,200);

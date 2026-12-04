@@ -28,6 +28,18 @@
     {
       "key": "unknownId",
       "value": "00000000-0000-4000-8000-000000000999"
+    },
+    {
+      "key": "releaseId",
+      "value": ""
+    },
+    {
+      "key": "characterId",
+      "value": ""
+    },
+    {
+      "key": "assetId",
+      "value": ""
     }
   ],
   "item": [
@@ -896,6 +908,156 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24 Combined search",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/search?keyword=xue2xi2",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json, */*"
+          }
+        ],
+        "description": "Use an eligible managed fixture ID for managed-only routes."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 Character list",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/characters",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json, */*"
+          }
+        ],
+        "description": "Use an eligible managed fixture ID for managed-only routes."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 Active release (managed fixture)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/levels/{{levelId}}/release",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json, */*"
+          }
+        ],
+        "description": "Use an eligible managed fixture ID for managed-only routes."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "27 Character detail (managed fixture)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/characters/{{characterId}}?releaseId={{releaseId}}",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json, */*"
+          }
+        ],
+        "description": "Use an eligible managed fixture ID for managed-only routes."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "28 Related words (managed fixture)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/characters/{{characterId}}/words?releaseId={{releaseId}}",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json, */*"
+          }
+        ],
+        "description": "Use an eligible managed fixture ID for managed-only routes."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "29 Public media (managed fixture)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/media/{{assetId}}/content",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json, */*"
+          }
+        ],
+        "description": "Use an eligible managed fixture ID for managed-only routes."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
             ]
           }
         }
