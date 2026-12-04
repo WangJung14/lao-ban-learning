@@ -257,7 +257,11 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             args.add(q.size());
             args.add((long) q.page() * q.size());
             return execute(
-                    RANKED_KEYS + releaseScope + SCOPED_MATCHED + matchedScope + SCOPED_PAGE
+                    RANKED_KEYS
+                            + releaseScope
+                            + SCOPED_MATCHED
+                            + matchedScope
+                            + SCOPED_PAGE
                             + PAGE_DATA,
                     args);
         }
