@@ -56,3 +56,47 @@ jobs:
             backend/target/surefire-reports/*CatalogPerformanceBenchmark*
           if-no-files-found: warn
           retention-days: 14
+  verifier:
+    name: Verifier before-after (synthetic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e "./data-pipeline[dev]"
+      - name: Measure exact baseline and optimized code with identical fixture
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r07-before" 9aa59488d723a5b4ea44092354fe588de4fd8b43
+          mkdir -p r07-evidence
+          for fault in none revision-drift hash-mismatch; do
+            python data-pipeline/scripts/benchmark_verifier.py --source-root "$RUNNER_TEMP/r07-before" --fault "$fault" --output "r07-evidence/before-$fault.json"
+            python data-pipeline/scripts/benchmark_verifier.py --source-root "$GITHUB_WORKSPACE" --fault "$fault" --output "r07-evidence/after-$fault.json"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          rows = []
+          for fault in ("none", "revision-drift", "hash-mismatch"):
+              before, after = [json.loads(Path(f"r07-evidence/{version}-{fault}.json").read_text()) for version in ("before", "after")]
+              assert before["fullAcceptance"] == after["fullAcceptance"] == (fault == "none")
+              assert before["verified"] == after["verified"]
+              if fault == "none":
+                  assert after["httpRequests"] < before["httpRequests"]
+              rows.append({"fault": fault, "before": before["httpRequests"], "after": after["httpRequests"],
+                           "beforeSeconds": before["elapsedSeconds"], "afterSeconds": after["elapsedSeconds"],
+                           "sameVerdict": True, "fullAcceptance": after["fullAcceptance"]})
+          summary = {"baseline": "9aa59488d723a5b4ea44092354fe588de4fd8b43", "scope": "synthetic HTTPX transport", "results": rows}
+          Path("r07-evidence/comparison.json").write_text(json.dumps(summary, indent=2))
+          print("R07_COMPARISON", json.dumps(summary))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verifier-before-after-evidence
+          path: r07-evidence/
+          if-no-files-found: warn
+          retention-days: 14
