@@ -814,6 +814,9 @@ class MediaUploadApiTest {
                         .getHeader("ETag");
         mvc.perform(get(mediaPath).header("If-None-Match", etag))
                 .andExpect(status().isNotModified());
+        assertUnavailableMediaDoesNotReturn304(mediaPath, etag, wordId, audioBytes);
+        assertPublishedSnapshotImmutable(firstDraft);
+        assertInvalidDictionaryRequests(firstDraft);
         mvc.perform(get("/api/v1/media/" + stroke + "/content"))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(strokeBytes));
@@ -909,6 +912,64 @@ class MediaUploadApiTest {
         mvc.perform(get("/api/v1/words/" + wordId)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/characters/" + charId)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/media/" + stroke + "/content")).andExpect(status().isNotFound());
+    }
+
+    private void assertUnavailableMediaDoesNotReturn304(
+            String mediaPath, String etag, String wordId, byte[] audioBytes) throws Exception {
+        Path stored = ROOT.resolve(new StorageKey(MediaFormat.MP3, sha(audioBytes)).relativePath());
+        Path backup = Files.createTempFile(ROOT, "qa08-media-", ".bak");
+        Files.move(stored, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        try {
+            mvc.perform(get(mediaPath)).andExpect(status().isServiceUnavailable());
+            mvc.perform(get(mediaPath).header("If-None-Match", etag))
+                    .andExpect(status().isServiceUnavailable());
+            mvc.perform(get("/api/v1/words/" + wordId)).andExpect(status().isOk());
+        } finally {
+            Files.move(backup, stored, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        mvc.perform(get(mediaPath)).andExpect(status().isOk()).andExpect(content().bytes(audioBytes));
+        mvc.perform(get("/api/v1/media/" + UUID.randomUUID() + "/content").header("If-None-Match", etag))
+                .andExpect(status().isNotFound());
+    }
+
+    private void assertPublishedSnapshotImmutable(String draft) {
+        UUID id = UUID.fromString(draft);
+        for (String table :
+                java.util.List.of(
+                        "release_words",
+                        "published_level_snapshots",
+                        "published_topic_snapshots",
+                        "release_character_revisions",
+                        "catalog_release_seals",
+                        "content_level_drafts")) {
+            assertThatThrownBy(() -> jdbc.update("DELETE FROM " + table + " WHERE release_id=?", id))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM " + table + " WHERE release_id=?",
+                                    Integer.class,
+                                    id))
+                    .isPositive();
+        }
+    }
+
+    private void assertInvalidDictionaryRequests(String release) throws Exception {
+        mvc.perform(get("/api/v1/search").param("keyword", "").param("releaseId", release))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/search").param("keyword", "chang").param("type", "INVALID"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/search").param("keyword", "chang").param("size", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/characters").param("page", "-1"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/characters").param("releaseId", "not-a-uuid"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                        get("/api/v1/search")
+                                .param("keyword", "chang")
+                                .param("levelId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     private JsonNode publishFixture(
