@@ -63,6 +63,26 @@ class DictionarySearchProjectionIntegrationTest {
             // Test-only SQL fixture for the read model, not a substitute for publish API tests.
             new TransactionTemplate(new DataSourceTransactionManager(source))
                     .executeWithoutResult(status -> seedV25(jdbc));
+            Flyway.configure()
+                    .dataSource(source)
+                    .locations("classpath:db/migration")
+                    .target("26")
+                    .load()
+                    .migrate();
+            // Prevent background cleanup on this isolated fixture so the upgrade must
+            // actually drain a nonempty pending list created by the V27 backfill.
+            jdbc.execute("ALTER TABLE dictionary_search_keys SET (autovacuum_enabled=false)");
+            jdbc.execute("CREATE EXTENSION pgstattuple");
+            Flyway.configure()
+                    .dataSource(source)
+                    .locations("classpath:db/migration")
+                    .target("27")
+                    .load()
+                    .migrate();
+            assertThat(pendingTuples(jdbc)).isPositive();
+            String before = projectionFingerprint(jdbc);
+            long pendingBefore = pendingTuples(jdbc);
+
             Flyway flyway =
                     Flyway.configure()
                             .dataSource(source)
@@ -70,7 +90,16 @@ class DictionarySearchProjectionIntegrationTest {
                             .load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("27");
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("28");
+            assertThat(projectionFingerprint(jdbc)).isEqualTo(before);
+            assertThat(pendingTuples(jdbc)).isZero();
+            assertThat(jdbc.queryForObject("""
+SELECT 'fastupdate=off'=ANY(reloptions) FROM pg_class
+WHERE oid='dictionary_search_grams_idx'::regclass
+""", Boolean.class)).isTrue();
+            System.out.println("R0703_UPGRADE pending tuples " + pendingBefore + " -> "
+                    + pendingTuples(jdbc) + "; projection fingerprint unchanged");
+            assertQueryGrams(jdbc);
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT count(*) FROM dictionary_search_projections",
@@ -516,6 +545,52 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
 
     private static CatalogSearch query(String keyword) {
         return new CatalogSearch(keyword, null, null, 0, 20);
+    }
+
+    private static long pendingTuples(JdbcTemplate jdbc) {
+        return jdbc.queryForObject(
+                "SELECT pending_tuples FROM pgstatginindex('dictionary_search_grams_idx')",
+                Long.class);
+    }
+
+    private static String projectionFingerprint(JdbcTemplate jdbc) {
+        // Canonical rows include release ID, pinned revision, key value, grams and marker counts.
+        return jdbc.queryForObject("""
+SELECT md5(coalesce((SELECT string_agg(to_jsonb(k)::text, E'\\n'
+    ORDER BY release_id,entity_type,entity_id,revision_no,key_no)
+    FROM dictionary_search_keys k),'') || '|' ||
+    coalesce((SELECT string_agg(to_jsonb(p)::text, E'\\n' ORDER BY release_id)
+    FROM dictionary_search_projections p),'') || '|' ||
+    coalesce((SELECT string_agg(to_jsonb(s)::text, E'\\n' ORDER BY release_id)
+    FROM catalog_release_seals s),''))
+""", String.class);
+    }
+
+    private static void assertQueryGrams(JdbcTemplate jdbc) {
+        // Unicode character lengths, repeated grams, combining marks, punctuation,
+        // and literal false positives which must be eliminated by strpos.
+        assertThat(jdbc.queryForObject("""
+WITH samples(value) AS (VALUES ('a'),('aa'),('aaaa'),('abcXbcd'),('abcd'),
+    ('中文'),('中国中文词'),('𠀀字'),('nǐhǎo'),('lü'),('a%b_c'),('xin|'),(''))
+SELECT count(*) FROM samples hay CROSS JOIN samples needle
+WHERE needle.value<>'' AND strpos(hay.value,needle.value)>0
+    AND NOT (dictionary_search_grams(hay.value) @> dictionary_search_query_grams(needle.value))
+""", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("""
+SELECT dictionary_search_grams('abcXbcd') @> dictionary_search_query_grams('abcd')
+    AND strpos('abcXbcd','abcd')=0
+    AND cardinality(dictionary_search_query_grams('aaaa'))=1
+    AND cardinality(dictionary_search_query_grams('abc'))=1
+    AND cardinality(dictionary_search_query_grams('中'))=1
+    AND cardinality(dictionary_search_query_grams('中文'))=1
+    AND cardinality(dictionary_search_query_grams(''))=0
+""", Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("""
+WITH samples(value) AS (VALUES ('abc'),('aabbcc'),('abcd'),('中'),('中文'),
+    ('中文词典'),('𠀀字'),('nǐhǎo'),('a%b_c'),('xin|'))
+SELECT count(*) FROM samples
+WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value))
+""", Long.class)).isZero();
     }
 
     private static void seedV25(JdbcTemplate jdbc) {
