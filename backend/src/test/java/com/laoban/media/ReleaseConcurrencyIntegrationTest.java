@@ -148,7 +148,7 @@ class ReleaseConcurrencyIntegrationTest extends MediaApiTestSupport {
                                 "name",
                                 "Original level",
                                 "sortOrder",
-                                1,
+                                existingCurriculum == null ? 1 : 2,
                                 "targetVocabularyCount",
                                 1),
                         201);
