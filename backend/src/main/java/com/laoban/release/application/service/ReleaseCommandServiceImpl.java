@@ -19,16 +19,19 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
     private final ReleaseCommandRepository commands;
     private final ReleaseValidationRepository validation;
     private final ReleaseMediaIntegrity integrity;
+    private final ReleaseSearchProjection searchProjection;
 
     public ReleaseCommandServiceImpl(
             AuditService audit,
             ReleaseCommandRepository commands,
             ReleaseValidationRepository validation,
-            ReleaseMediaIntegrity integrity) {
+            ReleaseMediaIntegrity integrity,
+            ReleaseSearchProjection searchProjection) {
         this.audit = audit;
         this.commands = commands;
         this.validation = validation;
         this.integrity = integrity;
+        this.searchProjection = searchProjection;
     }
 
     private static ReleaseException error(ReleaseException.Kind kind, String message) {
@@ -229,6 +232,7 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
         if (!report.valid())
             throw error(ReleaseException.Kind.BLOCKED, "Publication validation blocked");
         commands.seal(actor, d.id(), report);
+        searchProjection.build(d.id());
         commands.switchActive(level, prior, d.id());
         var result = result(find(d.id()), prior);
         audit.record(actor, "RELEASE_PUBLISHED", "RELEASE", d.id(), prior, result, reason);

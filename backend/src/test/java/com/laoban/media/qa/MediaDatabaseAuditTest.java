@@ -387,7 +387,7 @@ VALUES (?, ?, 1, ?, 'AUDIO', 'hǎo', 'cmn', true)
                             .load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("25");
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("27");
         }
     }
 
