@@ -48,7 +48,7 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
            ('PINYIN_TONE',?::text,950,750,0,'PINYIN_TONE',false),
            ('VI',?::text,850,650,500,'VI',false)
 ), search_needles AS MATERIALIZED (
-    SELECT n.*,dictionary_search_grams(n.needle) AS grams
+    SELECT n.*,dictionary_search_query_grams(n.needle) AS grams
     FROM needles n WHERE n.needle<>''
 ), rank_labels AS (
     SELECT DISTINCT 2*r.score + n.simplified::integer AS rank_key,r.match_type
@@ -195,6 +195,11 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             args.add(q.levelId());
         }
         StringBuilder matchedScope = new StringBuilder();
+        // Expose the exact scope directly to the key index as well as the eligibility CTE.
+        if (q.releaseId() != null) {
+            matchedScope.append(" AND k.release_id=?");
+            args.add(q.releaseId());
+        }
         if (!type.equals("ALL")) {
             matchedScope.append(" AND k.entity_type=?");
             args.add(type);
