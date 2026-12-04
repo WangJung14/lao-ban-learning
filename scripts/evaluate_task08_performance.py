@@ -110,6 +110,7 @@ def catalog_report(data, sha, size, pool, mode, sweep=False):
             "missing ranked plans")
     for name, plan in data["rankedQueryPlanSummaries"].items():
         require(plan["rightsScanLoops"] in (0, 1) and number(plan["executionMs"]), f"bad plan: {name}")
+        require(plan["membershipScanLoops"] == 0, f"unexpected managed membership scans: {name}")
     if not sweep:
         for history in (data["adminHistory"], data["adminHistory"]["mixedHistory"]):
             for page in ("1", "20", "100"):

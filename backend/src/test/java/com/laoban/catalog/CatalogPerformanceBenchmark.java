@@ -267,6 +267,7 @@ class CatalogPerformanceBenchmark {
                 .isEqualTo(words - 1);
         assertThat(json.readTree(send(client, missing).body()).path("totalElements").asLong())
                 .isZero();
+        assertBroadPageOracle(client, broad, words);
 
         var plans = new LinkedHashMap<String, JsonNode>();
         for (String term : List.of("needleunique", "common", "a", "absenttokenxyz")) {
@@ -531,6 +532,31 @@ AND query ILIKE 'INSERT INTO dictionary_search_keys(%'
                         });
     }
 
+    private void assertBroadPageOracle(HttpClient client, String broad, int words) throws Exception {
+        // Independent fixture oracle: all but word 1 have the same VI prefix rank.
+        // Derive expected stable IDs directly from the seed sequence, not search keys.
+        for (int page : List.of(0, words / 40, (words - 2) / 20, (words + 18) / 20)) {
+            List<UUID> expected = jdbc.queryForList("""
+SELECT md5('r07-word-'||i)::uuid FROM generate_series(2,?::integer) i
+ORDER BY 1 LIMIT 20 OFFSET ?
+""", UUID.class, words, (long) page * 20);
+            var response = send(client, broad + "&size=20&page=" + page);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var result = json.readTree(response.body());
+            assertThat(result.path("totalElements").asLong()).isEqualTo(words - 1L);
+            assertThat(result.path("items").size()).isEqualTo(expected.size());
+            for (int index = 0; index < expected.size(); index++) {
+                var item = result.path("items").get(index);
+                assertThat(item.path("id").asText()).isEqualTo(expected.get(index).toString());
+                assertThat(item.path("type").asText()).isEqualTo("WORD");
+                assertThat(item.path("revisionNo").asInt()).isEqualTo(1);
+                assertThat(item.path("releaseId").asText()).isEqualTo(release.toString());
+                assertThat(item.path("matchType").asText()).isEqualTo("VI_PREFIX");
+            }
+        }
+        System.out.println("R0708_ORACLE " + words + " broad first/deep/last/empty pages passed");
+    }
+
     private JsonNode explain(String term, int page) throws Exception {
         // Capture the exact SQL and bind values used by the repository; no hand-written proxy plan.
         class Capture extends JdbcTemplate {
@@ -570,6 +596,7 @@ AND query ILIKE 'INSERT INTO dictionary_search_keys(%'
             var summary = new LinkedHashMap<String, Object>();
             summary.put("executionMs", document.path("Execution Time").asDouble());
             summary.put("rightsScanLoops", rightsScanLoops(root));
+            summary.put("membershipScanLoops", membershipScanLoops(root));
             summary.put("sharedHitBlocks", root.path("Shared Hit Blocks").asLong());
             summary.put("sharedReadBlocks", root.path("Shared Read Blocks").asLong());
             summary.put("tempReadBlocks", root.path("Temp Read Blocks").asLong());
@@ -587,6 +614,7 @@ AND query ILIKE 'INSERT INTO dictionary_search_keys(%'
                             + json.writeValueAsString(summary));
             // One scoped release. Empty matches may allow PostgreSQL to skip scope execution.
             assertThat(rightsScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
+            assertThat(membershipScanLoops(root)).as(entry.getKey()).isZero();
         }
         return summaries;
     }
@@ -627,6 +655,16 @@ FROM pgstatginindex('dictionary_search_grams_idx')
         for (JsonNode child : node.path("Plans")) {
             collectIndexAccess(child, access);
         }
+    }
+
+    private static long membershipScanLoops(JsonNode node) {
+        String relation = node.path("Relation Name").asText();
+        long loops = List.of("release_words", "release_character_revisions").contains(relation)
+                ? node.path("Actual Loops").asLong() : 0;
+        for (JsonNode child : node.path("Plans")) {
+            loops += membershipScanLoops(child);
+        }
+        return loops;
     }
 
     private static long rightsScanLoops(JsonNode node) {

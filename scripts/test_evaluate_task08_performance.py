@@ -37,7 +37,7 @@ def fixture(size, pool=5, mode="SCREENING", sweep=False):
         "projectionKeyCount": 1000, "projectionInsertedRows": 1000,
         "projectionInsertStatements": 2, "projectionBuildMs": 500,
         "rankedQueryPlans": {p: [] for p in PLAN_NAMES},
-        "rankedQueryPlanSummaries": {p: {"rightsScanLoops": 1, "executionMs": 5} for p in PLAN_NAMES},
+        "rankedQueryPlanSummaries": {p: {"rightsScanLoops": 1, "membershipScanLoops": 0, "executionMs": 5} for p in PLAN_NAMES},
         "adminHistory": {**history, "mixedHistory": history}, "measurements": rows,
     }
 
