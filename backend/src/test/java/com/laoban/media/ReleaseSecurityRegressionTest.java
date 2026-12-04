@@ -395,23 +395,19 @@ WHERE id=?
         // Rights are intentionally append-only, not frozen to the original clearance.
         var current =
                 call(p.fixture().admin(), "GET", "/api/v1/admin/releases/" + p.draft(), null, 200);
+        var decision = new java.util.HashMap<String, Object>();
+        decision.put("contentDigest", p.contentDigest());
+        decision.put("expectedDraftVersion", null);
+        decision.put("expectedDecisionId", current.get("textRightsDecisionId").asText());
+        decision.put("status", "RESTRICTED");
+        decision.put("offlineAllowed", false);
+        decision.put("evidenceReference", "Synthetic");
+        decision.put("reason", "R06 append-only");
         call(
                 p.fixture().admin(),
                 "POST",
                 "/api/v1/admin/releases/" + p.draft() + "/text-rights",
-                Map.of(
-                        "contentDigest",
-                        p.contentDigest(),
-                        "expectedDecisionId",
-                        current.get("textRightsDecisionId").asText(),
-                        "status",
-                        "RESTRICTED",
-                        "offlineAllowed",
-                        false,
-                        "evidenceReference",
-                        "Synthetic",
-                        "reason",
-                        "R06 append-only"),
+                decision,
                 201);
         mvc.perform(get("/api/v1/words/" + p.fixture().wordId())).andExpect(status().isNotFound());
     }
