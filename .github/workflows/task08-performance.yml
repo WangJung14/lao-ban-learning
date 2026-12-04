@@ -11,6 +11,8 @@ on:
       - 'backend/src/main/java/com/laoban/catalog/infrastructure/persistence/JdbcReleaseSearchProjection.java'
       - 'backend/src/test/java/com/laoban/catalog/DictionarySearchProjectionIntegrationTest.java'
       - 'data-pipeline/scripts/benchmark_verifier.py'
+      - 'scripts/evaluate_task08_performance.py'
+      - 'scripts/test_evaluate_task08_performance.py'
   workflow_dispatch:
     inputs:
       mode:
@@ -18,10 +20,15 @@ on:
         type: choice
         options: [full, screening]
         default: full
+      pool:
+        description: Pool size chosen from measured screening (no production config change)
+        type: choice
+        options: ['5', '10', '15', '20']
+        default: '5'
 permissions:
   contents: read
 concurrency:
-  group: r07-perf-${{ github.ref }}
+  group: r07-final-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 jobs:
   catalog:
@@ -37,6 +44,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: echo "R07_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,10 +57,11 @@ jobs:
         env:
           MODE: ${{ inputs.mode || 'screening' }}
           WORDS: ${{ matrix.words }}
+          POOL: ${{ inputs.pool || '5' }}
         run: |
           warm=2; seconds=5
           if [ "$MODE" = full ]; then warm=30; seconds=120; fi
-          mvn -B -Dtest=CatalogPerformanceBenchmark -Dr07.words="$WORDS" -Dr07.warm="$warm" -Dr07.seconds="$seconds" test
+          mvn -B -Dtest=CatalogPerformanceBenchmark -Dr07.words="$WORDS" -Dr07.poolSize="$POOL" -Dr07.warm="$warm" -Dr07.seconds="$seconds" test
       - name: Upload actual measurements and query plans
         if: always()
         uses: actions/upload-artifact@v4
@@ -70,6 +81,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: echo "R07_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -127,6 +141,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: echo "R07_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -141,6 +157,7 @@ jobs:
           done
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           rows = []
           for fault in ("none", "revision-drift", "hash-mismatch"):
@@ -152,7 +169,7 @@ jobs:
               rows.append({"fault": fault, "before": before["httpRequests"], "after": after["httpRequests"],
                            "beforeSeconds": before["elapsedSeconds"], "afterSeconds": after["elapsedSeconds"],
                            "sameVerdict": True, "fullAcceptance": after["fullAcceptance"]})
-          summary = {"baseline": "9aa59488d723a5b4ea44092354fe588de4fd8b43", "scope": "synthetic HTTPX transport", "results": rows}
+          summary = {"sha": os.environ["R07_SOURCE_SHA"], "baseline": "9aa59488d723a5b4ea44092354fe588de4fd8b43", "scope": "synthetic HTTPX transport", "results": rows}
           Path("r07-evidence/comparison.json").write_text(json.dumps(summary, indent=2))
           print("R07_COMPARISON", json.dumps(summary))
           PY
@@ -161,5 +178,37 @@ jobs:
         with:
           name: verifier-before-after-evidence
           path: r07-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  final-evidence:
+    name: Final performance evidence gate
+    needs: [catalog, pool-sweep, verifier]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test gate against complete, incomplete and failing evidence
+        run: python -m unittest discover -s scripts -p test_evaluate_task08_performance.py
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: final-input
+      - name: Evaluate actual reports
+        env:
+          MODE: ${{ inputs.mode || 'screening' }}
+          POOL: ${{ inputs.pool || '5' }}
+        run: |
+          python scripts/evaluate_task08_performance.py --root final-input --sha "$(git rev-parse HEAD)" --mode "${MODE^^}" --pool "$POOL" --output final-result/performance-verdict.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-performance-verdict
+          path: final-result/
           if-no-files-found: warn
           retention-days: 14
