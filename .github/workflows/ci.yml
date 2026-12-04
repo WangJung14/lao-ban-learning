@@ -89,4 +89,8 @@ jobs:
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: python -m ruff check .
       - run: python -m ruff format --diff .
+      - name: Check every tracked Python file (including ignored-path mistakes)
+        run: |
+          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff check --no-respect-gitignore
+          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff format --check --no-respect-gitignore
       - run: python -m unittest discover -s tests -v
