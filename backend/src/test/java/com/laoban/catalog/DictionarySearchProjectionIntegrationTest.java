@@ -70,14 +70,14 @@ class DictionarySearchProjectionIntegrationTest {
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT word_count FROM dictionary_search_projections WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     Long.class,
                                     RELEASE_A))
                     .isEqualTo(3L);
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT character_count FROM dictionary_search_projections"
-                                        + " WHERE release_id=?",
+                                            + " WHERE release_id=?",
                                     Long.class,
                                     RELEASE_A))
                     .isEqualTo(1L);
@@ -178,14 +178,14 @@ class DictionarySearchProjectionIntegrationTest {
                             () ->
                                     jdbc.update(
                                             "UPDATE dictionary_search_keys SET key_value='tampered'"
-                                                + " WHERE release_id=?",
+                                                    + " WHERE release_id=?",
                                             RELEASE_A))
                     .isInstanceOf(DataAccessException.class);
             assertThatThrownBy(
                             () ->
                                     jdbc.update(
                                             "DELETE FROM dictionary_search_projections WHERE"
-                                                + " release_id=?",
+                                                    + " release_id=?",
                                             RELEASE_A))
                     .isInstanceOf(DataAccessException.class);
             assertThatThrownBy(
@@ -299,19 +299,19 @@ VALUES (?,?,?,?,?,?,?,?,?)
     private static void startRelease(JdbcTemplate jdbc, UUID level, UUID release, int order) {
         jdbc.update(
                 "INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES"
-                    + " (?,?,?,'',?)",
+                        + " (?,?,?,'',?)",
                 level,
                 CURRICULUM,
                 "Fixture " + order,
                 order);
         jdbc.update(
                 "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                    + " (?,?,'fixture-1','DRAFT')",
+                        + " (?,?,'fixture-1','DRAFT')",
                 release,
                 level);
         jdbc.update(
                 "INSERT INTO content_level_drafts(release_id,level_id,name,description,sort_order)"
-                    + " VALUES (?,?,?,'',?)",
+                        + " VALUES (?,?,?,'',?)",
                 release,
                 level,
                 "Fixture " + order,
