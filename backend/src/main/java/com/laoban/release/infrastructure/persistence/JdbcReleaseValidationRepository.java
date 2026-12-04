@@ -228,7 +228,12 @@ SELECT jsonb_build_object(
 )::text
 FROM catalog_releases r %s WHERE r.id=?
 """
-                                        .formatted(levelId, curriculumId, levelCode, topicSource, metadata),
+                                        .formatted(
+                                                levelId,
+                                                curriculumId,
+                                                levelCode,
+                                                topicSource,
+                                                metadata),
                         String.class,
                         release,
                         release);

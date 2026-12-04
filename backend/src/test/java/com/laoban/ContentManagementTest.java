@@ -58,7 +58,7 @@ class ContentManagementTest {
         String email = id + "@example.test";
         jdbc.update(
                 "INSERT INTO identity_users(id,email,password_hash,status,email_verified_at,role)"
-                    + " VALUES (?,?,?,'ACTIVE',now(),?)",
+                        + " VALUES (?,?,?,'ACTIVE',now(),?)",
                 id,
                 email,
                 new BCryptPasswordEncoder(12).encode("Strong-Test-123!"),
@@ -137,7 +137,7 @@ class ContentManagementTest {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM content_audit_logs WHERE entity_id=? AND"
-                                    + " actor_id=?",
+                                        + " actor_id=?",
                                 Long.class,
                                 UUID.fromString(id),
                                 admin.id()))
@@ -208,7 +208,7 @@ class ContentManagementTest {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM content_audit_logs WHERE entity_id=? AND"
-                                    + " action='LEVEL_DRAFT_CREATED'",
+                                        + " action='LEVEL_DRAFT_CREATED'",
                                 Long.class,
                                 legacyId))
                 .isZero();
@@ -223,7 +223,7 @@ class ContentManagementTest {
                         () ->
                                 jdbc.update(
                                         "UPDATE word_revisions SET meaning_vi='tampered' WHERE"
-                                            + " word_id=? AND revision_no=1",
+                                                + " word_id=? AND revision_no=1",
                                         wordId))
                 .isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
@@ -873,7 +873,7 @@ class ContentManagementTest {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM word_source_mappings WHERE source_name=? AND"
-                                    + " source_id=?",
+                                        + " source_id=?",
                                 Long.class,
                                 "synthetic",
                                 sourceId))
@@ -913,7 +913,7 @@ class ContentManagementTest {
         postAdmin(admin, "imports/" + job + "/apply", Map.of(), 202);
         jdbc.update(
                 "UPDATE content_import_items SET raw_data='{}'::jsonb WHERE job_id=? AND"
-                    + " row_number=2",
+                        + " row_number=2",
                 UUID.fromString(job));
         assertThat(worker.runOnce()).isTrue();
         assertThat(
@@ -1144,13 +1144,13 @@ class ContentManagementTest {
         String raw =
                 jdbc.queryForObject(
                         "SELECT raw_data::text FROM content_import_items WHERE job_id=? AND"
-                            + " row_number=2",
+                                + " row_number=2",
                         String.class,
                         job);
         // Simulate corrupted staging after validation; first insert must also roll back.
         jdbc.update(
                 "UPDATE content_import_items SET raw_data='{}'::jsonb WHERE job_id=? AND"
-                    + " row_number=2",
+                        + " row_number=2",
                 job);
         assertThat(worker.runOnce()).isTrue();
         assertThat(
@@ -1167,7 +1167,7 @@ class ContentManagementTest {
                 .isZero();
         jdbc.update(
                 "UPDATE content_import_items SET raw_data=CAST(? AS jsonb) WHERE job_id=? AND"
-                    + " row_number=2",
+                        + " row_number=2",
                 raw,
                 job);
         postAdmin(admin, "imports/" + id + "/retry", Map.of(), 202);
@@ -1220,8 +1220,8 @@ class ContentManagementTest {
         UUID job = UUID.fromString(id);
         jdbc.update(
                 "UPDATE content_import_jobs SET"
-                    + " status='PROCESSING',claim_id=?,lease_until=now()-interval '1"
-                    + " second',attempt=1 WHERE id=?",
+                        + " status='PROCESSING',claim_id=?,lease_until=now()-interval '1"
+                        + " second',attempt=1 WHERE id=?",
                 UUID.randomUUID(),
                 job);
         assertThat(worker.runOnce()).isTrue();
