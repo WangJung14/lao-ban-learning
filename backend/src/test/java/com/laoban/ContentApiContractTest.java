@@ -1,9 +1,13 @@
 package com.laoban;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -12,18 +16,20 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.springframework.beans.factory.annotation.Qualifier;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.regex.Pattern;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 @Testcontainers
-@SpringBootTest(properties = { "identity.enabled=true", "media.storage.enabled=true", "identity.otp-secret=synthetic-test-key-not-for-production-123",
-        "identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456" })
+@SpringBootTest(
+        properties = {
+            "identity.enabled=true",
+            "media.storage.enabled=true",
+            "identity.otp-secret=synthetic-test-key-not-for-production-123",
+            "identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456"
+        })
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ContentApiContractTest {
@@ -37,18 +43,20 @@ class ContentApiContractTest {
         r.add("DB_PASSWORD", db::getPassword);
     }
 
-    @Autowired
-    ObjectMapper json;
+    @Autowired ObjectMapper json;
 
-    @Autowired
-    org.springframework.test.web.servlet.MockMvc mvc;
+    @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping handlerMapping;
 
     @Test
     void contentOpenApiRoutesMatchControllersAndPostmanRequests() throws Exception {
-        var contract = json.readTree(Files.readString(repositoryFile("contracts/openapi/content-management.json")));
+        var contract =
+                json.readTree(
+                        Files.readString(
+                                repositoryFile("contracts/openapi/content-management.json")));
         var contractOperations = new TreeSet<String>();
         var paths = contract.path("paths").fields();
         while (paths.hasNext()) {
@@ -57,7 +65,8 @@ class ContentApiContractTest {
             while (methods.hasNext()) {
                 var method = methods.next();
                 if (Set.of("get", "post", "put", "patch", "delete").contains(method.getKey())) {
-                    contractOperations.add(method.getKey().toUpperCase(Locale.ROOT) + " " + path.getKey());
+                    contractOperations.add(
+                            method.getKey().toUpperCase(Locale.ROOT) + " " + path.getKey());
                 }
             }
         }
@@ -65,19 +74,22 @@ class ContentApiContractTest {
         var controllerOperations = new TreeSet<String>();
         for (var mapping : handlerMapping.getHandlerMethods().keySet()) {
             var pathsCondition = mapping.getPathPatternsCondition();
-            if (pathsCondition == null)
-                continue;
+            if (pathsCondition == null) continue;
             for (String path : pathsCondition.getPatternValues()) {
                 if (!path.startsWith("/api/v1/admin/") || path.equals("/api/v1/admin/status"))
                     continue;
-                mapping.getMethodsCondition().getMethods()
+                mapping.getMethodsCondition()
+                        .getMethods()
                         .forEach(method -> controllerOperations.add(method.name() + " " + path));
             }
         }
         assertThat(contractOperations).isNotEmpty().containsExactlyElementsOf(controllerOperations);
 
-        var collection = json.readTree(
-                Files.readString(repositoryFile("contracts/postman/content-management-local.postman_collection.json")));
+        var collection =
+                json.readTree(
+                        Files.readString(
+                                repositoryFile(
+                                        "contracts/postman/content-management-local.postman_collection.json")));
         var postmanOperations = new TreeSet<String>();
         collectPostmanOperations(collection.path("item"), postmanOperations);
         assertThat(postmanOperations).isNotEmpty();
@@ -89,19 +101,42 @@ class ContentApiContractTest {
 
     @Test
     void runtimeMediaSwaggerDocumentsBoundedUploadAndPreview() throws Exception {
-        var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/v3/api-docs"))
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
-            .andReturn().getResponse();
+        var response =
+                mvc.perform(
+                                org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                        .get("/v3/api-docs"))
+                        .andExpect(
+                                org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                                        .status()
+                                        .isOk())
+                        .andReturn()
+                        .getResponse();
         var paths = json.readTree(response.getContentAsString()).path("paths");
         var init = paths.path("/api/v1/admin/media/uploads").path("post");
         assertThat(init.path("requestBody").path("content").has("application/json")).isTrue();
         assertThat(init.path("responses").has("201")).isTrue();
         var stage = paths.path("/api/v1/admin/media/uploads/{id}/content").path("put");
-        assertThat(stage.path("requestBody").path("content").path("application/octet-stream")
-            .path("schema").path("format").asText()).isEqualTo("binary");
-        var preview = paths.path("/api/v1/admin/media/{id}/preview").path("get")
-            .path("responses").path("200").path("content");
-        for (String mime : List.of("audio/mpeg", "image/png", "image/jpeg", "image/webp", "application/json")) {
+        assertThat(
+                        stage.path("requestBody")
+                                .path("content")
+                                .path("application/octet-stream")
+                                .path("schema")
+                                .path("format")
+                                .asText())
+                .isEqualTo("binary");
+        var preview =
+                paths.path("/api/v1/admin/media/{id}/preview")
+                        .path("get")
+                        .path("responses")
+                        .path("200")
+                        .path("content");
+        for (String mime :
+                List.of(
+                        "audio/mpeg",
+                        "image/png",
+                        "image/jpeg",
+                        "image/webp",
+                        "application/json")) {
             assertThat(preview.has(mime)).as(mime).isTrue();
         }
         assertThat(paths.path("/api/v1/admin/words/{id}/media").has("get")).isTrue();
@@ -110,19 +145,37 @@ class ContentApiContractTest {
 
     @Test
     void publicCatalogContractMatchesRegisteredRoutes() throws Exception {
-        var contract = json.readTree(Files.readString(repositoryFile("contracts/openapi/catalog.json")));
+        var contract =
+                json.readTree(Files.readString(repositoryFile("contracts/openapi/catalog.json")));
         var declared = new TreeSet<String>();
-        contract.path("paths").fields().forEachRemaining(path ->
-            path.getValue().fields().forEachRemaining(method -> {
-                if (Set.of("get","post","put","patch","delete").contains(method.getKey()))
-                    declared.add(method.getKey().toUpperCase(Locale.ROOT) + " " + path.getKey());
-            }));
+        contract.path("paths")
+                .fields()
+                .forEachRemaining(
+                        path ->
+                                path.getValue()
+                                        .fields()
+                                        .forEachRemaining(
+                                                method -> {
+                                                    if (Set.of(
+                                                                    "get", "post", "put", "patch",
+                                                                    "delete")
+                                                            .contains(method.getKey()))
+                                                        declared.add(
+                                                                method.getKey()
+                                                                                .toUpperCase(
+                                                                                        Locale.ROOT)
+                                                                        + " "
+                                                                        + path.getKey());
+                                                }));
         var actual = new TreeSet<String>();
         for (var mapping : handlerMapping.getHandlerMethods().keySet()) {
             if (mapping.getPathPatternsCondition() == null) continue;
             for (String path : mapping.getPathPatternsCondition().getPatternValues()) {
-                if (!path.matches("/api/v1/(levels|topics|words|characters|search|media)(/.*)?")) continue;
-                mapping.getMethodsCondition().getMethods().forEach(method -> actual.add(method.name() + " " + path));
+                if (!path.matches("/api/v1/(levels|topics|words|characters|search|media)(/.*)?"))
+                    continue;
+                mapping.getMethodsCondition()
+                        .getMethods()
+                        .forEach(method -> actual.add(method.name() + " " + path));
             }
         }
         assertThat(declared).isNotEmpty().containsExactlyElementsOf(actual);
@@ -135,8 +188,7 @@ class ContentApiContractTest {
     }
 
     private static void collectPostmanOperations(JsonNode items, Set<String> operations) {
-        if (!items.isArray())
-            return;
+        if (!items.isArray()) return;
         for (JsonNode item : items) {
             JsonNode request = item.path("request");
             if (request.isObject()) {
@@ -147,7 +199,8 @@ class ContentApiContractTest {
                     String path = raw.substring(apiPath).split("\\?", 2)[0];
                     path = Pattern.compile("\\{\\{[^}]+\\}\\}").matcher(path).replaceAll("{id}");
                     path = path.replaceAll("(/revisions/)\\d+$", "$1{revisionNo}");
-                    operations.add(request.path("method").asText().toUpperCase(Locale.ROOT) + " " + path);
+                    operations.add(
+                            request.path("method").asText().toUpperCase(Locale.ROOT) + " " + path);
                 }
             }
             collectPostmanOperations(item.path("item"), operations);

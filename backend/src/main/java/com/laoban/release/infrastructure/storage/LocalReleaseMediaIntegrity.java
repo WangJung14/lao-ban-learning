@@ -6,6 +6,7 @@ import com.laoban.media.domain.StorageKey;
 import com.laoban.release.application.port.out.ReleaseMediaIntegrity;
 import com.laoban.release.domain.ReleaseException;
 import com.laoban.release.domain.ReleaseValidation.Asset;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -26,7 +27,8 @@ public class LocalReleaseMediaIntegrity implements ReleaseMediaIntegrity {
     public boolean verify(Asset asset) {
         var adapter = storage.getIfAvailable();
         if (adapter == null)
-            throw new ReleaseException(ReleaseException.Kind.UNAVAILABLE, "Media storage unavailable");
+            throw new ReleaseException(
+                    ReleaseException.Kind.UNAVAILABLE, "Media storage unavailable");
         var key = new StorageKey(MediaFormat.valueOf(asset.format()), asset.sha256());
         try {
             if (!adapter.exists(key)) return false;
@@ -40,10 +42,12 @@ public class LocalReleaseMediaIntegrity implements ReleaseMediaIntegrity {
                     if (total > asset.sizeBytes()) return false;
                     digest.update(buffer, 0, n);
                 }
-                return total == asset.sizeBytes() && asset.sha256().equals(HexFormat.of().formatHex(digest.digest()));
+                return total == asset.sizeBytes()
+                        && asset.sha256().equals(HexFormat.of().formatHex(digest.digest()));
             }
         } catch (IOException e) {
-            throw new ReleaseException(ReleaseException.Kind.UNAVAILABLE, "Media storage unavailable");
+            throw new ReleaseException(
+                    ReleaseException.Kind.UNAVAILABLE, "Media storage unavailable");
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
