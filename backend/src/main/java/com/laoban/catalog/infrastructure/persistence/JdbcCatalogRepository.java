@@ -41,7 +41,6 @@ public class JdbcCatalogRepository implements CatalogRepository, DictionaryRepos
         return value == null || value.isEmpty() ? null : value;
     }
 
-    private static final int MAX_CANDIDATES = 100000;
     private static final String LEVELS =
             """
             SELECT l.level_id AS id,l.name,l.description,l.curriculum_id,l.version,l.release_id,
@@ -151,52 +150,6 @@ AND EXISTS(SELECT 1 FROM release_word_topics m JOIN release_words w
                 r.getInt("revision_no"));
     }
 
-    private record WordRow(Word word, String traditional, int order) {}
-
-    private record CharacterRow(CharacterSummary character, int order) {}
-
-    private record Hit(
-            SearchItem item,
-            DictionaryRanking.Match match,
-            int order,
-            Word word,
-            CharacterSummary character) {}
-
-    private static final Comparator<Hit> RANK =
-            Comparator.<Hit>comparingInt(h -> h.match().score())
-                    .reversed()
-                    .thenComparing(h -> !h.match().simplified())
-                    .thenComparingInt(h -> h.item().type().equals("WORD") ? 0 : 1)
-                    .thenComparingInt(Hit::order)
-                    .thenComparing(h -> h.item().levelId())
-                    .thenComparing(h -> h.item().id());
-    private static final Comparator<Hit> BROWSE =
-            Comparator.<Hit, UUID>comparing(h -> h.item().id())
-                    .thenComparingInt(Hit::order)
-                    .thenComparing(h -> h.item().levelId());
-
-    private List<WordRow> wordRows(CatalogSearch q) {
-        var f = filter(q, false);
-        var rows =
-                jdbc.query(
-                        """
-SELECT p.*,v.version AS release_version,w.traditional
-FROM visible_catalog_words p JOIN visible_catalog_levels v ON v.release_id=p.release_id
-JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
-"""
-                                + f.sql()
-                                + " LIMIT "
-                                + (MAX_CANDIDATES + 1),
-                        (r, i) ->
-                                new WordRow(
-                                        word(r),
-                                        optional(r.getString("traditional")),
-                                        r.getInt("level_order")),
-                        f.args().toArray());
-        bound(rows.size());
-        return rows;
-    }
-
     private List<Reading> readings(String raw) {
         try {
             return json.readValue(raw, new TypeReference<List<Reading>>() {});
@@ -220,106 +173,174 @@ JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
                 r.getString("radical"));
     }
 
-    private List<CharacterRow> characterRows(CatalogSearch q) {
-        var f = filter(q, true);
-        var rows =
-                jdbc.query(
-                        "SELECT p.* FROM visible_catalog_characters p"
-                                + f.sql()
-                                + " LIMIT "
-                                + (MAX_CANDIDATES + 1),
-                        (r, i) -> new CharacterRow(character(r), r.getInt("level_order")),
-                        f.args().toArray());
-        bound(rows.size());
-        return rows;
-    }
+    private record Hit(SearchItem item, Word word, CharacterSummary character) {}
 
-    private static void bound(int count) {
-        if (count > MAX_CANDIDATES)
+    private record RankedPage(List<Hit> items, long total) {}
+
+    // Contains candidates are selected by an extension-free GIN n-gram index and
+    // rechecked with literal strpos. Score, dedup and pagination stay in PostgreSQL.
+    private static final String RANKED_KEYS =
+            """
+WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simplified) AS (
+    VALUES ('HANZI_SIMPLIFIED',?::text,1000,800,600,'HANZI',true),
+           ('HANZI_TRADITIONAL',?::text,1000,800,600,'HANZI',false),
+           ('PINYIN_PLAIN',?::text,900,700,550,'PINYIN_PLAIN',false),
+           ('PINYIN_TONE',?::text,950,750,0,'PINYIN_TONE',false),
+           ('VI',?::text,850,650,500,'VI',false)
+), matched AS (
+    SELECT k.release_id,k.entity_type,k.entity_id,k.revision_no,n.simplified,
+        CASE WHEN k.key_value=n.needle THEN n.exact_score
+             WHEN starts_with(k.key_value,n.needle) THEN n.prefix_score
+             ELSE n.contains_score END AS score,
+        CASE WHEN k.key_value=n.needle THEN n.label || '_EXACT'
+             WHEN starts_with(k.key_value,n.needle) THEN n.label || '_PREFIX'
+             WHEN n.label='PINYIN_PLAIN' THEN 'PINYIN_CONTAINS'
+             ELSE n.label || '_CONTAINS' END AS match_type
+    FROM needles n JOIN dictionary_search_keys k ON k.channel=n.channel
+    WHERE n.needle<>'' AND k.normalizer_version=2
+        AND k.grams @> dictionary_search_grams(n.needle)
+        AND strpos(k.key_value,n.needle)>0
+        AND (n.contains_score>0 OR starts_with(k.key_value,n.needle))
+), eligible AS (
+""";
+
+    private static final String RANKED_WORDS =
+            """
+SELECT m.*,p.level_id,p.level_order FROM matched m
+JOIN visible_catalog_words p ON p.release_id=m.release_id AND p.word_id=m.entity_id
+    AND p.revision_no=m.revision_no AND m.entity_type='WORD'
+""";
+
+    private static final String RANKED_CHARACTERS =
+            """
+SELECT m.*,p.level_id,p.level_order FROM matched m
+JOIN visible_catalog_characters p ON p.release_id=m.release_id AND p.character_id=m.entity_id
+    AND p.revision_no=m.revision_no AND m.entity_type='CHARACTER'
+""";
+
+    private static final String RANKED_PAGE =
+            """
+), best AS (
+    SELECT DISTINCT ON (entity_type,entity_id) *
+    FROM eligible
+    ORDER BY entity_type,entity_id,score DESC,simplified DESC,level_order,level_id,release_id
+), chosen AS (
+    SELECT * FROM best
+    ORDER BY score DESC,simplified DESC,entity_type DESC,level_order,level_id,entity_id
+    LIMIT ? OFFSET ?
+), totals AS (
+    SELECT count(*) AS total FROM best
+), page_data AS (
+    SELECT c.*,p.hanzi,p.pinyin,p.meaning_vi,p.level_name,v.version AS release_version,
+        w.traditional,NULL::jsonb AS readings,NULL::integer AS stroke_count,NULL::varchar AS radical
+    FROM chosen c JOIN visible_catalog_words p
+        ON c.entity_type='WORD' AND p.release_id=c.release_id AND p.word_id=c.entity_id AND p.revision_no=c.revision_no
+    JOIN visible_catalog_levels v ON v.release_id=p.release_id
+    JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
+    UNION ALL
+    SELECT c.*,p.hanzi,NULL::text,p.meaning_vi,NULL::text,p.release_version,p.traditional,
+        p.readings,p.stroke_count,p.radical
+    FROM chosen c JOIN visible_catalog_characters p
+        ON c.entity_type='CHARACTER' AND p.release_id=c.release_id AND p.character_id=c.entity_id AND p.revision_no=c.revision_no
+)
+SELECT totals.total,d.*,d.entity_id AS word_id,d.entity_id AS character_id
+FROM totals LEFT JOIN page_data d ON true
+ORDER BY d.score DESC,d.simplified DESC,d.entity_type DESC,d.level_order,d.level_id,d.entity_id
+""";
+
+    private void requireSearchProjection(CatalogSearch q) {
+        List<Object> args = new ArrayList<>();
+        String scope = "";
+        if (q.releaseId() != null) {
+            scope += " AND v.release_id=?";
+            args.add(q.releaseId());
+        }
+        if (q.levelId() != null) {
+            scope += " AND v.level_id=?";
+            args.add(q.levelId());
+        }
+        boolean missing =
+                Boolean.TRUE.equals(
+                        jdbc.queryForObject(
+                                """
+SELECT EXISTS(SELECT 1 FROM visible_catalog_levels v
+LEFT JOIN catalog_release_seals s ON s.release_id=v.release_id
+LEFT JOIN dictionary_search_projections p ON p.release_id=v.release_id AND p.normalizer_version=2
+WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_digest
+    OR (s.release_id IS NOT NULL AND (p.word_count<>s.word_count OR p.character_count<>s.character_count)))
+"""
+                                        + scope
+                                        + ")",
+                                Boolean.class,
+                                args.toArray()));
+        if (missing) {
             throw new ReleaseException(
-                    ReleaseException.Kind.UNAVAILABLE,
-                    "Search scope exceeds current capacity; filter by level");
+                    ReleaseException.Kind.UNAVAILABLE, "Dictionary search projection unavailable");
+        }
     }
 
-    private static Hit hit(WordRow row, DictionaryRanking.Query query) {
-        var w = row.word();
-        var match =
-                query.match(
-                        w.hanzi(), row.traditional(), List.of(w.pinyin()), List.of(w.meaningVi()));
-        return new Hit(
-                new SearchItem(
-                        "WORD",
-                        w.id(),
-                        w.releaseId(),
-                        w.releaseVersion(),
-                        w.revisionNo(),
-                        w.levelId(),
-                        w.hanzi(),
-                        row.traditional(),
-                        List.of(w.pinyin()),
-                        w.meaningVi(),
-                        match.type()),
-                match,
-                row.order(),
-                w,
-                null);
+    private RankedPage ranked(CatalogSearch q, String type) {
+        requireScope(q.releaseId());
+        requireSearchProjection(q);
+        var keys = DictionaryRanking.prepare(q.keyword()).keys();
+        List<Object> args = new ArrayList<>();
+        args.add(keys.hanzi());
+        args.add(keys.hanzi());
+        args.add(keys.plainPinyin());
+        args.add(keys.tonePinyin());
+        args.add(keys.vietnamese());
+        List<String> branches = new ArrayList<>();
+        if (!type.equals("CHARACTER")) {
+            var filter = filter(q, false);
+            branches.add(RANKED_WORDS + filter.sql());
+            args.addAll(filter.args());
+        }
+        if (!type.equals("WORD")) {
+            var filter = filter(q, true);
+            branches.add(RANKED_CHARACTERS + filter.sql());
+            args.addAll(filter.args());
+        }
+        args.add(q.size());
+        args.add((long) q.page() * q.size());
+        String sql = RANKED_KEYS + String.join(" UNION ALL ", branches) + RANKED_PAGE;
+        return Objects.requireNonNull(
+                jdbc.query(
+                        sql,
+                        result -> {
+                            List<Hit> items = new ArrayList<>();
+                            long total = 0;
+                            while (result.next()) {
+                                total = result.getLong("total");
+                                if (result.getString("entity_type") != null) {
+                                    items.add(rankedHit(result));
+                                }
+                            }
+                            return new RankedPage(items, total);
+                        },
+                        args.toArray()));
     }
 
-    private static Hit hit(CharacterRow row, DictionaryRanking.Query query) {
-        var c = row.character();
-        var p = c.readings().stream().map(Reading::pinyin).toList();
-        List<String> meanings = new ArrayList<>();
-        meanings.add(c.meaningVi());
-        c.readings().forEach(r -> meanings.add(r.meaningVi()));
-        var match = query.match(c.hanzi(), c.traditional(), p, meanings);
+    private Hit rankedHit(ResultSet row) throws SQLException {
+        String type = row.getString("entity_type");
+        String match = row.getString("match_type");
+        if (type.equals("WORD")) {
+            Word w = word(row);
+            return new Hit(
+                    new SearchItem(
+                            type, w.id(), w.releaseId(), w.releaseVersion(), w.revisionNo(),
+                            w.levelId(), w.hanzi(), optional(row.getString("traditional")),
+                            List.of(w.pinyin()), w.meaningVi(), match),
+                    w,
+                    null);
+        }
+        CharacterSummary c = character(row);
         return new Hit(
                 new SearchItem(
-                        "CHARACTER",
-                        c.id(),
-                        c.releaseId(),
-                        c.releaseVersion(),
-                        c.revisionNo(),
-                        c.levelId(),
-                        c.hanzi(),
-                        c.traditional(),
-                        p,
-                        c.meaningVi(),
-                        match.type()),
-                match,
-                row.order(),
+                        type, c.id(), c.releaseId(), c.releaseVersion(), c.revisionNo(),
+                        c.levelId(), c.hanzi(), c.traditional(),
+                        c.readings().stream().map(Reading::pinyin).toList(), c.meaningVi(), match),
                 null,
                 c);
-    }
-
-    private List<Hit> hits(CatalogSearch q, String type) {
-        requireScope(q.releaseId());
-        List<Hit> all = new ArrayList<>();
-        var query = DictionaryRanking.prepare(q.keyword());
-        if (!type.equals("CHARACTER"))
-            wordRows(q)
-                    .forEach(
-                            row -> {
-                                var h = hit(row, query);
-                                if (h.match().score() > 0) all.add(h);
-                            });
-        if (!type.equals("WORD"))
-            characterRows(q)
-                    .forEach(
-                            row -> {
-                                var h = hit(row, query);
-                                if (h.match().score() > 0) all.add(h);
-                            });
-        Set<String> seen = new HashSet<>();
-        return all.stream()
-                .filter(h -> h.match().score() > 0)
-                .sorted(q.keyword().isBlank() ? BROWSE : RANK)
-                .filter(h -> seen.add(h.item().type() + ":" + h.item().id()))
-                .toList();
-    }
-
-    private static <T> List<T> slice(List<T> rows, CatalogSearch q) {
-        int start = (int) Math.min((long) q.page() * q.size(), rows.size());
-        return rows.subList(start, Math.min(start + q.size(), rows.size()));
     }
 
     public Page words(CatalogSearch q) {
@@ -348,19 +369,19 @@ JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
                                     (long) q.page() * q.size()));
             return new Page(rows, q.page(), q.size(), total, (total + q.size() - 1) / q.size());
         }
-        var rows = hits(q, "WORD");
+        var rows = ranked(q, "WORD");
         return new Page(
-                slice(rows, q).stream().map(Hit::word).toList(),
+                rows.items().stream().map(Hit::word).toList(),
                 q.page(),
                 q.size(),
-                rows.size(),
-                (rows.size() + q.size() - 1L) / q.size());
+                rows.total(),
+                (rows.total() + q.size() - 1L) / q.size());
     }
 
     public ResultPage<SearchItem> search(CatalogSearch q, String type) {
-        var rows = hits(q, type);
+        var rows = ranked(q, type);
         return ResultPage.of(
-                slice(rows, q).stream().map(Hit::item).toList(), q.page(), q.size(), rows.size());
+                rows.items().stream().map(Hit::item).toList(), q.page(), q.size(), rows.total());
     }
 
     public ResultPage<CharacterSummary> characters(CatalogSearch q) {
@@ -387,12 +408,12 @@ JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
                                     (long) q.page() * q.size()));
             return ResultPage.of(rows, q.page(), q.size(), total);
         }
-        var rows = hits(q, "CHARACTER");
+        var rows = ranked(q, "CHARACTER");
         return ResultPage.of(
-                slice(rows, q).stream().map(Hit::character).toList(),
+                rows.items().stream().map(Hit::character).toList(),
                 q.page(),
                 q.size(),
-                rows.size());
+                rows.total());
     }
 
     private record WordBase(
