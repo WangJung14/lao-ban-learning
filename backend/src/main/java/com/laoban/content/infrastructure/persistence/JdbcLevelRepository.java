@@ -18,7 +18,7 @@ public class JdbcLevelRepository implements LevelRepository,DraftRepository {
           coalesce(d.row_version,0) AS row_version,
           (SELECT count(*) FROM release_words rw WHERE rw.release_id=coalesce(d.release_id,
            (SELECT r.id FROM catalog_releases r WHERE r.level_id=l.id AND r.status='PUBLISHED'))) AS word_count
-        FROM levels l LEFT JOIN content_level_drafts d ON d.level_id=l.id
+        FROM levels l LEFT JOIN content_level_drafts d ON d.level_id=l.id AND d.closed_at IS NULL
         """;
     private LevelDraft map(ResultSet r,int i)throws SQLException{
         return new LevelDraft(r.getObject("id",UUID.class),r.getObject("curriculum_id",UUID.class),r.getString("code"),
@@ -34,10 +34,10 @@ public class JdbcLevelRepository implements LevelRepository,DraftRepository {
     }
     @Override public Optional<LevelDraft> find(UUID releaseId,boolean lock){
         if(lock){
-            var rows=jdbc.query("SELECT r.id FROM catalog_releases r JOIN content_level_drafts d ON d.release_id=r.id JOIN levels l ON l.id=d.level_id WHERE r.id=? AND r.status='DRAFT' AND NOT l.archived FOR UPDATE OF r,d",(r,i)->r.getObject(1,UUID.class),releaseId);
+            var rows=jdbc.query("SELECT r.id FROM catalog_releases r JOIN content_level_drafts d ON d.release_id=r.id JOIN levels l ON l.id=d.level_id WHERE r.id=? AND r.status='DRAFT' AND d.closed_at IS NULL AND NOT l.archived FOR UPDATE OF r,d",(r,i)->r.getObject(1,UUID.class),releaseId);
             if(rows.isEmpty())return Optional.empty();
         }
-        return jdbc.query(SELECT+" JOIN catalog_releases r ON r.id=d.release_id WHERE d.release_id=? AND r.status='DRAFT' AND NOT l.archived",this::map,releaseId).stream().findFirst();
+        return jdbc.query(SELECT+" JOIN catalog_releases r ON r.id=d.release_id WHERE d.release_id=? AND r.status='DRAFT' AND d.closed_at IS NULL AND NOT l.archived",this::map,releaseId).stream().findFirst();
     }
     @Override public void insert(UUID id,UUID curriculumId,String code,LevelDraft.Details d){
         try{jdbc.update("INSERT INTO levels(id,curriculum_id,code,name,description,sort_order) VALUES (?,?,?,?,?,?)",id,curriculumId,code,d.name(),d.description(),d.sortOrder());}
