@@ -327,18 +327,34 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             Word w = word(row);
             return new Hit(
                     new SearchItem(
-                            type, w.id(), w.releaseId(), w.releaseVersion(), w.revisionNo(),
-                            w.levelId(), w.hanzi(), optional(row.getString("traditional")),
-                            List.of(w.pinyin()), w.meaningVi(), match),
+                            type,
+                            w.id(),
+                            w.releaseId(),
+                            w.releaseVersion(),
+                            w.revisionNo(),
+                            w.levelId(),
+                            w.hanzi(),
+                            optional(row.getString("traditional")),
+                            List.of(w.pinyin()),
+                            w.meaningVi(),
+                            match),
                     w,
                     null);
         }
         CharacterSummary c = character(row);
         return new Hit(
                 new SearchItem(
-                        type, c.id(), c.releaseId(), c.releaseVersion(), c.revisionNo(),
-                        c.levelId(), c.hanzi(), c.traditional(),
-                        c.readings().stream().map(Reading::pinyin).toList(), c.meaningVi(), match),
+                        type,
+                        c.id(),
+                        c.releaseId(),
+                        c.releaseVersion(),
+                        c.revisionNo(),
+                        c.levelId(),
+                        c.hanzi(),
+                        c.traditional(),
+                        c.readings().stream().map(Reading::pinyin).toList(),
+                        c.meaningVi(),
+                        match),
                 null,
                 c);
     }

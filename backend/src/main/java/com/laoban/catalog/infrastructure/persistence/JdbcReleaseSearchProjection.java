@@ -98,7 +98,8 @@ VALUES (?,?,?,?,?,?)
     }
 
     private Seal seal(UUID release) {
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT content_digest,word_count,character_count FROM catalog_release_seals
 WHERE release_id=? AND kind='MANAGED'
@@ -122,13 +123,14 @@ AND NOT EXISTS(SELECT 1 FROM catalog_release_seals s WHERE s.release_id=r.id)
 
     private List<Source> sources(UUID release, String type, UUID after) {
         boolean word = type.equals("WORD");
-        String sql = word
-                ? """
+        String sql =
+                word
+                        ? """
 SELECT w.word_id AS id,w.revision_no,w.hanzi,w.traditional,w.pinyin,w.meaning_vi,NULL::text AS readings
 FROM release_words p JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
 WHERE p.release_id=?
 """
-                : """
+                        : """
 SELECT c.id,p.character_revision_no AS revision_no,c.hanzi,r.traditional,NULL::text AS pinyin,r.meaning_vi,r.readings::text
 FROM release_character_revisions p JOIN characters c ON c.id=p.character_id
 JOIN character_revisions r ON r.character_id=p.character_id AND r.revision_no=p.character_revision_no

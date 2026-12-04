@@ -231,7 +231,8 @@ za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng
 
     public record SearchKey(String channel, String value) {}
 
-    public record QueryKeys(String hanzi, String plainPinyin, String tonePinyin, String vietnamese) {}
+    public record QueryKeys(
+            String hanzi, String plainPinyin, String tonePinyin, String vietnamese) {}
 
     /** Version 2 projection keys; the SQL matcher consumes the same keys as the Java oracle. */
     public static List<SearchKey> indexKeys(
