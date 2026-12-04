@@ -213,9 +213,49 @@ class MediaUploadApiTest {
         assertThat(counts.get("wordsWithImages").asInt()).isEqualTo(1);
         assertThat(counts.get("charactersWithStroke").asInt()).isEqualTo(1);
         assertThat(counts.get("charactersWithAudio").asInt()).isEqualTo(1);
+        // Real API dry run: verified bytes, exact revisions, rights gate, no publication.
+        String validationPath=prefix+"/levels/"+levelId+"/publish-validation";
+        var validationBody=new java.util.HashMap<String,Object>();
+        validationBody.put("draftId",draft);
+        validationBody.put("expectedDraftVersion",call(admin,"GET",prefix+"/levels/"+levelId,null,200).get("rowVersion").asLong());
+        validationBody.put("expectedActiveReleaseId",null);
+        mvc.perform(post(validationPath).contentType("application/json").content(json.writeValueAsBytes(validationBody)))
+            .andExpect(status().isUnauthorized());
+        call(user,"POST",validationPath,validationBody,403);
+        var first=call(admin,"POST",validationPath,validationBody,200);
+        assertThat(first.get("valid").asBoolean()).isFalse();
+        assertThat(first.get("counts").get("words").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("characters").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("links").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("wordsWithDefaultAudio").asInt()).isEqualTo(1);
+        assertThat(first.get("counts").get("charactersWithStroke").asInt()).isEqualTo(1);
+        assertThat(first.get("contentDigest").asText()).hasSize(64);
+        assertThat(first.get("issues").get(0).get("code").asText()).isEqualTo("TEXT_RIGHTS_REQUIRED");
+        var again=call(admin,"POST",validationPath,validationBody,200);
+        assertThat(again.get("validationDigest").asText()).isEqualTo(first.get("validationDigest").asText());
+        // Synthetic authorization fixture, not an operator-facing rights bypass.
+        jdbc.update("""
+            INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,evidence_reference,reason,actor_id)
+            SELECT ?,?,?,'CLEARED','synthetic test content','test fixture',created_by FROM media_assets WHERE id=?
+            """,UUID.randomUUID(),UUID.fromString(draft),first.get("contentDigest").asText(),audio);
+        var allowed=call(admin,"POST",validationPath,validationBody,200);
+        assertThat(allowed.get("valid").asBoolean()).isTrue();
+        assertThat(allowed.get("validationDigest").asText()).isNotEqualTo(first.get("validationDigest").asText());
+        assertThat(allowed.get("contentDigest").asText()).isEqualTo(first.get("contentDigest").asText());
+        assertThat(jdbc.queryForObject("SELECT status FROM catalog_releases WHERE id=?",String.class,UUID.fromString(draft))).isEqualTo("DRAFT");
+        mvc.perform(get("/api/v1/words/"+wordId)).andExpect(status().isNotFound());
+        var stale=new java.util.HashMap<>(validationBody);
+        stale.put("expectedDraftVersion",1);
+        call(admin,"POST",validationPath,stale,409);
+
         call(admin,"POST",prefix+"/media/"+audio+"/rights",Map.of("decision","RESTRICTED","reason","Synthetic revocation",
             "expectedRowVersion",3),200);
         assertThat(call(admin,"GET",coverage,null,200).get("wordsWithAudio").asInt()).isZero();
+        var restricted=call(admin,"POST",validationPath,validationBody,200);
+        assertThat(restricted.get("valid").asBoolean()).isFalse();
+        assertThat(restricted.get("contentDigest").asText()).isEqualTo(allowed.get("contentDigest").asText());
+        assertThat(restricted.get("validationDigest").asText()).isNotEqualTo(allowed.get("validationDigest").asText());
+
         assertThat(repository.wordLinks(UUID.fromString(wordId),5)).hasSize(2);
         var restored=call(admin,"POST",wordPath+"/restore",Map.of("draftId",draft,"revisionNo",3,"expectedRevisionNo",5,
             "reason","Synthetic restore"),200);

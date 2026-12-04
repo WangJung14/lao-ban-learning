@@ -303,7 +303,7 @@ class MediaDatabaseAuditTest {
     }
 
     @Test
-    void freshAndIncrementalMigrationsToV20ValidateCleanly() {
+    void freshAndIncrementalMigrationsToV21ValidateCleanly() {
         try (var freshDb = new PostgreSQLContainer<>("postgres:17-alpine")) {
             freshDb.start();
             var freshSource = new DriverManagerDataSource(
@@ -317,7 +317,7 @@ class MediaDatabaseAuditTest {
                     .load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("20");
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("21");
         }
     }
 

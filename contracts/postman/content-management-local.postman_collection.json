@@ -1774,6 +1774,45 @@
           }
         }
       ]
+    },
+    {
+      "name": "Release validation — read only",
+      "item": [
+        {
+          "name": "Validate managed draft (first release)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/levels/{{levelId}}/publish-validation",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draftId\": \"{{draftId}}\",\n  \"expectedDraftVersion\": {{levelRowVersion}},\n  \"expectedActiveReleaseId\": null\n}"
+            },
+            "description": "Refresh levelRowVersion with GET level; set expectedActiveReleaseId to existing published ID if any. HTTP 200 may contain valid=false; no publication or rights mutation."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test(\"Validation report\",()=>{const r=pm.response.json();pm.expect(r.valid).to.be.a(\"boolean\");pm.expect(r.contentDigest).to.match(/^[a-f0-9]{64}$/);pm.expect(r.validationDigest).to.match(/^[a-f0-9]{64}$/);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
