@@ -1,7 +1,11 @@
 package com.laoban.catalog.domain;
 
 import java.text.Normalizer;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class DictionaryRanking {
@@ -9,11 +13,11 @@ public final class DictionaryRanking {
 
     public record Match(int score, String type, boolean simplified) {}
 
-    private record Pinyin(String plain, String marked, boolean explicit) {}
+    private record Pinyin(String plain, String toneKey, boolean explicit) {}
 
     private static final Pattern NUMBERED = Pattern.compile("([a-zü]+)([0-5])");
     // Standard Mandarin syllables, not arbitrary digit removal. Erhua is handled
-    // as a literal suffix in marked/plain queries, not an independent syllable.
+    // as a suffix of the preceding syllable, never an independent syllable.
     private static final Set<String> SYLLABLES =
             Set.copyOf(
                     Arrays.asList(
@@ -70,37 +74,116 @@ za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng
         return nfc(syllable.substring(0, at + 1) + mark + syllable.substring(at + 1));
     }
 
-    private static Pinyin pinyin(String input) {
-        String key =
-                nfc(input)
-                        .toLowerCase(Locale.ROOT)
-                        .replace("u:", "ü")
-                        .replace('v', 'ü')
-                        .replaceAll("[\\s'’]+", "");
-        String marked = key;
-        boolean explicit = false;
-        if (key.matches(".*[0-9].*")) {
-            var matcher = NUMBERED.matcher(key);
-            int end = 0;
-            StringBuilder out = new StringBuilder();
-            boolean valid = true;
-            while (matcher.find()) {
-                if (matcher.start() != end || !SYLLABLES.contains(matcher.group(1))) {
-                    valid = false;
-                    break;
-                }
-                out.append(tone(matcher.group(1), Integer.parseInt(matcher.group(2))));
-                end = matcher.end();
-            }
-            if (valid && end == key.length() && end > 0) {
-                marked = out.toString();
-                explicit = true;
+    private static final Pattern TONE_MARK = Pattern.compile("[\u0300\u0301\u0304\u030c]");
+
+    private static String plain(String value) {
+        return nfc(TONE_MARK.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).replaceAll(""));
+    }
+
+    private static boolean marked(String value) {
+        return TONE_MARK.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).find();
+    }
+
+    private static boolean validSyllable(String value) {
+        String base = plain(value);
+        String root = base;
+        boolean suffix = base.endsWith("r") && !base.equals("er");
+        if (suffix) {
+            root = base.substring(0, base.length() - 1);
+        }
+        if (!SYLLABLES.contains(root)) {
+            return false;
+        }
+        if (!marked(value)) {
+            return value.equals(base);
+        }
+        for (int number = 1; number <= 4; number++) {
+            String expected = tone(root, number) + (suffix ? "r" : "");
+            if (expected.equals(value)) {
+                return true;
             }
         }
-        String decomposed = Normalizer.normalize(marked, Normalizer.Form.NFD);
-        explicit |= decomposed.matches("(?s).*[\u0300\u0301\u0304\u030c].*");
-        String plain = nfc(decomposed.replaceAll("[\u0300\u0301\u0304\u030c]", ""));
-        return new Pinyin(plain, marked, explicit);
+        return false;
+    }
+
+    private static List<String> numberedSyllables(String token) {
+        List<String> syllables = new ArrayList<>();
+        var matcher = NUMBERED.matcher(token);
+        int offset = 0;
+        while (offset < token.length()) {
+            matcher.region(offset, token.length());
+            if (!matcher.lookingAt() || !SYLLABLES.contains(matcher.group(1))) {
+                return List.of();
+            }
+            String syllable = tone(matcher.group(1), Integer.parseInt(matcher.group(2)));
+            offset = matcher.end();
+            if (offset < token.length() && token.charAt(offset) == 'r') {
+                // Prefer a valid following syllable (e.g. ren2); otherwise r is erhua.
+                var following = NUMBERED.matcher(token).region(offset, token.length());
+                if (!following.lookingAt() || !SYLLABLES.contains(following.group(1))) {
+                    syllable += "r";
+                    offset++;
+                }
+            }
+            syllables.add(syllable);
+        }
+        return syllables;
+    }
+
+    private static List<String> markedSyllables(String token) {
+        if (validSyllable(token)) {
+            return List.of(token);
+        }
+        if (!marked(token) || token.length() > 100) {
+            return List.of();
+        }
+        // Compact marked Pinyin: accept only an unambiguous segmentation. An
+        // unmarked final syllable can represent neutral tone; separators are
+        // required to disambiguate other unmarked syllables.
+        List<List<String>> paths = new ArrayList<>();
+        segment(token, 0, new ArrayList<>(), paths);
+        return paths.size() == 1 ? paths.getFirst() : List.of();
+    }
+
+    private static void segment(
+            String token, int start, List<String> current, List<List<String>> paths) {
+        if (paths.size() > 1) {
+            return;
+        }
+        if (start == token.length()) {
+            paths.add(List.copyOf(current));
+            return;
+        }
+        for (int end = start + 1; end <= Math.min(token.length(), start + 7); end++) {
+            String part = token.substring(start, end);
+            if (validSyllable(part) && (marked(part) || end == token.length())) {
+                current.add(part);
+                segment(token, end, current, paths);
+                current.removeLast();
+            }
+        }
+    }
+
+    private static Pinyin pinyin(String input) {
+        String separated = nfc(input).toLowerCase(Locale.ROOT).replace("u:", "ü").replace('v', 'ü');
+        String key = separated.replaceAll("[\\s'’]+", "");
+        boolean numbered = key.matches(".*[0-9].*");
+        List<String> syllables = new ArrayList<>();
+        boolean valid = !key.isEmpty();
+        for (String token : separated.split("[\\s'’]+")) {
+            if (token.isEmpty()) {
+                continue;
+            }
+            List<String> parsed = numbered ? numberedSyllables(token) : markedSyllables(token);
+            if (parsed.isEmpty()) {
+                valid = false;
+                break;
+            }
+            syllables.addAll(parsed);
+        }
+        String marked = valid && numbered ? String.join("", syllables) : key;
+        String toneKey = valid && !syllables.isEmpty() ? String.join("|", syllables) + "|" : "";
+        return new Pinyin(plain(marked), toneKey, valid && (numbered || marked(marked)));
     }
 
     private static Match literal(
@@ -175,8 +258,8 @@ za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng
                             best(
                                     result,
                                     literal(
-                                            py.marked(),
-                                            target.marked(),
+                                            py.toneKey(),
+                                            target.toneKey(),
                                             950,
                                             750,
                                             0,
