@@ -1,11 +1,16 @@
 package com.laoban.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.laoban.catalog.api.CatalogController;
-import com.laoban.identity.api.*;
+import com.laoban.identity.api.AccountDeletionController;
+import com.laoban.identity.api.LoginController;
+import com.laoban.identity.api.PasswordChangeController;
+import com.laoban.identity.api.PasswordResetController;
+import com.laoban.identity.api.RegistrationController;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -126,6 +131,54 @@ class ModuleArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("com.fasterxml.jackson..");
+
+    @ArchTest
+    static final ArchRule catalogDoesNotDependOnRelease =
+            noClasses()
+                    .that()
+                    .resideInAPackage("com.laoban.catalog..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("com.laoban.release..");
+
+    @ArchTest
+    static final ArchRule releaseUsesOnlyCatalogAndMediaInputContracts =
+            noClasses()
+                    .that()
+                    .resideInAPackage("com.laoban.release..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "com.laoban.catalog.api..",
+                            "com.laoban.catalog.domain..",
+                            "com.laoban.catalog.application.model..",
+                            "com.laoban.catalog.application.port.out..",
+                            "com.laoban.catalog.application.service..",
+                            "com.laoban.catalog.infrastructure..",
+                            "com.laoban.media.api..",
+                            "com.laoban.media.domain..",
+                            "com.laoban.media.application.model..",
+                            "com.laoban.media.application.port.out..",
+                            "com.laoban.media.application.service..",
+                            "com.laoban.media.infrastructure..");
+
+    @ArchTest
+    static final ArchRule releaseInternalsArePrivate =
+            noClasses()
+                    .that()
+                    .resideOutsideOfPackage("com.laoban.release..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "com.laoban.release.api..",
+                            "com.laoban.release.domain..",
+                            "com.laoban.release.application.port.out..",
+                            "com.laoban.release.application.service..",
+                            "com.laoban.release.infrastructure..");
+
+    @ArchTest
+    static final ArchRule featureModulesHaveNoCycles =
+            slices().matching("com.laoban.(*)..").should().beFreeOfCycles();
 
     @Test
     void businessControllersInjectOnlyInputInterfaces() {
