@@ -52,37 +52,43 @@ class ReleaseApiSchemaTest extends ReleaseRegressionTestSupport {
         registry.add("media.storage.root", ROOT::toString);
     }
 
-
-
     private JsonNode adminContract;
     private JsonNode publicContract;
     private final Set<String> checkedAdmin = new HashSet<>();
     private final Set<String> checkedPublic = new HashSet<>();
 
-    private static final Set<String> ADMIN = Set.of(
-            "GET /api/v1/admin/releases/{id}",
-            "GET /api/v1/admin/levels/{id}/releases",
-            "PATCH /api/v1/admin/releases/{id}/version",
-            "POST /api/v1/admin/releases/{id}/text-rights",
-            "POST /api/v1/admin/levels/{id}/publish-validation",
-            "POST /api/v1/admin/levels/{id}/publish",
-            "POST /api/v1/admin/levels/{id}/rollback");
+    private static final Set<String> ADMIN =
+            Set.of(
+                    "GET /api/v1/admin/releases/{id}",
+                    "GET /api/v1/admin/levels/{id}/releases",
+                    "PATCH /api/v1/admin/releases/{id}/version",
+                    "POST /api/v1/admin/releases/{id}/text-rights",
+                    "POST /api/v1/admin/levels/{id}/publish-validation",
+                    "POST /api/v1/admin/levels/{id}/publish",
+                    "POST /api/v1/admin/levels/{id}/rollback");
 
     @Override
-    JsonNode call(String token, String method, String path, Object body, int code) throws Exception {
-        String template = path.replaceAll("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "{id}");
+    JsonNode call(String token, String method, String path, Object body, int code)
+            throws Exception {
+        String template =
+                path.replaceAll(
+                        "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                        "{id}");
         String key = method + " " + template;
         if (adminContract == null || !ADMIN.contains(key)) {
             return super.call(token, method, path, body, code);
         }
-        var request = request(HttpMethod.valueOf(method), path).header("Authorization", "Bearer " + token);
+        var request =
+                request(HttpMethod.valueOf(method), path)
+                        .header("Authorization", "Bearer " + token);
         if (body != null) {
             request.contentType("application/json").content(json.writeValueAsBytes(body));
         }
         var result = mvc.perform(request).andExpect(status().is(code)).andReturn().getResponse();
         assertThat(result.getContentType()).startsWith("application/json");
         var payload = json.readTree(result.getContentAsString());
-        OpenApiResponseAssertions.response(adminContract, method, template, code, "application/json", payload);
+        OpenApiResponseAssertions.response(
+                adminContract, method, template, code, "application/json", payload);
         checkedAdmin.add(key);
         return payload;
     }
@@ -106,71 +112,125 @@ class ReleaseApiSchemaTest extends ReleaseRegressionTestSupport {
         publicJson("/api/v1/levels/{id}/release", get(level + "/release"));
         publicJson("/api/v1/characters", get("/api/v1/characters").param("releaseId", p.draft()));
         publicJson("/api/v1/characters/{id}", get(character).param("releaseId", p.draft()));
-        publicJson("/api/v1/characters/{id}/words", get(character + "/words").param("releaseId", p.draft()));
-        publicJson("/api/v1/search", get("/api/v1/search").param("keyword", "圳圳").param("releaseId", p.draft()));
-        publicJson("/api/v1/media/{assetId}/content", get("/api/v1/media/" + f.stroke() + "/content"));
+        publicJson(
+                "/api/v1/characters/{id}/words",
+                get(character + "/words").param("releaseId", p.draft()));
+        publicJson(
+                "/api/v1/search",
+                get("/api/v1/search").param("keyword", "圳圳").param("releaseId", p.draft()));
+        publicJson(
+                "/api/v1/media/{assetId}/content", get("/api/v1/media/" + f.stroke() + "/content"));
 
-        var audio = mvc.perform(get(f.mediaPath())).andExpect(status().isOk()).andReturn().getResponse();
+        var audio =
+                mvc.perform(get(f.mediaPath()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
         assertThat(audio.getContentType()).isEqualTo("audio/mpeg");
         assertThat(audio.getContentAsByteArray()).isEqualTo(f.audioBytes());
-        OpenApiResponseAssertions.binary(publicContract, "/api/v1/media/{assetId}/content",
-                "audio/mpeg", audio.getContentAsByteArray());
+        OpenApiResponseAssertions.binary(
+                publicContract,
+                "/api/v1/media/{assetId}/content",
+                "audio/mpeg",
+                audio.getContentAsByteArray());
         assertThat(audio.getHeader("ETag")).isEqualTo("\"" + sha(f.audioBytes()) + "\"");
-        var conditional = mvc.perform(get(f.mediaPath()).header("If-None-Match", audio.getHeader("ETag")))
-                .andExpect(status().isNotModified()).andReturn().getResponse();
+        var conditional =
+                mvc.perform(get(f.mediaPath()).header("If-None-Match", audio.getHeader("ETag")))
+                        .andExpect(status().isNotModified())
+                        .andReturn()
+                        .getResponse();
         assertThat(conditional.getContentAsByteArray()).isEmpty();
-        assertThat(publicContract.path("paths").path("/api/v1/media/{assetId}/content").path("get")
-                .path("responses").has("304")).isTrue();
+        assertThat(
+                        publicContract
+                                .path("paths")
+                                .path("/api/v1/media/{assetId}/content")
+                                .path("get")
+                                .path("responses")
+                                .has("304"))
+                .isTrue();
 
         var second = replacement(p, "release-2");
         publish(second);
         call(f.admin(), "GET", f.levelPath() + "/releases", null, 200);
-        call(f.admin(), "POST", f.levelPath() + "/rollback",
-                Map.of("targetReleaseId", p.draft(), "expectedActiveReleaseId", second.draft(),
-                        "reason", "Contract rollback"), 200);
+        call(
+                f.admin(),
+                "POST",
+                f.levelPath() + "/rollback",
+                Map.of(
+                        "targetReleaseId",
+                        p.draft(),
+                        "expectedActiveReleaseId",
+                        second.draft(),
+                        "reason",
+                        "Contract rollback"),
+                200);
 
         problem("/api/v1/search", get("/api/v1/search").param("keyword", ""), 400);
         problem("/api/v1/characters/{id}", get("/api/v1/characters/" + UUID.randomUUID()), 404);
-        problem("/api/v1/media/{assetId}/content", get("/api/v1/media/" + UUID.randomUUID() + "/content"), 404);
+        problem(
+                "/api/v1/media/{assetId}/content",
+                get("/api/v1/media/" + UUID.randomUUID() + "/content"),
+                404);
         assertThat(checkedAdmin).containsExactlyInAnyOrderElementsOf(ADMIN);
         var publicPaths = new HashSet<String>();
         publicContract.path("paths").fieldNames().forEachRemaining(publicPaths::add);
         assertThat(checkedPublic).containsExactlyInAnyOrderElementsOf(publicPaths).hasSize(11);
     }
 
-    private void publicJson(String template, MockHttpServletRequestBuilder request) throws Exception {
+    private void publicJson(String template, MockHttpServletRequestBuilder request)
+            throws Exception {
         var result = mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(result.getContentType()).startsWith("application/json");
-        OpenApiResponseAssertions.response(publicContract, "GET", template, 200, "application/json",
+        OpenApiResponseAssertions.response(
+                publicContract,
+                "GET",
+                template,
+                200,
+                "application/json",
                 json.readTree(result.getContentAsString()));
         checkedPublic.add(template);
     }
 
-    private void problem(String template, MockHttpServletRequestBuilder request, int code) throws Exception {
+    private void problem(String template, MockHttpServletRequestBuilder request, int code)
+            throws Exception {
         var result = mvc.perform(request).andExpect(status().is(code)).andReturn().getResponse();
         assertThat(result.getContentType()).startsWith("application/problem+json");
-        OpenApiResponseAssertions.response(publicContract, "GET", template, code, "application/problem+json",
+        OpenApiResponseAssertions.response(
+                publicContract,
+                "GET",
+                template,
+                code,
+                "application/problem+json",
                 json.readTree(result.getContentAsString()));
     }
 
     @Test
-    void schemaAssertionsRejectMissingNestedFieldsWrongTypesAndInvalidReferences() throws Exception {
+    void schemaAssertionsRejectMissingNestedFieldsWrongTypesAndInvalidReferences()
+            throws Exception {
         var document = OpenApiResponseAssertions.contract(json, "catalog");
         var schema = document.path("components").path("schemas").path("SearchPage");
-        String valid = """
+        String valid =
+                """
 {"items":[],"page":0,"size":1,"totalElements":0,"totalPages":0}
 """;
         OpenApiResponseAssertions.validate(document, schema, json.readTree(valid), "$");
-        for (String invalid : Set.of(
-                valid.replace("\"page\":0,", ""),
-                valid.replace("\"size\":1", "\"size\":\"1\""),
-                valid.replace("\"size\":1", "\"size\":101"),
-                valid.replace("\"items\":[]", "\"items\":[{\"type\":\"WORD\"}]"))) {
-            assertThatThrownBy(() -> OpenApiResponseAssertions.validate(document, schema, json.readTree(invalid), "$"))
+        for (String invalid :
+                Set.of(
+                        valid.replace("\"page\":0,", ""),
+                        valid.replace("\"size\":1", "\"size\":\"1\""),
+                        valid.replace("\"size\":1", "\"size\":101"),
+                        valid.replace("\"items\":[]", "\"items\":[{\"type\":\"WORD\"}]"))) {
+            assertThatThrownBy(
+                            () ->
+                                    OpenApiResponseAssertions.validate(
+                                            document, schema, json.readTree(invalid), "$"))
                     .isInstanceOf(AssertionError.class);
         }
         var unresolved = json.readTree("{\"$ref\":\"#/components/schemas/DoesNotExist\"}");
-        assertThatThrownBy(() -> OpenApiResponseAssertions.validate(document, unresolved, json.readTree(valid), "$"))
+        assertThatThrownBy(
+                        () ->
+                                OpenApiResponseAssertions.validate(
+                                        document, unresolved, json.readTree(valid), "$"))
                 .isInstanceOf(AssertionError.class);
     }
 
