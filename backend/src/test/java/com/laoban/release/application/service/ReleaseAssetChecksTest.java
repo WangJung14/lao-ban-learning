@@ -44,7 +44,6 @@ class ReleaseAssetChecksTest {
     }
 
     private static Asset asset(String hash, long size) {
-        return new Asset(
-                UUID.randomUUID(), 1, "MP3", hash, size, "READY", "APPROVED", "CLEARED");
+        return new Asset(UUID.randomUUID(), 1, "MP3", hash, size, "READY", "APPROVED", "CLEARED");
     }
 }
