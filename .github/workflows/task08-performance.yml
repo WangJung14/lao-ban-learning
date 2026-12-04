@@ -61,6 +61,64 @@ jobs:
             backend/target/surefire-reports/*CatalogPerformanceBenchmark*
           if-no-files-found: warn
           retention-days: 14
+  pool-sweep:
+    name: Pool size sweep (50K / 20 readers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Compare pool sizes sequentially on the same runner
+        run: |
+          set -euo pipefail
+          for pool in 5 10 15 20; do
+            mvn -B -Dtest=CatalogPerformanceBenchmark -Dr07.words=50000 -Dr07.poolSweep=true -Dr07.poolSize="$pool" -Dr07.warm=2 -Dr07.seconds=5 test
+          done
+      - name: Summarize measured pool tradeoffs (screening only)
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          reports = []
+          for size in (5, 10, 15, 20):
+              data = json.loads(Path(f"target/r07/catalog-50000-pool-{size}.json").read_text())
+              assert data["poolSize"] == size and data["poolSweep"] and data["datasetWords"] == 50000
+              assert data["warmupSeconds"] == 2 and data["steadySeconds"] == 5
+              assert len(data["measurements"]) == 5
+              for row in data["measurements"]:
+                  assert row["workers"] == 20
+                  summary = {k: row[k] for k in ("scenario", "poolSize", "requests", "p95Ms", "attemptP95Ms", "errorRate", "successPerSecond", "dbCpuSeconds", "dbSqlExecutionMs", "poolMetrics", "p95TargetMet", "errorTargetMet")}
+                  reports.append(summary)
+                  print("R0706_COMPARE", json.dumps(summary))
+          candidates = [size for size in (5, 10, 15, 20)
+                        if all(row["p95TargetMet"] is True and row["errorTargetMet"]
+                               and row["poolMetrics"]["connectionTimeouts"] == 0
+                               and row["requests"] >= 100
+                               for row in reports if row["poolSize"] == size)]
+          result = {"mode": "SCREENING", "sameRunnerSequential": True, "minimumSamplesPerScenario": 100,
+                    "eligibleScreeningPools": candidates, "rows": reports,
+                    "verdict": "CANDIDATE_ONLY" if candidates else "NO_NFR_CANDIDATE"}
+          Path("target/r07/pool-comparison.json").write_text(json.dumps(result, indent=2))
+          print("R0706_VERDICT", json.dumps({k: v for k, v in result.items() if k != "rows"}))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pool-sweep-evidence
+          path: |
+            backend/target/r07/catalog-50000-pool-*.json
+            backend/target/r07/pool-comparison.json
+            backend/target/surefire-reports/*CatalogPerformanceBenchmark*
+          if-no-files-found: warn
+          retention-days: 14
   verifier:
     name: Verifier before-after (synthetic)
     runs-on: ubuntu-latest
