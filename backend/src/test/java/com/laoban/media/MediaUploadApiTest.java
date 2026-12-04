@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.laoban.ingestion.application.port.in.ImportExecutionService;
 import com.laoban.media.domain.MediaException;
 import com.laoban.media.domain.MediaFormat;
 import com.laoban.media.domain.StorageKey;
@@ -76,6 +77,7 @@ class MediaUploadApiTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
+    @Autowired ImportExecutionService importExecution;
     @MockitoSpyBean JdbcMediaRepository repository;
 
     @Test
@@ -963,8 +965,135 @@ class MediaUploadApiTest {
         call(user, "POST", levelPath + "/publish", publish, 403);
         if (active != null) {
             assertFailedActivationRollsBack(admin, levelPath, draft, active, publish);
+            assertActiveImportBlocksPublication(admin, levelPath, draft, validation, publish);
+            var race = raceImportApplyAndPublish(admin, token("ADMIN"), levelPath, draft, publish);
+            if (race != null) return race;
         }
         return publishConcurrently(admin, token("ADMIN"), levelPath, draft, publish);
+    }
+
+    private String validatedImport(String admin, String draft) throws Exception {
+        var submission =
+                Map.of(
+                        "schemaVersion", "1.0",
+                        "draftId", draft,
+                        "mode", "CREATE_ONLY",
+                        "source", Map.of("name", "qa08-synthetic", "licenseReference", "internal"),
+                        "items",
+                                java.util.List.of(
+                                        Map.of(
+                                                "hanzi", "龧",
+                                                "pinyin", "shǔ",
+                                                "meaning_vi", "Synthetic import fixture")));
+        var response =
+                mvc.perform(
+                                post("/api/v1/admin/imports")
+                                        .header("Authorization", "Bearer " + admin)
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .contentType("application/json")
+                                        .content(json.writeValueAsBytes(submission)))
+                        .andExpect(status().isAccepted())
+                        .andReturn()
+                        .getResponse();
+        String job = json.readTree(response.getContentAsString()).get("id").asText();
+        var validated = call(admin, "POST", importPath(job) + "/validate", Map.of(), 200);
+        assertThat(validated.get("status").asText()).isEqualTo("VALIDATED");
+        return job;
+    }
+
+    private static String importPath(String job) {
+        return "/api/v1/admin/imports/" + job;
+    }
+
+    private void assertActiveImportBlocksPublication(
+            String admin,
+            String levelPath,
+            String draft,
+            Map<String, Object> validation,
+            Map<String, Object> publish)
+            throws Exception {
+        String job = validatedImport(admin, draft);
+        var queued = call(admin, "POST", importPath(job) + "/apply", Map.of(), 202);
+        assertThat(queued.get("status").asText()).isEqualTo("QUEUED");
+        assertImportPublicationBlocked(admin, levelPath, validation, publish);
+        var claim = importExecution.claim().orElseThrow();
+        assertThat(claim.jobId()).isEqualTo(UUID.fromString(job));
+        try {
+            var processing = call(admin, "GET", importPath(job), null, 200);
+            assertThat(processing.get("status").asText()).isEqualTo("PROCESSING");
+            assertImportPublicationBlocked(admin, levelPath, validation, publish);
+        } finally {
+            importExecution.fail(claim, "QA08_SYNTHETIC_CLAIM");
+        }
+        var failed = call(admin, "GET", importPath(job), null, 200);
+        assertThat(failed.get("status").asText()).isEqualTo("FAILED");
+        assertThat(failed.get("committedItems").asInt()).isZero();
+        var restored = call(admin, "POST", levelPath + "/publish-validation", validation, 200);
+        assertThat(restored.get("valid").asBoolean()).isTrue();
+        assertThat(restored.get("validationDigest").asText())
+                .isEqualTo(publish.get("validationDigest"));
+    }
+
+    private void assertImportPublicationBlocked(
+            String admin,
+            String levelPath,
+            Map<String, Object> validation,
+            Map<String, Object> publish)
+            throws Exception {
+        var blocked = call(admin, "POST", levelPath + "/publish-validation", validation, 200);
+        assertThat(blocked.get("valid").asBoolean()).isFalse();
+        assertThat(blocked.get("issues").toString()).contains("IMPORT_ACTIVE");
+        call(admin, "POST", levelPath + "/publish", publish, 409);
+        var current = new java.util.HashMap<>(publish);
+        current.put("validationDigest", blocked.get("validationDigest").asText());
+        call(admin, "POST", levelPath + "/publish", current, 422);
+        assertThat(releaseStatus(UUID.fromString((String) publish.get("draftId"))))
+                .isEqualTo("DRAFT");
+    }
+
+    private JsonNode raceImportApplyAndPublish(
+            String admin, String other, String levelPath, String draft, Map<String, Object> body)
+            throws Exception {
+        String job = validatedImport(admin, draft);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var publishing =
+                    pool.submit(
+                            () ->
+                                    postAfterBarrier(
+                                            admin, levelPath + "/publish", body, ready, start));
+            var applying =
+                    pool.submit(
+                            () ->
+                                    postAfterBarrier(
+                                            other, importPath(job) + "/apply", Map.of(), ready, start));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            var publication = publishing.get(130, TimeUnit.SECONDS);
+            var application = applying.get(130, TimeUnit.SECONDS);
+            var persisted = call(admin, "GET", importPath(job), null, 200);
+            assertThat(persisted.get("committedItems").asInt()).isZero();
+            if (application.getStatus() == 202) {
+                assertThat(publication.getStatus()).isEqualTo(409);
+                assertThat(persisted.get("status").asText()).isEqualTo("QUEUED");
+                assertThat(releaseStatus(UUID.fromString(draft))).isEqualTo("DRAFT");
+                call(admin, "POST", importPath(job) + "/cancel", Map.of(), 200);
+                return null;
+            }
+            assertThat(application.getStatus()).isEqualTo(404);
+            assertThat(publication.getStatus()).isEqualTo(200);
+            assertThat(persisted.get("status").asText()).isEqualTo("VALIDATED");
+            assertThat(releaseStatus(UUID.fromString(draft))).isEqualTo("PUBLISHED");
+            assertThat(publicationAuditCount(UUID.fromString(draft))).isEqualTo(1);
+            call(admin, "POST", importPath(job) + "/cancel", Map.of(), 200);
+            return json.readTree(publication.getContentAsString());
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     private void assertFailedActivationRollsBack(
@@ -1055,8 +1184,8 @@ class MediaUploadApiTest {
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
         try {
-            var first = pool.submit(() -> publishAfterBarrier(admin, levelPath, body, ready, start));
-            var second = pool.submit(() -> publishAfterBarrier(other, levelPath, body, ready, start));
+            var first = pool.submit(() -> postAfterBarrier(admin, levelPath + "/publish", body, ready, start));
+            var second = pool.submit(() -> postAfterBarrier(other, levelPath + "/publish", body, ready, start));
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             var a = first.get(130, TimeUnit.SECONDS);
@@ -1084,9 +1213,9 @@ class MediaUploadApiTest {
         }
     }
 
-    private MockHttpServletResponse publishAfterBarrier(
+    private MockHttpServletResponse postAfterBarrier(
             String admin,
-            String levelPath,
+            String path,
             Map<String, Object> body,
             CountDownLatch ready,
             CountDownLatch start)
@@ -1094,7 +1223,7 @@ class MediaUploadApiTest {
         ready.countDown();
         assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
         return mvc.perform(
-                        post(levelPath + "/publish")
+                        post(path)
                                 .header("Authorization", "Bearer " + admin)
                                 .contentType("application/json")
                                 .content(json.writeValueAsBytes(body)))
