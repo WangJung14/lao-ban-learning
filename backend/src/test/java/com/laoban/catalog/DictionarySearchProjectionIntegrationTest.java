@@ -523,8 +523,9 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                 .doesNotContain("visible_catalog_words", "visible_catalog_characters");
         assertThat(capture.sql)
                 .contains(
-                        "max(2 * CASE",
-                        "GROUP BY k.entity_type,k.entity_id,k.revision_no",
+                        "max(rank_key)",
+                        "GROUP BY entity_type,entity_id,revision_no",
+                        "candidates AS (",
                         "scoped_projection AS MATERIALIZED",
                         "CASE WHEN (SELECT managed FROM scoped_projection)")
                 .doesNotContain(
@@ -541,6 +542,18 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                         .get(0)
                         .get("Plan");
         assertThat(membershipScanLoops(plan)).isZero();
+        // Equal normalized needles share the Hanzi channels. A marked/numbered
+        // Pinyin term creates distinct groups; the complete oracle compares their results.
+        var shared = new JdbcDictionaryRepository(capture);
+        shared.search(new CatalogSearch("fixture", null, null, 0, 2, RELEASE_A), "ALL");
+        assertThat(capture.sql).contains("k.channel IN ('HANZI_SIMPLIFIED','HANZI_TRADITIONAL','PINYIN_PLAIN','VI')");
+        var all = shared.search(new CatalogSearch("fixture tie", null, null, 0, 20, RELEASE_A), "ALL");
+        var tail = shared.search(new CatalogSearch("fixture tie", null, null, 2, 1, RELEASE_A), "ALL");
+        assertThat(tail.totalElements()).isEqualTo(all.totalElements());
+        assertThat(tail.items()).containsExactly(all.items().getLast());
+        assertThat(capture.sql).contains("page_bounds AS MATERIALIZED", "tail_offset", "actual_size");
+        assertThat(shared.search(new CatalogSearch("fixture tie", null, null, 99, 1, RELEASE_A), "ALL")
+                .items()).isEmpty();
         var topicPage = new JdbcDictionaryRepository(capture).search(topicQuery, "ALL");
         assertThat(topicPage.items()).extracting(SearchItem::id).containsExactly(STAR, CHARACTER);
         assertThat(capture.sql)

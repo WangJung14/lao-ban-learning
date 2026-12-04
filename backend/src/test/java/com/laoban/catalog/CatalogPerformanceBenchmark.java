@@ -268,6 +268,7 @@ class CatalogPerformanceBenchmark {
         assertThat(json.readTree(send(client, missing).body()).path("totalElements").asLong())
                 .isZero();
         assertBroadPageOracle(client, broad, words);
+        assertSingleLetterOracle(client, single, words, chars);
 
         var plans = new LinkedHashMap<String, JsonNode>();
         for (String term : List.of("needleunique", "common", "a", "absenttokenxyz")) {
@@ -563,6 +564,41 @@ ORDER BY 1 LIMIT 20 OFFSET ?
         System.out.println("R0708_ORACLE " + words + " broad first/deep/last/empty pages passed");
     }
 
+    private void assertSingleLetterOracle(HttpClient client, String path, int words, int chars)
+            throws Exception {
+        int singles = words == 504 ? 180 : chars;
+        long total = (long) words + chars;
+        for (int page : List.of(0, 1, (words + chars) / 40,
+                (words + chars - 1) / 20, (words + chars + 19) / 20)) {
+            var expected = jdbc.queryForList("""
+SELECT id,entity_type,match_type FROM (
+    SELECT md5('r07-word-'||i)::uuid AS id,'WORD' AS entity_type,
+        CASE WHEN i<=? THEN 900 ELSE 700 END AS score,
+        CASE WHEN i<=? THEN 'PINYIN_PLAIN_EXACT' ELSE 'PINYIN_PLAIN_PREFIX' END AS match_type
+    FROM generate_series(1,?::integer) i
+    UNION ALL
+    SELECT md5('r07-char-'||i)::uuid,'CHARACTER',900,'PINYIN_PLAIN_EXACT'
+    FROM generate_series(1,?::integer) i
+) rows ORDER BY score DESC,entity_type DESC,id LIMIT 20 OFFSET ?
+""", singles, singles, words, chars, (long) page * 20);
+            var response = send(client, path + "&size=20&page=" + page);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var result = json.readTree(response.body());
+            assertThat(result.path("totalElements").asLong()).isEqualTo(total);
+            assertThat(result.path("items").size()).isEqualTo(expected.size());
+            for (int i = 0; i < expected.size(); i++) {
+                var item = result.path("items").get(i);
+                var row = expected.get(i);
+                assertThat(item.path("id").asText()).isEqualTo(row.get("id").toString());
+                assertThat(item.path("type").asText()).isEqualTo(row.get("entity_type"));
+                assertThat(item.path("matchType").asText()).isEqualTo(row.get("match_type"));
+                assertThat(item.path("revisionNo").asInt()).isEqualTo(1);
+                assertThat(item.path("releaseId").asText()).isEqualTo(release.toString());
+            }
+        }
+        System.out.println("R0709_ORACLE " + words + " mixed type/rank pages passed");
+    }
+
     private JsonNode explain(String term, int page) throws Exception {
         // Capture the exact SQL and bind values used by the repository; no hand-written proxy plan.
         class Capture extends JdbcTemplate {
@@ -603,6 +639,7 @@ ORDER BY 1 LIMIT 20 OFFSET ?
             summary.put("executionMs", document.path("Execution Time").asDouble());
             summary.put("rightsScanLoops", rightsScanLoops(root));
             summary.put("membershipScanLoops", membershipScanLoops(root));
+            summary.put("keyScanLoops", keyScanLoops(root));
             summary.put("sharedHitBlocks", root.path("Shared Hit Blocks").asLong());
             summary.put("sharedReadBlocks", root.path("Shared Read Blocks").asLong());
             summary.put("tempReadBlocks", root.path("Temp Read Blocks").asLong());
@@ -621,6 +658,8 @@ ORDER BY 1 LIMIT 20 OFFSET ?
             // One scoped release. Empty matches may allow PostgreSQL to skip scope execution.
             assertThat(rightsScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
             assertThat(membershipScanLoops(root)).as(entry.getKey()).isZero();
+            // All benchmark terms are unmarked ASCII; normalized needles are identical.
+            assertThat(keyScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
         }
         return summaries;
     }
@@ -661,6 +700,15 @@ FROM pgstatginindex('dictionary_search_grams_idx')
         for (JsonNode child : node.path("Plans")) {
             collectIndexAccess(child, access);
         }
+    }
+
+    private static long keyScanLoops(JsonNode node) {
+        long loops = "dictionary_search_keys".equals(node.path("Relation Name").asText())
+                ? node.path("Actual Loops").asLong() : 0;
+        for (JsonNode child : node.path("Plans")) {
+            loops += keyScanLoops(child);
+        }
+        return loops;
     }
 
     private static long membershipScanLoops(JsonNode node) {
