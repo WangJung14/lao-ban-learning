@@ -40,8 +40,9 @@ class DictionarySearchProjectionIntegrationTest {
     void backfillsSealedReleasesAndRanksLiteralQueriesWithoutLosingPagesOrRights() {
         try (var db = new PostgreSQLContainer<>("postgres:17-alpine")) {
             db.start();
-            var source = new DriverManagerDataSource(
-                    db.getJdbcUrl(), db.getUsername(), db.getPassword());
+            var source =
+                    new DriverManagerDataSource(
+                            db.getJdbcUrl(), db.getUsername(), db.getPassword());
             var jdbc = new JdbcTemplate(source);
             Flyway.configure()
                     .dataSource(source)
@@ -53,54 +54,85 @@ class DictionarySearchProjectionIntegrationTest {
             // Test-only SQL fixture for the read model, not a substitute for publish API tests.
             new TransactionTemplate(new DataSourceTransactionManager(source))
                     .executeWithoutResult(status -> seedV25(jdbc));
-            Flyway flyway = Flyway.configure()
-                    .dataSource(source)
-                    .locations("classpath:db/migration")
-                    .load();
+            Flyway flyway =
+                    Flyway.configure()
+                            .dataSource(source)
+                            .locations("classpath:db/migration")
+                            .load();
             flyway.migrate();
             flyway.validate();
             assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("27");
-            assertThat(jdbc.queryForObject(
-                    "SELECT count(*) FROM dictionary_search_projections", Long.class))
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM dictionary_search_projections",
+                                    Long.class))
                     .isEqualTo(2L);
-            assertThat(jdbc.queryForObject(
-                    "SELECT word_count FROM dictionary_search_projections WHERE release_id=?",
-                    Long.class, RELEASE_A)).isEqualTo(3L);
-            assertThat(jdbc.queryForObject(
-                    "SELECT character_count FROM dictionary_search_projections WHERE release_id=?",
-                    Long.class, RELEASE_A)).isEqualTo(1L);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT word_count FROM dictionary_search_projections WHERE"
+                                        + " release_id=?",
+                                    Long.class,
+                                    RELEASE_A))
+                    .isEqualTo(3L);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT character_count FROM dictionary_search_projections"
+                                        + " WHERE release_id=?",
+                                    Long.class,
+                                    RELEASE_A))
+                    .isEqualTo(1L);
 
             var catalog = new JdbcCatalogRepository(jdbc);
             assertThat(catalog.search(query("na3r"), "WORD").items())
-                    .singleElement().satisfies(item -> {
-                        assertThat(item.id()).isEqualTo(SHARED);
-                        assertThat(item.releaseId()).isEqualTo(RELEASE_A);
-                        assertThat(item.revisionNo()).isEqualTo(1);
-                        assertThat(item.matchType()).isEqualTo("PINYIN_TONE_EXACT");
-                    });
-            assertThat(catalog.search(
-                    new CatalogSearch("na3r", null, null, 0, 20, RELEASE_B), "WORD").items())
-                    .singleElement().satisfies(item -> assertThat(item.revisionNo()).isEqualTo(2));
+                    .singleElement()
+                    .satisfies(
+                            item -> {
+                                assertThat(item.id()).isEqualTo(SHARED);
+                                assertThat(item.releaseId()).isEqualTo(RELEASE_A);
+                                assertThat(item.revisionNo()).isEqualTo(1);
+                                assertThat(item.matchType()).isEqualTo("PINYIN_TONE_EXACT");
+                            });
+            assertThat(
+                            catalog.search(
+                                            new CatalogSearch("na3r", null, null, 0, 20, RELEASE_B),
+                                            "WORD")
+                                    .items())
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.revisionNo()).isEqualTo(2));
             assertThat(catalog.search(query("哪兒"), "WORD").items())
-                    .singleElement().satisfies(item ->
-                            assertThat(item.matchType()).isEqualTo("HANZI_EXACT"));
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.matchType()).isEqualTo("HANZI_EXACT"));
             assertThat(catalog.search(query("mian4tiao2r"), "WORD").items())
-                    .singleElement().satisfies(item ->
-                            assertThat(item.matchType()).isEqualTo("PINYIN_TONE_EXACT"));
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.matchType()).isEqualTo("PINYIN_TONE_EXACT"));
 
             var prefix = catalog.search(query("xi1"), "ALL");
-            assertThat(prefix.items()).extracting(SearchItem::id)
+            assertThat(prefix.items())
+                    .extracting(SearchItem::id)
                     .containsExactly(MELON, STAR, CHARACTER);
-            assertThat(prefix.items()).extracting(SearchItem::matchType)
-                    .containsExactly("PINYIN_TONE_PREFIX", "PINYIN_PLAIN_PREFIX", "PINYIN_PLAIN_PREFIX");
+            assertThat(prefix.items())
+                    .extracting(SearchItem::matchType)
+                    .containsExactly(
+                            "PINYIN_TONE_PREFIX", "PINYIN_PLAIN_PREFIX", "PINYIN_PLAIN_PREFIX");
             assertThat(catalog.characters(query("synthetic reading")).items())
-                    .singleElement().satisfies(item -> assertThat(item.id()).isEqualTo(CHARACTER));
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.id()).isEqualTo(CHARACTER));
             assertThat(catalog.words(query("na3r")).items())
-                    .singleElement().satisfies(item -> assertThat(item.id()).isEqualTo(SHARED));
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.id()).isEqualTo(SHARED));
 
             // Every matched channel must agree with the pure Java ranking oracle.
-            for (String keyword : List.of("xi1", "xing1", "xìng", "星", "na3r", "哪兒",
-                    "mian4tiao2r", "fixture tie", "synthetic reading")) {
+            for (String keyword :
+                    List.of(
+                            "xi1",
+                            "xing1",
+                            "xìng",
+                            "星",
+                            "na3r",
+                            "哪兒",
+                            "mian4tiao2r",
+                            "fixture tie",
+                            "synthetic reading")) {
                 var items = catalog.search(query(keyword), "ALL").items();
                 for (var item : items) {
                     List<String> meanings = new ArrayList<>();
@@ -109,17 +141,24 @@ class DictionarySearchProjectionIntegrationTest {
                         meanings.add("Synthetic reading");
                         meanings.add("Alternate reading");
                     }
-                    var expected = DictionaryRanking.match(
-                            keyword, item.hanzi(), item.traditional(), item.pinyin(), meanings);
-                    assertThat(item.matchType()).as("keyword %s, entity %s", keyword, item.id())
+                    var expected =
+                            DictionaryRanking.match(
+                                    keyword,
+                                    item.hanzi(),
+                                    item.traditional(),
+                                    item.pinyin(),
+                                    meanings);
+                    assertThat(item.matchType())
+                            .as("keyword %s, entity %s", keyword, item.id())
                             .isEqualTo(expected.type());
                 }
             }
 
             List<UUID> pageIds = new ArrayList<>();
             for (int page = 0; page < 4; page++) {
-                var result = catalog.search(
-                        new CatalogSearch("fixture tie", null, null, page, 1), "WORD");
+                var result =
+                        catalog.search(
+                                new CatalogSearch("fixture tie", null, null, page, 1), "WORD");
                 assertThat(result.totalElements()).isEqualTo(4);
                 assertThat(result.totalPages()).isEqualTo(4);
                 assertThat(result.items()).hasSize(1);
@@ -127,34 +166,50 @@ class DictionarySearchProjectionIntegrationTest {
             }
             assertThat(pageIds).containsExactlyInAnyOrder(SHARED, STAR, MELON, NOODLES);
             assertThat(pageIds.getLast()).isEqualTo(NOODLES);
-            var beyond = catalog.search(
-                    new CatalogSearch("fixture tie", null, null, 10, 1), "WORD");
+            var beyond =
+                    catalog.search(new CatalogSearch("fixture tie", null, null, 10, 1), "WORD");
             assertThat(beyond.items()).isEmpty();
             assertThat(beyond.totalElements()).isEqualTo(4);
             for (String literal : List.of("%", "_", "' OR 1=1 --", "not-a-fixture")) {
                 assertThat(catalog.search(query(literal), "ALL").totalElements()).isZero();
             }
 
-            assertThatThrownBy(() -> jdbc.update(
-                    "UPDATE dictionary_search_keys SET key_value='tampered' WHERE release_id=?",
-                    RELEASE_A)).isInstanceOf(DataAccessException.class);
-            assertThatThrownBy(() -> jdbc.update(
-                    "DELETE FROM dictionary_search_projections WHERE release_id=?", RELEASE_A))
+            assertThatThrownBy(
+                            () ->
+                                    jdbc.update(
+                                            "UPDATE dictionary_search_keys SET key_value='tampered'"
+                                                + " WHERE release_id=?",
+                                            RELEASE_A))
                     .isInstanceOf(DataAccessException.class);
-            assertThatThrownBy(() -> jdbc.update(
-                    """
+            assertThatThrownBy(
+                            () ->
+                                    jdbc.update(
+                                            "DELETE FROM dictionary_search_projections WHERE"
+                                                + " release_id=?",
+                                            RELEASE_A))
+                    .isInstanceOf(DataAccessException.class);
+            assertThatThrownBy(
+                            () ->
+                                    jdbc.update(
+                                            """
 INSERT INTO dictionary_search_keys(release_id,normalizer_version,entity_type,entity_id,revision_no,key_no,channel,key_value)
 VALUES (?,2,'WORD',?,1,999,'VI','tampered')
 """,
-                    RELEASE_A, SHARED)).isInstanceOf(DataAccessException.class);
+                                            RELEASE_A,
+                                            SHARED))
+                    .isInstanceOf(DataAccessException.class);
 
             // Text rights change is live authorization; immutable keys do not grant access.
             rights(jdbc, RELEASE_A, "RESTRICTED");
             assertThat(catalog.search(query("xi1"), "ALL").items()).isEmpty();
             assertThat(catalog.search(query("na3r"), "WORD").items())
-                    .singleElement().satisfies(item -> assertThat(item.releaseId()).isEqualTo(RELEASE_B));
-            assertThatThrownBy(() -> catalog.search(
-                    new CatalogSearch("na3r", null, null, 0, 20, RELEASE_A), "WORD"))
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.releaseId()).isEqualTo(RELEASE_B));
+            assertThatThrownBy(
+                            () ->
+                                    catalog.search(
+                                            new CatalogSearch("na3r", null, null, 0, 20, RELEASE_A),
+                                            "WORD"))
                     .isInstanceOf(ReleaseException.class);
         }
     }
@@ -169,8 +224,10 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
 INSERT INTO identity_users(id,email,password_hash,role,status,email_verified_at)
 VALUES (?,?,'fixture','ADMIN','ACTIVE',now())
 """,
-                ACTOR, ACTOR + "@example.test");
-        jdbc.update("INSERT INTO curriculums(id,name,version) VALUES (?,'Synthetic search','1')",
+                ACTOR,
+                ACTOR + "@example.test");
+        jdbc.update(
+                "INSERT INTO curriculums(id,name,version) VALUES (?,'Synthetic search','1')",
                 CURRICULUM);
         jdbc.update("INSERT INTO characters(id,hanzi) VALUES (?,'星')", CHARACTER);
         jdbc.update(
@@ -178,7 +235,8 @@ VALUES (?,?,'fixture','ADMIN','ACTIVE',now())
 INSERT INTO character_revisions(character_id,revision_no,readings,meaning_vi,created_by)
 VALUES (?,1,'[{"pinyin":"xīng","meaningVi":"Synthetic reading"},{"pinyin":"xìng","meaningVi":"Alternate reading"}]'::jsonb,'Fixture star character',?)
 """,
-                CHARACTER, ACTOR);
+                CHARACTER,
+                ACTOR);
 
         for (UUID id : List.of(SHARED, STAR, MELON, NOODLES)) {
             jdbc.update("INSERT INTO words(id) VALUES (?)", id);
@@ -193,15 +251,19 @@ VALUES (?,1,'[{"pinyin":"xīng","meaningVi":"Synthetic reading"},{"pinyin":"xìn
 INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading)
 VALUES (?,1,0,?,1,'xīng')
 """,
-                STAR, CHARACTER);
+                STAR,
+                CHARACTER);
 
         startRelease(jdbc, LEVEL_A, RELEASE_A, 1);
         member(jdbc, RELEASE_A, SHARED, 1);
         member(jdbc, RELEASE_A, STAR, 1);
         member(jdbc, RELEASE_A, MELON, 1);
         jdbc.update(
-                "INSERT INTO release_character_revisions(release_id,character_id,character_revision_no) VALUES (?,?,1)",
-                RELEASE_A, CHARACTER);
+                "INSERT INTO"
+                    + " release_character_revisions(release_id,character_id,character_revision_no)"
+                    + " VALUES (?,?,1)",
+                RELEASE_A,
+                CHARACTER);
         sealAndActivate(jdbc, RELEASE_A, 3, 1, 1);
 
         startRelease(jdbc, LEVEL_B, RELEASE_B, 2);
@@ -210,47 +272,83 @@ VALUES (?,1,0,?,1,'xīng')
         sealAndActivate(jdbc, RELEASE_B, 2, 0, 0);
     }
 
-    private static void revision(JdbcTemplate jdbc, UUID id, int version,
-            String hanzi, String traditional, String pinyin, String meaning) {
+    private static void revision(
+            JdbcTemplate jdbc,
+            UUID id,
+            int version,
+            String hanzi,
+            String traditional,
+            String pinyin,
+            String meaning) {
         jdbc.update(
                 """
 INSERT INTO word_revisions(word_id,revision_no,hanzi,traditional,pinyin,meaning_vi,search_hanzi,search_pinyin,search_meaning)
 VALUES (?,?,?,?,?,?,?,?,?)
 """,
-                id, version, hanzi, traditional, pinyin, meaning, hanzi, pinyin, meaning);
+                id,
+                version,
+                hanzi,
+                traditional,
+                pinyin,
+                meaning,
+                hanzi,
+                pinyin,
+                meaning);
     }
 
     private static void startRelease(JdbcTemplate jdbc, UUID level, UUID release, int order) {
         jdbc.update(
-                "INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES (?,?,?,'',?)",
-                level, CURRICULUM, "Fixture " + order, order);
+                "INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES"
+                    + " (?,?,?,'',?)",
+                level,
+                CURRICULUM,
+                "Fixture " + order,
+                order);
         jdbc.update(
-                "INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,'fixture-1','DRAFT')",
-                release, level);
+                "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
+                    + " (?,?,'fixture-1','DRAFT')",
+                release,
+                level);
         jdbc.update(
-                "INSERT INTO content_level_drafts(release_id,level_id,name,description,sort_order) VALUES (?,?,?,'',?)",
-                release, level, "Fixture " + order, order);
+                "INSERT INTO content_level_drafts(release_id,level_id,name,description,sort_order)"
+                    + " VALUES (?,?,?,'',?)",
+                release,
+                level,
+                "Fixture " + order,
+                order);
         jdbc.update(
                 """
 INSERT INTO published_level_snapshots(release_id,level_id,curriculum_id,name,description,sort_order)
 VALUES (?,?,?,?,'',?)
 """,
-                release, level, CURRICULUM, "Fixture " + order, order);
+                release,
+                level,
+                CURRICULUM,
+                "Fixture " + order,
+                order);
     }
 
     private static void member(JdbcTemplate jdbc, UUID release, UUID word, int revision) {
-        jdbc.update("INSERT INTO release_words(release_id,word_id,revision_no) VALUES (?,?,?)",
-                release, word, revision);
+        jdbc.update(
+                "INSERT INTO release_words(release_id,word_id,revision_no) VALUES (?,?,?)",
+                release,
+                word,
+                revision);
     }
 
-    private static void sealAndActivate(JdbcTemplate jdbc, UUID release,
-            int words, int characters, int links) {
+    private static void sealAndActivate(
+            JdbcTemplate jdbc, UUID release, int words, int characters, int links) {
         jdbc.update(
                 """
 INSERT INTO catalog_release_seals(release_id,schema_version,content_digest,policy_version,kind,sealed_by,word_count,character_count,link_count)
 VALUES (?,1,?,1,'MANAGED',?,?,?,?)
 """,
-                release, DIGEST, ACTOR, words, characters, links);
+                release,
+                DIGEST,
+                ACTOR,
+                words,
+                characters,
+                links);
         jdbc.update("UPDATE content_level_drafts SET closed_at=now() WHERE release_id=?", release);
         rights(jdbc, release, "CLEARED");
         jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?", release);
@@ -262,6 +360,10 @@ VALUES (?,1,?,1,'MANAGED',?,?,?,?)
 INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,evidence_reference,reason,actor_id)
 VALUES (?,?,?,?,'synthetic fixture','test',?)
 """,
-                UUID.randomUUID(), release, DIGEST, status, ACTOR);
+                UUID.randomUUID(),
+                release,
+                DIGEST,
+                status,
+                ACTOR);
     }
 }

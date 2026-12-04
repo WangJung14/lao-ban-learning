@@ -771,13 +771,15 @@ class MediaUploadApiTest {
         assertThat(first.get("release").get("id").asText()).isEqualTo(firstDraft);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT word_count FROM dictionary_search_projections WHERE release_id=?",
+                                "SELECT word_count FROM dictionary_search_projections WHERE"
+                                    + " release_id=?",
                                 Long.class,
                                 UUID.fromString(firstDraft)))
                 .isEqualTo(1L);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT character_count FROM dictionary_search_projections WHERE release_id=?",
+                                "SELECT character_count FROM dictionary_search_projections WHERE"
+                                    + " release_id=?",
                                 Long.class,
                                 UUID.fromString(firstDraft)))
                 .isEqualTo(1L);
@@ -1249,13 +1251,15 @@ class MediaUploadApiTest {
                     .isEqualTo(1);
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT count(*) FROM dictionary_search_projections WHERE release_id=?",
+                                    "SELECT count(*) FROM dictionary_search_projections WHERE"
+                                        + " release_id=?",
                                     Long.class,
                                     target))
                     .isZero();
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT count(*) FROM dictionary_search_keys WHERE release_id=?",
+                                    "SELECT count(*) FROM dictionary_search_keys WHERE"
+                                        + " release_id=?",
                                     Long.class,
                                     target))
                     .isZero();
