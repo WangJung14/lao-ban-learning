@@ -1,0 +1,51 @@
+# 11. Independent Audit of Task 08.08 Test Matrix (T0801 – T0830)
+
+- **Audited Commit SHA:** `6e9b50b75e5d0e4166f30eecc1a64f6579fc52b4`
+- **Phạm vi:** Đánh giá độc lập toàn bộ 30 test case (`T0801` – `T0830`) từ `docs/qa/TASK_08_TEST_PLAN.md` và đối chiếu với `docs/qa/TASK_08_08_ACCEPTANCE.md`, mã nguồn test thực tế và kết quả thực thi trực tiếp `mvn -B clean verify` (151/151 PASS) + Data Pipeline `unittest` (166/166 PASS) trên Windows 11.
+- **Nguyên tắc:** Phân biệt rạch ròi giữa *test đã viết*, *test đã thực thi*, *test chạy thành công* và *nghiệp vụ đã nghiệm thu hoàn chỉnh*. Không đánh `PASS` cho test case chỉ bao phủ một phần yêu cầu.
+
+---
+
+## 1. Bảng ma trận T0801 – T0830
+
+| Test ID | Requirement | Test Source | Executed | Result | Evidence | Gap |
+|---|---|---|---|---|---|---|
+| **T0801** | BR-08-001, 005 | `MediaUploadApiTest.publishConcurrently` | YES | **PARTIAL** | `mvn -B clean verify` PASS (`8.472s`): 2 admin chạy song song sau `CountDownLatch`, 1 trả 200, 1 trả 409, đúng 1 active release, 1 audit log. | Start barrier không bảo đảm 2 transaction chồng lấn tại điểm khóa trên mọi CPU schedule (`QA08-003`). |
+| **T0802** | BR-08-002, 003 | `MediaUploadApiTest:827-845` | YES | **PARTIAL** | Đổi tên level trên draft 2 -> public vẫn trả `"Original level"`, draft-only char/media trả 404. | Mới test đổi tên level; chưa test độc lập sửa word, sửa topic và sửa character trên draft sau khi publish. |
+| **T0803** | BR-08-002, 016 | `MediaUploadApiTest.assertFailedActivationRollsBack` | YES | **PASS** | Trigger `qa08_reject_activation` xác minh release cũ đã `RETIRED` bên trong transaction rồi ném lỗi -> rollback toàn bộ: release cũ vẫn `PUBLISHED` & public visible, target vẫn `DRAFT`, 0 seal, 0 snapshot, draft vẫn mở, 0 audit log. | Không có gap nghiêm trọng; thiết kế test chất lượng cao. |
+| **T0804** | BR-08-005 | `ReleaseValidationTest`, `ReleaseValidationServiceTest`, `MediaUploadApiTest:994-1030` | YES | **PARTIAL** | Stale draft version, stale validation digest và stale asset version đều bị chặn 409. | Chưa test ma trận đồng thời giữa thay đổi asset rights/review và publish (`QA08-003`). |
+| **T0805** | BR-08-006, 007 | `ReleaseValidationTest`, `MediaUploadApiTest:753-787` | YES | **PASS** | Unit test chặn thiếu position, position âm, xung đột character revision; giữ nguyên 2 positions cho ký tự lặp (`妈妈`, `龦龦`). | Có thể bổ sung E2E cho conflict character revision trên DB thật. |
+| **T0806** | BR-08-009 | `ReleaseValidationTest`, `MediaUploadApiTest:1003-1025` | YES | **PARTIAL** | Unit test chặn text rights null, media `PENDING`, checksum fail; E2E xác minh thiếu text rights -> `valid=false`. | Chưa có E2E tường minh cho publish trả 422 khi thiếu default audio hoặc thiếu stroke data. |
+| **T0807** | BR-08-009 | `ReleaseValidationTest.digestBindsMutableReviewStateSeparatelyFromImmutableContent` | YES | **PARTIAL** | Unit test chứng minh digest tách biệt; E2E đổi version label làm cũ digest. | Chưa có E2E tường minh: cấp rights cho digest cũ -> sửa nội dung từ vựng -> thử dùng lại rights cũ phải bị chặn. |
+| **T0808** | BR-08-011 | `MediaUploadApiTest:852-873` | YES | **PASS** | Publish 2 release, rollback về release 1 -> public trả lại `"Original level"`, đúng 1 release `PUBLISHED`. | Nên thêm assertion xác minh audit log `RELEASE_ROLLED_BACK` và trạng thái draft hiện tại không bị sửa. |
+| **T0809** | BR-08-011 | `MediaUploadApiTest:890-901` | YES | **PARTIAL** | Rollback về release có audio bị `RESTRICTED` bị từ chối 422. | Thiếu test rollback sang release thuộc level khác (foreign level) và rollback khi file bytes bị mất trên đĩa. |
+| **T0810** | BR-08-001, 005 | `MediaUploadApiTest.assertActiveImportBlocksPublication`, `raceImportApplyAndPublish` | YES | **PARTIAL** | Đã test `QUEUED`, `PROCESSING` chặn publish (409/422) và race `apply` vs `publish` (loại trừ 202/409 hoặc 200/404, `committedItems=0`). | **Chưa test worker `execute()` thực sự chạy ghi từ vựng chồng lấn với `publish()`** (đã cố tình gọi `importExecution.fail(...)`) (`QA08-003`). |
+| **T0811** | BR-08-002 | `CatalogReleaseFoundationMigrationTest`, `MediaUploadApiTest:823-826` | YES | **PASS** | Nâng cấp V20 có `content_import_jobs` FK -> V24 giữ nguyên lịch sử, chặn mở 2 draft; tạo draft mới kế thừa snapshot. | Không có gap lớn. |
+| **T0812** | BR-08-014 | `DatabaseMigrationCompatibilityTest`, `CatalogTest` | YES | **PARTIAL** | Fresh migration V1–V24, V20 upgrade và 5 route cũ đều PASS. | `LevelServiceImpl.draft()` vẫn cho phép adopt legacy demo draft (`QA08-002`). |
+| **T0813** | BR-08-003, 009 | `MediaUploadApiTest:768-769,911-914` | YES | **PARTIAL** | Draft bị ẩn, text rights `RESTRICTED` ẩn toàn bộ word/character/media. | Chưa có fixture test tường minh cho một unknown legacy `PUBLISHED` release (không phải demo UUID) phải bị ẩn hoàn toàn. |
+| **T0814** | BR-08-004, 014 | `MediaUploadApiTest:778-787,850-851` | YES | **PARTIAL** | Scoped detail dùng đúng `releaseId`, retired `releaseId` trả 404. | Chưa test cùng 1 `wordId` nằm trên 2 level với 2 revision khác nhau -> search rồi đọc scoped detail theo từng release. |
+| **T0815** | BR-08-007, 008 | `MediaUploadApiTest:763-787`, `ReleaseValidationTest` | YES | **PARTIAL** | Repeated Han (`龦龦`) giữ đúng 2 positions; optional fields null/`[]`. | Chưa test E2E cho polyphone (`银行`/`行走`) và erhua (`哪儿`/`面条儿`). |
+| **T0816** | BR-08-012 | `DictionaryRankingTest`, `MediaUploadApiTest:801-806` | YES | **PARTIAL** | Unit test kiểm tra `lu:4`, `lv`, `lu`, `綠`, `xanh la`, `xue2xi2`, `xuexi`; E2E test `chang2chang2`. | Lỗi numbered Pinyin với erhua (`na3r`, `mian4tiao2r`) và `PINYIN_TONE_PREFIX` không theo ranh giới âm tiết (`QA08-005`). |
+| **T0817** | BR-08-012, 013 | `MediaUploadApiTest.assertInvalidDictionaryRequests`, `DictionaryRankingTest` | YES | **PARTIAL** | Đã test keyword rỗng, type sai, size 101, page -1, UUID lỗi (400), unknown levelId (200 empty). | Chưa test HTTP E2E với SQL wildcards (`%`, `_`), SQL injection (`' OR 1=1 --`) và control chars (`\u0000`) (`QA08-010`). |
+| **T0818** | BR-08-012, 013 | *Chưa có test* | NO | **NOT_TESTED** | Không có test trong codebase. | Thiếu test 3 trang đồng điểm (deterministic tie-break) và cross-release dedup count (`QA08-010`). |
+| **T0819** | BR-08-003, 006 | `MediaUploadApiTest:785-800` | YES | **PARTIAL** | Đã test reverse words trả đủ 2 occurrences, lọc theo `releaseId` + `topicId`. | Chưa test cross-revision dedup cho cùng character trên 2 release khác nhau. |
+| **T0820** | BR-08-010 | `MediaUploadApiTest:807-822` | YES | **PASS** | Trả đúng bytes, `audio/mpeg`, `ETag`, và `304 Not Modified` khi `If-None-Match` khớp. | Đạt đầy đủ. |
+| **T0821** | BR-08-010 | `MediaUploadApiTest:768,886,914,934` | YES | **PARTIAL** | Draft-only, revoked (`RESTRICTED`), unknown conditional GET đều trả 404. | Chưa có test HTTP riêng cho `ARCHIVED`, `REJECTED`, `PENDING`, `RETIRED`-only asset (`QA08-010`). |
+| **T0822** | BR-08-010 | `MediaUploadApiTest.assertUnavailableMediaDoesNotReturn304` | YES | **PASS** | Di chuyển file audio -> GET thường và conditional GET đều trả 503 (không trả 304), word detail vẫn 200 OK; khôi phục file -> 200 OK. | Đạt đầy đủ. |
+| **T0823** | BR-08-015 | `MediaUploadApiTest:993,1031`, `CatalogProductionTest` | YES | **PARTIAL** | USER bị 403 trên `/version` và `/publish`; `CatalogProductionTest` PASS. | Thiếu test token của ADMIN đã inactive/soft-deleted và test profile production chặn các admin release routes mới (`QA08-010`). |
+| **T0824** | BR-08-016 | `MediaUploadApiTest:1231,1286` | YES | **PARTIAL** | Xác minh 0 audit khi activation fail, đúng 1 audit khi concurrent publish. | Chưa assert chi tiết `actor_id`, `reason`, payload không lộ secret/path trong bảng `content_audit_logs`. |
+| **T0825** | BR-08-002, 009 | `MediaUploadApiTest.assertPublishedSnapshotImmutable`, `CatalogReleaseFoundationMigrationTest` | YES | **PARTIAL** | Chặn direct `DELETE` trên 6 bảng snapshot/sealed; migration test chặn `UPDATE` trên `published_level_snapshots` & `release_distribution_decisions`. | Chưa test direct `INSERT`/`UPDATE` (đổi `release_id`) trên toàn bộ 6 bảng, và chưa bị chặn `DELETE catalog_releases` hoặc `UPDATE closed_at` trên unsealed draft (`QA08-009`, `QA08-010`). |
+| **T0826** | BR-08-018 | `scripts/benchmark_catalog.py` (harness only) | NO | **NOT_TESTED** | Chưa có fixture 504/10k/50k hoặc kết quả chạy thực tế. | Chưa đo p50/p95/p99, SQL count, `EXPLAIN ANALYZE`; kiến trúc search hiện tải tới 100k row vào JVM (`QA08-001`). |
+| **T0827** | BR-08-018 | `data-pipeline/tests/test_character_verification.py` (unit only) | YES (unit) | **PARTIAL** | 166/166 pipeline unit tests PASS (bao gồm `test_batch_lookup_is_bounded_and_fresh`). | Chưa đo thực tế before/after số HTTP request & thời gian với drift/hash injection trên tập 504 từ / 300 chữ (`QA08-004`). |
+| **T0828** | BR-08-017 | `contracts/schemas/content-package-manifest.schema.json` | YES (static) | **PASS** *(08.07 contract only)* | JSON Schema Draft 2020-12 hợp lệ, chặn traversal, không có runtime endpoint (runtime chuyển 08B -> `OUT_OF_SCOPE`). | Chưa có automated golden/invalid manifest schema test (chấp nhận ở mức design-only). |
+| **T0829** | BR-08-008, 014 | `ContentApiContractTest` | YES | **PARTIAL** | 100% route parity giữa OpenAPI, Controllers và Postman; 0 broken `$ref`, 0 duplicate `operationId`. | Chưa có kiểm tra runtime JSON payload theo OpenAPI component schema (`QA08-012`). |
+| **T0830** | BR-08-002, 007 | *Operator-local UAT* | NO | **NOT_TESTED** | Không chạm database thật trong quá trình audit. | Chưa thực hiện nâng cấp V20 -> V24 trên bản sao dữ liệu thật HSK1 và đối chiếu bảo toàn baseline (504 từ, 461 native + 43 TTS = 504 audio, 300 chữ, 828 links) (`QA08-004`). |
+
+---
+
+## 2. Tổng kết Ma trận T0801 – T0830
+
+- **PASS:** 7 (`T0803`, `T0805`, `T0808`, `T0811`, `T0820`, `T0822`, `T0828` [contract only])
+- **PARTIAL:** 20 (`T0801`, `T0802`, `T0804`, `T0806`, `T0807`, `T0809`, `T0810`, `T0812`, `T0813`, `T0814`, `T0815`, `T0816`, `T0817`, `T0819`, `T0821`, `T0823`, `T0824`, `T0825`, `T0827`, `T0829`)
+- **NOT_TESTED:** 3 (`T0818`, `T0826`, `T0830`)
+- **FAIL:** 0 (không có bài test nào chạy bị đỏ, nhưng có 4 Merge Blockers do lỗ hổng thiết kế, sai nghiệp vụ D3 và thiếu bằng chứng nghiệm thu bắt buộc).
