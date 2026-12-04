@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -555,30 +556,86 @@ FROM pgstatginindex('dictionary_search_grams_idx')
         return loops;
     }
 
-    private Map<String, Object> measureAdminHistory() {
-        // History-only fixture, not a publish workflow test.
+    private Map<String, Object> measureAdminHistory() throws Exception {
+        // Preserve baseline fixture: one populated managed release, 99 empty legacy rows.
         for (int i = 0; i < 99; i++) {
-            UUID id = UUID.randomUUID();
             jdbc.update(
-                    "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                            + " (?,?,?,'RETIRED')",
-                    id,
-                    level,
-                    "history-" + i);
+                    "INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED')",
+                    UUID.randomUUID(), level, "history-" + i);
         }
         var result = new LinkedHashMap<String, Object>();
-        var repository = new JdbcReleaseCommandRepository(jdbc);
-        for (int size : List.of(1, 20, 100)) {
-            resetStats();
-            long start = System.nanoTime();
-            var page = repository.list(level, 0, size);
-            long nanos = System.nanoTime() - start;
-            assertThat(page.items()).hasSize(size);
-            assertThat(page.totalElements()).isEqualTo(100);
-            result.put(
-                    String.valueOf(size),
-                    Map.of("sqlCalls", selectCalls(), "elapsedMs", nanos / 1e6));
+        result.putAll(historyMeasurements("baseline-shape"));
+        // Additional mixed history: 10 legacy releases with 10 real pinned members each.
+        // No live rights/media fabricated; production-like mixed media covered by HTTP regression.
+        jdbc.update("""
+INSERT INTO release_words(release_id,word_id,revision_no)
+SELECT h.id,w.word_id,w.revision_no
+FROM (SELECT id FROM catalog_releases WHERE level_id=? AND status='RETIRED' ORDER BY id LIMIT 10) h
+CROSS JOIN (SELECT word_id,revision_no FROM release_words WHERE release_id=? ORDER BY word_id LIMIT 10) w
+""", level, release);
+        jdbc.execute("ANALYZE");
+        result.put("mixedHistory", historyMeasurements("mixed-history"));
+        return result;
+    }
+
+    private Map<String, Object> historyMeasurements(String fixture) throws Exception {
+        class Capture extends JdbcTemplate {
+            String sql;
+            Object[] bindings;
+
+            Capture() {
+                super(source);
+            }
+
+            @Override
+            public <T> List<T> query(String statement, RowMapper<T> mapper, Object... args) {
+                sql = statement;
+                bindings = args.clone();
+                return super.query(statement, mapper, args);
+            }
         }
+        var capture = new Capture();
+        var repository = new JdbcReleaseCommandRepository(capture);
+        var result = new LinkedHashMap<String, Object>();
+        for (int size : List.of(1, 20, 100)) {
+            var expected = repository.list(level, 0, size);
+            assertThat(expected.items()).hasSize(size);
+            assertThat(expected.totalElements()).isEqualTo(100);
+            assertThat(capture.sql).contains("unsealed_members AS MATERIALIZED");
+            var plan = json.readTree(jdbc.queryForObject(
+                    "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.sql,
+                    String.class, capture.bindings));
+            var times = new ArrayList<Long>();
+            long calls = 0;
+            for (int sample = 0; sample < 5; sample++) {
+                resetStats();
+                long start = System.nanoTime();
+                var page = repository.list(level, 0, size);
+                times.add(System.nanoTime() - start);
+                long queries = selectCalls();
+                assertThat(queries).isEqualTo(1);
+                calls += queries;
+                assertThat(page).isEqualTo(expected);
+            }
+            times.sort(Long::compareTo);
+            var root = plan.get(0).get("Plan");
+            var summary = new LinkedHashMap<String, Object>();
+            summary.put("fixture", fixture);
+            summary.put("pageSize", size);
+            summary.put("samples", times.size());
+            summary.put("sqlCalls", calls / times.size());
+            summary.put("elapsedMs", percentile(times, 0.5));
+            summary.put("p95Ms", percentile(times, 0.95));
+            summary.put("planExecutionMs", plan.get(0).path("Execution Time").asDouble());
+            summary.put("sharedHitBlocks", root.path("Shared Hit Blocks").asLong());
+            summary.put("tempWrittenBlocks", root.path("Temp Written Blocks").asLong());
+            System.out.println("R0705_HISTORY " + fixture + " " + json.writeValueAsString(summary));
+            summary.put("plan", plan);
+            result.put(String.valueOf(size), summary);
+        }
+        var empty = repository.list(level, 100, 100);
+        assertThat(empty.items()).isEmpty();
+        assertThat(empty.totalElements()).isEqualTo(100);
         return result;
     }
 
