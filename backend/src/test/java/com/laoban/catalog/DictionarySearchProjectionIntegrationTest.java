@@ -241,8 +241,16 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
     }
 
     private record OracleRow(
-            String type, UUID id, UUID release, UUID level, int order, int revision,
-            String hanzi, String traditional, List<String> pinyin, List<String> meanings,
+            String type,
+            UUID id,
+            UUID release,
+            UUID level,
+            int order,
+            int revision,
+            String hanzi,
+            String traditional,
+            List<String> pinyin,
+            List<String> meanings,
             boolean inTopic) {}
 
     private record OracleHit(OracleRow row, DictionaryRanking.Match match) {}
@@ -251,65 +259,164 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
         // Independent full fixture universe: compute winners BEFORE pagination, not just
         // match labels for SQL-returned rows. Include duplicate script and reading hits,
         // competing release scores, and topic filters that must precede global dedup.
-        var rows = List.of(
-                new OracleRow("WORD", SHARED, RELEASE_A, LEVEL_A, 1, 1,
-                        "哪儿", "哪兒", List.of("nǎr"), List.of("Fixture tie alpha"), false),
-                new OracleRow("WORD", SHARED, RELEASE_B, LEVEL_B, 2, 2,
-                        "哪儿", "哪兒", List.of("nǎr"), List.of("alpha Fixture tie beta"), false),
-                new OracleRow("WORD", STAR, RELEASE_A, LEVEL_A, 1, 1,
-                        "星", "星", List.of("xīng"), List.of("Fixture tie star"), true),
-                new OracleRow("WORD", MELON, RELEASE_A, LEVEL_A, 1, 1,
-                        "西瓜", "", List.of("xī guā"), List.of("Fixture tie melon"), false),
-                new OracleRow("WORD", NOODLES, RELEASE_B, LEVEL_B, 2, 1,
-                        "面条儿", "麵條兒", List.of("miàn tiáor"), List.of("Fixture tie noodles"), false),
-                new OracleRow("CHARACTER", CHARACTER, RELEASE_A, LEVEL_A, 1, 1,
-                        "星", "", List.of("xīng", "xìng"),
-                        List.of("Fixture star character", "Synthetic reading", "Alternate reading"), true));
-        Comparator<OracleHit> winner = Comparator
-                .comparingInt((OracleHit hit) -> hit.match().score()).reversed()
-                .thenComparing(hit -> hit.match().simplified(), Comparator.reverseOrder())
-                .thenComparingInt(hit -> hit.row().order())
-                .thenComparing(hit -> hit.row().level().toString())
-                .thenComparing(hit -> hit.row().release().toString());
-        Comparator<OracleHit> pageOrder = Comparator
-                .comparingInt((OracleHit hit) -> hit.match().score()).reversed()
-                .thenComparing(hit -> hit.match().simplified(), Comparator.reverseOrder())
-                .thenComparing(hit -> hit.row().type(), Comparator.reverseOrder())
-                .thenComparingInt(hit -> hit.row().order())
-                .thenComparing(hit -> hit.row().level().toString())
-                .thenComparing(hit -> hit.row().id().toString());
+        var rows =
+                List.of(
+                        new OracleRow(
+                                "WORD",
+                                SHARED,
+                                RELEASE_A,
+                                LEVEL_A,
+                                1,
+                                1,
+                                "哪儿",
+                                "哪兒",
+                                List.of("nǎr"),
+                                List.of("Fixture tie alpha"),
+                                false),
+                        new OracleRow(
+                                "WORD",
+                                SHARED,
+                                RELEASE_B,
+                                LEVEL_B,
+                                2,
+                                2,
+                                "哪儿",
+                                "哪兒",
+                                List.of("nǎr"),
+                                List.of("alpha Fixture tie beta"),
+                                false),
+                        new OracleRow(
+                                "WORD",
+                                STAR,
+                                RELEASE_A,
+                                LEVEL_A,
+                                1,
+                                1,
+                                "星",
+                                "星",
+                                List.of("xīng"),
+                                List.of("Fixture tie star"),
+                                true),
+                        new OracleRow(
+                                "WORD",
+                                MELON,
+                                RELEASE_A,
+                                LEVEL_A,
+                                1,
+                                1,
+                                "西瓜",
+                                "",
+                                List.of("xī guā"),
+                                List.of("Fixture tie melon"),
+                                false),
+                        new OracleRow(
+                                "WORD",
+                                NOODLES,
+                                RELEASE_B,
+                                LEVEL_B,
+                                2,
+                                1,
+                                "面条儿",
+                                "麵條兒",
+                                List.of("miàn tiáor"),
+                                List.of("Fixture tie noodles"),
+                                false),
+                        new OracleRow(
+                                "CHARACTER",
+                                CHARACTER,
+                                RELEASE_A,
+                                LEVEL_A,
+                                1,
+                                1,
+                                "星",
+                                "",
+                                List.of("xīng", "xìng"),
+                                List.of(
+                                        "Fixture star character",
+                                        "Synthetic reading",
+                                        "Alternate reading"),
+                                true));
+        Comparator<OracleHit> winner =
+                Comparator.comparingInt((OracleHit hit) -> hit.match().score())
+                        .reversed()
+                        .thenComparing(hit -> hit.match().simplified(), Comparator.reverseOrder())
+                        .thenComparingInt(hit -> hit.row().order())
+                        .thenComparing(hit -> hit.row().level().toString())
+                        .thenComparing(hit -> hit.row().release().toString());
+        Comparator<OracleHit> pageOrder =
+                Comparator.comparingInt((OracleHit hit) -> hit.match().score())
+                        .reversed()
+                        .thenComparing(hit -> hit.match().simplified(), Comparator.reverseOrder())
+                        .thenComparing(hit -> hit.row().type(), Comparator.reverseOrder())
+                        .thenComparingInt(hit -> hit.row().order())
+                        .thenComparing(hit -> hit.row().level().toString())
+                        .thenComparing(hit -> hit.row().id().toString());
         record Scope(UUID release, UUID level, UUID topic) {}
-        var scopes = List.of(new Scope(null, null, null),
-                new Scope(RELEASE_A, null, null), new Scope(RELEASE_B, null, null),
-                new Scope(null, LEVEL_A, TOPIC_A), new Scope(RELEASE_A, LEVEL_B, null));
-        for (String keyword : List.of("星", "xi1", "xing", "xìng", "na3r", "哪兒",
-                "儿", "mian4tiao2r", "fixture tie", "alpha", "synthetic reading",
-                "reading", "not-a-fixture", "%")) {
+        var scopes =
+                List.of(
+                        new Scope(null, null, null),
+                        new Scope(RELEASE_A, null, null),
+                        new Scope(RELEASE_B, null, null),
+                        new Scope(null, LEVEL_A, TOPIC_A),
+                        new Scope(RELEASE_A, LEVEL_B, null));
+        for (String keyword :
+                List.of(
+                        "星",
+                        "xi1",
+                        "xing",
+                        "xìng",
+                        "na3r",
+                        "哪兒",
+                        "儿",
+                        "mian4tiao2r",
+                        "fixture tie",
+                        "alpha",
+                        "synthetic reading",
+                        "reading",
+                        "not-a-fixture",
+                        "%")) {
             for (String type : List.of("ALL", "WORD", "CHARACTER")) {
                 for (Scope scope : scopes) {
                     Map<String, OracleHit> unique = new LinkedHashMap<>();
                     for (OracleRow row : rows) {
                         if ((!type.equals("ALL") && !row.type().equals(type))
-                                || (scope.release() != null && !scope.release().equals(row.release()))
+                                || (scope.release() != null
+                                        && !scope.release().equals(row.release()))
                                 || (scope.level() != null && !scope.level().equals(row.level()))
                                 || (scope.topic() != null && !row.inTopic())) {
                             continue;
                         }
-                        var match = DictionaryRanking.match(keyword, row.hanzi(), row.traditional(),
-                                row.pinyin(), row.meanings());
+                        var match =
+                                DictionaryRanking.match(
+                                        keyword,
+                                        row.hanzi(),
+                                        row.traditional(),
+                                        row.pinyin(),
+                                        row.meanings());
                         if (match.score() > 0) {
                             var hit = new OracleHit(row, match);
-                            unique.merge(row.type() + row.id(), hit,
+                            unique.merge(
+                                    row.type() + row.id(),
+                                    hit,
                                     (a, b) -> winner.compare(a, b) <= 0 ? a : b);
                         }
                     }
                     var expected = unique.values().stream().sorted(pageOrder).toList();
                     for (int page = 0; page <= (expected.size() + 1) / 2; page++) {
-                        var actual = catalog.search(new CatalogSearch(keyword, scope.level(),
-                                scope.topic(), page, 2, scope.release()), type);
+                        var actual =
+                                catalog.search(
+                                        new CatalogSearch(
+                                                keyword,
+                                                scope.level(),
+                                                scope.topic(),
+                                                page,
+                                                2,
+                                                scope.release()),
+                                        type);
                         var slice = expected.stream().skip(page * 2L).limit(2).toList();
-                        assertThat(actual.totalElements()).as("keyword=%s type=%s scope=%s",
-                                keyword, type, scope).isEqualTo(expected.size());
+                        assertThat(actual.totalElements())
+                                .as("keyword=%s type=%s scope=%s", keyword, type, scope)
+                                .isEqualTo(expected.size());
                         assertThat(actual.items()).hasSize(slice.size());
                         for (int i = 0; i < slice.size(); i++) {
                             var hit = actual.items().get(i);
@@ -377,6 +484,8 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
         assertThat(capture.sql)
                 .contains("eligible_releases AS MATERIALIZED")
                 .doesNotContain("visible_catalog_words", "visible_catalog_characters");
+        assertThat(capture.sql).contains("max(2 * CASE", "GROUP BY k.release_id")
+                .doesNotContain("DISTINCT ON (entity_type,entity_id)");
         var plan =
                 new ObjectMapper()
                         .readTree(
