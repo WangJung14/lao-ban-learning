@@ -28,7 +28,7 @@ public class JdbcReleaseValidationRepository implements ReleaseValidationReposit
     @Override
     public Optional<Draft> draft(UUID levelId, UUID draftId) {
         return jdbc.query("""
-            SELECT d.release_id,d.level_id,d.row_version,d.target_vocabulary_count,
+            SELECT d.release_id,d.level_id,d.row_version,d.target_vocabulary_count,r.version AS release_version,
                 (l.archived OR c.archived) AS archived,
                 (SELECT id FROM catalog_releases WHERE level_id=l.id AND status='PUBLISHED') AS active_id,
                 EXISTS(SELECT 1 FROM content_import_jobs j WHERE j.draft_id=d.release_id
@@ -39,7 +39,7 @@ public class JdbcReleaseValidationRepository implements ReleaseValidationReposit
             WHERE d.level_id=? AND d.release_id=? AND d.closed_at IS NULL AND r.status='DRAFT'
             """, (r,i) -> new Draft(id(r,"release_id"),id(r,"level_id"),r.getLong("row_version"),
                 id(r,"active_id"),r.getObject("target_vocabulary_count",Integer.class),
-                r.getBoolean("archived"),r.getBoolean("import_active")),levelId,draftId).stream().findFirst();
+                r.getBoolean("archived"),r.getBoolean("import_active"),r.getString("release_version")),levelId,draftId).stream().findFirst();
     }
 
     private static final String MEMBERS = """
@@ -166,8 +166,8 @@ public class JdbcReleaseValidationRepository implements ReleaseValidationReposit
                 (r,i)->id(r,"id"),level).isEmpty())return false;
         return !jdbc.query("SELECT id FROM levels WHERE id=? FOR UPDATE",(r,i)->id(r,"id"),level).isEmpty();
     }
-    @Override public boolean lockRelease(UUID release){
-        return !jdbc.query("SELECT id FROM catalog_releases WHERE id=? FOR UPDATE",(r,i)->id(r,"id"),release).isEmpty();
+    @Override public boolean lockRelease(UUID level, UUID release){
+        return !jdbc.query("SELECT id FROM catalog_releases WHERE level_id=? AND id=? FOR UPDATE",(r,i)->id(r,"id"),level,release).isEmpty();
     }
     @Override public Optional<UUID> active(UUID level){
         return jdbc.query("SELECT id FROM catalog_releases WHERE level_id=? AND status='PUBLISHED'",(r,i)->id(r,"id"),level).stream().findFirst();
@@ -210,13 +210,13 @@ public class JdbcReleaseValidationRepository implements ReleaseValidationReposit
     }
     @Override public Optional<Draft> historic(UUID level,UUID release){
         return jdbc.query("""
-            SELECT d.release_id,d.level_id,d.row_version,d.target_vocabulary_count,(l.archived OR c.archived) AS archived,
+            SELECT d.release_id,d.level_id,d.row_version,d.target_vocabulary_count,r.version AS release_version,(l.archived OR c.archived) AS archived,
                 (SELECT id FROM catalog_releases WHERE level_id=l.id AND status='PUBLISHED') AS active_id
             FROM content_level_drafts d JOIN levels l ON l.id=d.level_id JOIN curriculums c ON c.id=l.curriculum_id
             JOIN catalog_releases r ON r.id=d.release_id
             WHERE d.level_id=? AND d.release_id=? AND d.closed_at IS NOT NULL AND r.status='RETIRED'
             """,(r,i)->new Draft(id(r,"release_id"),id(r,"level_id"),r.getLong("row_version"),id(r,"active_id"),
-                r.getObject("target_vocabulary_count",Integer.class),r.getBoolean("archived"),false),level,release).stream().findFirst();
+                r.getObject("target_vocabulary_count",Integer.class),r.getBoolean("archived"),false,r.getString("release_version")),level,release).stream().findFirst();
     }
     @Override public void label(UUID release,String version){
         try{

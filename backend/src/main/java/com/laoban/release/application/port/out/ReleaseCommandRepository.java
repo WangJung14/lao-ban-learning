@@ -7,7 +7,7 @@ import java.util.Optional;
 
 public interface ReleaseCommandRepository {
     boolean lockLevel(UUID level);
-    boolean lockRelease(UUID release);
+    boolean lockRelease(UUID level, UUID release);
     Optional<UUID> active(UUID level);
     Optional<AdminRelease> get(UUID release);
     Page list(UUID level,int page,int size);

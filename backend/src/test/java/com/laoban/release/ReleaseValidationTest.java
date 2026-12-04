@@ -10,7 +10,7 @@ class ReleaseValidationTest {
     private static final UUID DRAFT = UUID.randomUUID(), LEVEL = UUID.randomUUID(), WORD = UUID.randomUUID(),
             CHAR = UUID.randomUUID(), ASSET = UUID.randomUUID(), RIGHTS = UUID.randomUUID();
     private static Candidate candidate(List<Link> links, List<Asset> assets) {
-        return new Candidate(new Draft(DRAFT, LEVEL, 3, null, 1, false, false), "{\"test\":1}",
+        return new Candidate(new Draft(DRAFT, LEVEL, 3, null, 1, false, false, "release-1"), "{\"test\":1}",
                 List.of(new Word(WORD,"妈妈",true,false,false,false)),links,
                 List.of(new CharacterRevision(CHAR,2,true,false)),assets,List.of());
     }
@@ -40,6 +40,18 @@ class ReleaseValidationTest {
         assertThat(report.issues()).extracting(Issue::code)
                 .contains(Code.CHARACTER_REVISION_CONFLICT,Code.CHARACTER_LINK_INVALID);
     }
+    @Test
+    void invalidVersionLabelBlocksValidation() {
+        var base = candidate(List.of(link(0, 2), link(1, 2)), List.of(asset(2, "CLEARED")));
+        var draft = new Draft(DRAFT, LEVEL, 3, null, 1, false, false, "draft-pending");
+        var invalid = new Candidate(draft, base.canonicalContent(), base.words(), base.links(),
+                base.characters(), base.assets(), base.invalidTopics());
+        var report = ReleaseValidation.evaluate(invalid, new Rights(RIGHTS, "CLEARED"), Set.of());
+        assertThat(report.valid()).isFalse();
+        assertThat(report.issues()).extracting(Issue::code).contains(Code.VERSION_LABEL_REQUIRED);
+        assertThat(ReleaseValidation.validVersionLabel("bad version")).isFalse();
+    }
+
     @Test void digestBindsMutableReviewStateSeparatelyFromImmutableContent() {
         var a=ReleaseValidation.evaluate(candidate(List.of(link(0,2),link(1,2)),List.of(asset(2,"CLEARED"))),
                 new Rights(RIGHTS,"CLEARED"),Set.of());

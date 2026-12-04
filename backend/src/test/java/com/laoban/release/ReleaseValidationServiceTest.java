@@ -17,7 +17,7 @@ class ReleaseValidationServiceTest {
         var repository=mock(ReleaseValidationRepository.class);
         var integrity=mock(ReleaseMediaIntegrity.class);
         UUID actor=UUID.randomUUID(),level=UUID.randomUUID(),draft=UUID.randomUUID();
-        when(repository.draft(level,draft)).thenReturn(Optional.of(new Draft(draft,level,2,null,null,false,false)));
+        when(repository.draft(level,draft)).thenReturn(Optional.of(new Draft(draft,level,2,null,null,false,false,"release-1")));
         var service=new ReleaseValidationServiceImpl(audit,repository,integrity);
         assertThatThrownBy(()->service.validate(actor,level,new Request(draft,1,null)))
                 .isInstanceOf(ReleaseException.class);

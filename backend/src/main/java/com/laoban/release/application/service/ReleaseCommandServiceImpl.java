@@ -25,7 +25,11 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
     private static ReleaseException error(ReleaseException.Kind kind,String message){return new ReleaseException(kind,message);}
     private AdminRelease find(UUID id){return commands.get(id).orElseThrow(()->error(ReleaseException.Kind.NOT_FOUND,"Release not found"));}
     private void lockLevel(UUID level){if(!commands.lockLevel(level))throw error(ReleaseException.Kind.NOT_FOUND,"Level not found");}
-    private void lockRelease(UUID release){if(!commands.lockRelease(release))throw error(ReleaseException.Kind.NOT_FOUND,"Release not found");}
+    private void lockRelease(UUID level, UUID release) {
+        if (!commands.lockRelease(level, release)) {
+            throw error(ReleaseException.Kind.CONFLICT, "Release does not belong to the level");
+        }
+    }
     private UUID expectedActive(UUID level,UUID expected){
         UUID active=commands.active(level).orElse(null);
         if(!Objects.equals(active,expected))throw error(ReleaseException.Kind.CONFLICT,"Active release changed");
@@ -71,9 +75,9 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
     public AdminRelease label(UUID actor,UUID release,VersionLabel request){
         audit.requireAdmin(actor);
         String version=text(request.version(),80),reason=text(request.reason(),500);
-        if(!version.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")||version.startsWith("draft-"))
+        if (!ReleaseValidation.validVersionLabel(version))
             throw error(ReleaseException.Kind.INVALID,"Invalid release version label");
-        var before=find(release);lockLevel(before.levelId());lockRelease(release);before=find(release);
+        var before=find(release);lockLevel(before.levelId());lockRelease(before.levelId(), release);before=find(release);
         draft(before.levelId(),release,request.expectedDraftVersion());
         if(before.version().equals(version))return enrich(before);
         commands.label(release,version);
@@ -88,7 +92,7 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
         if(!Set.of("CLEARED","RESTRICTED").contains(request.status())||
                 ("RESTRICTED".equals(request.status())&&request.offlineAllowed()))
             throw error(ReleaseException.Kind.INVALID,"Invalid rights decision");
-        var before=find(release);lockLevel(before.levelId());lockRelease(release);before=find(release);
+        var before=find(release);lockLevel(before.levelId());lockRelease(before.levelId(), release);before=find(release);
         String actual;
         if("DRAFT".equals(before.status())){
             if(request.expectedDraftVersion()==null)throw error(ReleaseException.Kind.INVALID,"Draft version required");
@@ -112,11 +116,10 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
     public Result publish(UUID actor,UUID level,Publish request){
         audit.requireAdmin(actor);digest(request.validationDigest());String reason=text(request.reason(),500);
         lockLevel(level);UUID prior=expectedActive(level,request.expectedActiveReleaseId());
-        if(prior!=null){lockRelease(prior);if(!"MANAGED".equals(find(prior).kind())||find(prior).contentDigest()==null)
+        if(prior!=null){lockRelease(level, prior);if(!"MANAGED".equals(find(prior).kind())||find(prior).contentDigest()==null)
             throw error(ReleaseException.Kind.CONFLICT,"Legacy release requires explicit migration review");}
-        lockRelease(request.draftId());
+        lockRelease(level, request.draftId());
         var d=draft(level,request.draftId(),request.expectedDraftVersion());
-        if(find(d.id()).version().startsWith("draft-"))throw error(ReleaseException.Kind.BLOCKED,"Assign a release version before publication");
         var report=check(d);
         if(!report.validationDigest().equals(request.validationDigest()))
             throw error(ReleaseException.Kind.CONFLICT,"Validation evidence changed");
@@ -132,7 +135,7 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
         audit.requireAdmin(actor);String reason=text(request.reason(),500);lockLevel(level);
         UUID prior=expectedActive(level,request.expectedActiveReleaseId());
         if(prior==null||prior.equals(request.targetReleaseId()))throw error(ReleaseException.Kind.CONFLICT,"Invalid rollback target");
-        lockRelease(prior);lockRelease(request.targetReleaseId());
+        lockRelease(level, prior);lockRelease(level, request.targetReleaseId());
         var target=find(request.targetReleaseId());
         if(!level.equals(target.levelId())||!"RETIRED".equals(target.status())||!"MANAGED".equals(target.kind())||target.contentDigest()==null)
             throw error(ReleaseException.Kind.CONFLICT,"Retired managed release required");

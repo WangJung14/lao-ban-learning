@@ -214,6 +214,9 @@ class MediaUploadApiTest {
         assertThat(counts.get("charactersWithStroke").asInt()).isEqualTo(1);
         assertThat(counts.get("charactersWithAudio").asInt()).isEqualTo(1);
         // Real API dry run: verified bytes, exact revisions, rights gate, no publication.
+        var labelVersion = call(admin, "GET", prefix + "/levels/" + levelId, null, 200).get("rowVersion").asLong();
+        call(admin, "PATCH", prefix + "/releases/" + draft + "/version", Map.of(
+                "expectedDraftVersion", labelVersion, "version", "fixture-1", "reason", "Synthetic fixture"), 200);
         String validationPath=prefix+"/levels/"+levelId+"/publish-validation";
         var validationBody=new java.util.HashMap<String,Object>();
         validationBody.put("draftId",draft);

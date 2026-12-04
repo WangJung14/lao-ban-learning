@@ -2821,7 +2821,8 @@
               "OPTIONAL_POS_MISSING",
               "OPTIONAL_IMAGE_MISSING",
               "OPTIONAL_CHARACTER_AUDIO_MISSING",
-              "TARGET_COUNT_UNSET"
+              "TARGET_COUNT_UNSET",
+              "VERSION_LABEL_REQUIRED"
             ]
           },
           "severity": {

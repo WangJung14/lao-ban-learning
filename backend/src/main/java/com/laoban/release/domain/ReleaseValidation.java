@@ -10,7 +10,7 @@ public final class ReleaseValidation {
 
     public record Request(UUID draftId, long expectedDraftVersion, UUID expectedActiveReleaseId) {}
     public record Draft(UUID id, UUID levelId, long version, UUID activeReleaseId, Integer targetCount,
-                        boolean archived, boolean importActive) {}
+                        boolean archived, boolean importActive, String releaseVersion) {}
     public record Word(UUID id, String hanzi, boolean defaultAudio, boolean examples,
                        boolean partOfSpeech, boolean image) {}
     public record Link(UUID wordId, int position, UUID characterId, int revisionNo, String hanzi,
@@ -29,7 +29,7 @@ public final class ReleaseValidation {
                             List<CharacterRevision> characters, List<Asset> assets, List<UUID> invalidTopics) {}
     public enum Severity { ERROR, WARNING }
     public enum Code {
-        EMPTY_RELEASE, TARGET_COUNT_MISMATCH, IMPORT_ACTIVE, LEVEL_ARCHIVED, TOPIC_INVALID,
+        EMPTY_RELEASE, VERSION_LABEL_REQUIRED, TARGET_COUNT_MISMATCH, IMPORT_ACTIVE, LEVEL_ARCHIVED, TOPIC_INVALID,
         CHARACTER_LINK_INVALID, CHARACTER_REVISION_CONFLICT, DEFAULT_AUDIO_MISSING, STROKE_MISSING,
         MEDIA_INELIGIBLE, MEDIA_INTEGRITY_FAILED, TEXT_RIGHTS_REQUIRED, OPTIONAL_EXAMPLES_MISSING,
         OPTIONAL_POS_MISSING, OPTIONAL_IMAGE_MISSING, OPTIONAL_CHARACTER_AUDIO_MISSING, TARGET_COUNT_UNSET
@@ -49,10 +49,16 @@ public final class ReleaseValidation {
         }
     }
 
+    public static boolean validVersionLabel(String value) {
+        return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+                && !value.startsWith("draft-");
+    }
+
     public static Report evaluate(Candidate candidate, Rights rights, Set<UUID> invalidBytes) {
         var draft = candidate.draft();
         List<Issue> issues = new ArrayList<>();
         if (candidate.words().isEmpty()) error(issues, Code.EMPTY_RELEASE, "RELEASE", draft.id());
+        if (!validVersionLabel(draft.releaseVersion())) error(issues, Code.VERSION_LABEL_REQUIRED, "RELEASE", draft.id());
         if (draft.archived()) error(issues, Code.LEVEL_ARCHIVED, "LEVEL", draft.levelId());
         if (draft.importActive()) error(issues, Code.IMPORT_ACTIVE, "RELEASE", draft.id());
         if (draft.targetCount() == null) warning(issues, Code.TARGET_COUNT_UNSET, "LEVEL", draft.levelId());
@@ -131,6 +137,7 @@ public final class ReleaseValidation {
     private static String message(Code code) {
         return switch (code) {
             case EMPTY_RELEASE -> "Release must contain vocabulary";
+            case VERSION_LABEL_REQUIRED -> "Assign a valid release version before publication";
             case TARGET_COUNT_MISMATCH -> "Vocabulary count differs from configured target";
             case IMPORT_ACTIVE -> "Import is queued or processing";
             case LEVEL_ARCHIVED -> "Level or curriculum archived";
