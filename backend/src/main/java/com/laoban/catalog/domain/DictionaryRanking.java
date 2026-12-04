@@ -3,6 +3,7 @@ package com.laoban.catalog.domain;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -77,7 +78,8 @@ za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng
     private static final Pattern TONE_MARK = Pattern.compile("[\u0300\u0301\u0304\u030c]");
 
     private static String plain(String value) {
-        return nfc(TONE_MARK.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).replaceAll(""));
+        return nfc(
+                TONE_MARK.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).replaceAll(""));
     }
 
     private static boolean marked(String value) {
@@ -140,28 +142,33 @@ za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng
         // Compact marked Pinyin: accept only an unambiguous segmentation. An
         // unmarked final syllable can represent neutral tone; separators are
         // required to disambiguate other unmarked syllables.
-        List<List<String>> paths = new ArrayList<>();
-        segment(token, 0, new ArrayList<>(), paths);
-        return paths.size() == 1 ? paths.getFirst() : List.of();
-    }
-
-    private static void segment(
-            String token, int start, List<String> current, List<List<String>> paths) {
-        if (paths.size() > 1) {
-            return;
+        List<List<List<String>>> paths = new ArrayList<>();
+        for (int i = 0; i <= token.length(); i++) {
+            paths.add(List.of());
         }
-        if (start == token.length()) {
-            paths.add(List.copyOf(current));
-            return;
-        }
-        for (int end = start + 1; end <= Math.min(token.length(), start + 7); end++) {
-            String part = token.substring(start, end);
-            if (validSyllable(part) && (marked(part) || end == token.length())) {
-                current.add(part);
-                segment(token, end, current, paths);
-                current.removeLast();
+        paths.set(token.length(), List.of(List.of()));
+        for (int start = token.length() - 1; start >= 0; start--) {
+            List<List<String>> choices = new ArrayList<>();
+            for (int end = start + 1; end <= Math.min(token.length(), start + 7); end++) {
+                String part = token.substring(start, end);
+                if (validSyllable(part) && (marked(part) || end == token.length())) {
+                    for (List<String> tail : paths.get(end)) {
+                        List<String> candidate = new ArrayList<>();
+                        candidate.add(part);
+                        candidate.addAll(tail);
+                        choices.add(candidate);
+                        if (choices.size() == 2) {
+                            break;
+                        }
+                    }
+                }
+                if (choices.size() == 2) {
+                    break;
+                }
             }
+            paths.set(start, choices);
         }
+        return paths.getFirst().size() == 1 ? paths.getFirst().getFirst() : List.of();
     }
 
     private static Pinyin pinyin(String input) {
@@ -222,6 +229,31 @@ za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng
         return prepare(keyword).match(hanzi, traditional, readings, meanings);
     }
 
+    public record SearchKey(String channel, String value) {}
+
+    public record QueryKeys(String hanzi, String plainPinyin, String tonePinyin, String vietnamese) {}
+
+    /** Version 2 projection keys; the SQL matcher consumes the same keys as the Java oracle. */
+    public static List<SearchKey> indexKeys(
+            String hanzi, String traditional, List<String> readings, List<String> meanings) {
+        Set<SearchKey> keys = new LinkedHashSet<>();
+        keys.add(new SearchKey("HANZI_SIMPLIFIED", nfc(hanzi)));
+        if (traditional != null) {
+            keys.add(new SearchKey("HANZI_TRADITIONAL", nfc(traditional)));
+        }
+        for (String reading : readings) {
+            Pinyin value = pinyin(reading);
+            keys.add(new SearchKey("PINYIN_PLAIN", value.plain()));
+            keys.add(new SearchKey("PINYIN_TONE", value.toneKey()));
+        }
+        for (String meaning : meanings) {
+            if (meaning != null) {
+                keys.add(new SearchKey("VI", vietnamese(meaning)));
+            }
+        }
+        return keys.stream().filter(key -> !key.value().isEmpty()).toList();
+    }
+
     /** Request-local normalized keys; no shared cache of mutable public authorization. */
     public static final class Query {
         private final String han, vi;
@@ -233,6 +265,10 @@ za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng
             han = nfc(keyword);
             vi = vietnamese(han);
             py = pinyin(han);
+        }
+
+        public QueryKeys keys() {
+            return new QueryKeys(han, py.plain(), py.explicit() ? py.toneKey() : "", vi);
         }
 
         public Match match(
