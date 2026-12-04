@@ -1058,6 +1058,62 @@ WHERE w.release_id=? AND r.hanzi='龧'
         assertActive(second);
     }
 
+    @Test
+    void partialProjectionFailureRollsBackSealKeysAndActiveSwitch() throws Exception {
+        projectionFailure(false, "畈");
+    }
+
+    @Test
+    void projectionStatementTimeoutRollsBackSealKeysAndActiveSwitch() throws Exception {
+        projectionFailure(true, "畉");
+    }
+
+    private void projectionFailure(boolean timeout, String hanzi) throws Exception {
+        var first = initial(hanzi);
+        assertThat(publish(first)).isEqualTo(200);
+        var second = replacement(first, "release-2");
+        String fault = timeout ? "PERFORM pg_sleep(3);" : "RAISE EXCEPTION 'R0704_PROJECTION_FAILURE';";
+        jdbc.execute("""
+CREATE FUNCTION qa0704_projection_fault() RETURNS trigger LANGUAGE plpgsql AS $gate$
+BEGIN
+    IF NEW.release_id=TG_ARGV[0]::uuid AND NEW.entity_type='CHARACTER' THEN
+        IF NOT EXISTS(SELECT 1 FROM dictionary_search_keys WHERE release_id=NEW.release_id AND entity_type='WORD')
+            OR NOT EXISTS(SELECT 1 FROM catalog_release_seals WHERE release_id=NEW.release_id)
+            OR NOT EXISTS(SELECT 1 FROM catalog_releases WHERE id=TG_ARGV[1]::uuid AND status='PUBLISHED')
+        THEN RAISE EXCEPTION 'R0704_PARTIAL_BUILD_NOT_REACHED'; END IF;
+        %s
+    END IF;
+    RETURN NEW;
+END;
+$gate$
+""".formatted(fault));
+        jdbc.execute("CREATE TRIGGER qa0704_projection_fault BEFORE INSERT ON dictionary_search_keys "
+                + "FOR EACH ROW EXECUTE FUNCTION qa0704_projection_fault('"
+                + second.draft() + "','" + first.draft() + "')");
+        try {
+            if (timeout) {
+                assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(tx -> {
+                    jdbc.execute("SET LOCAL statement_timeout='1500ms'");
+                    return invoke(() -> publish(second));
+                })).hasStackTraceContaining("canceling statement due to statement timeout");
+            } else {
+                assertThatThrownBy(() -> publish(second))
+                        .hasStackTraceContaining("R0704_PROJECTION_FAILURE");
+            }
+            assertActive(first);
+            assertUnpublished(second);
+            assertThat(count("SELECT count(*) FROM published_topic_snapshots WHERE release_id=?",
+                    second.draft())).isZero();
+            assertThat(count("SELECT count(*) FROM release_character_revisions WHERE release_id=?",
+                    second.draft())).isZero();
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS qa0704_projection_fault ON dictionary_search_keys");
+            jdbc.execute("DROP FUNCTION IF EXISTS qa0704_projection_fault()");
+        }
+        assertThat(publish(second)).isEqualTo(200);
+        assertActive(second);
+    }
+
     private void installAuditFault(Prepared target, boolean timeout) {
         String fault = timeout ? "PERFORM pg_sleep(3);" : "RAISE EXCEPTION 'R05_AUDIT_FAILURE';";
         jdbc.execute(
