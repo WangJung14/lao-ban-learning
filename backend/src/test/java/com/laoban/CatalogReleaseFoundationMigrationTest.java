@@ -132,12 +132,26 @@ VALUES (?,1,'学','xué','Học','学','xue','hoc')
             assertThat(levels.findLevel(level).orElseThrow().draftId()).isEqualTo(open);
             assertThat(levels.find(historic, false)).isEmpty();
             assertThat(levels.find(open, false)).isPresent();
+            rejects(
+                    () ->
+                            jdbc.update(
+                                    "UPDATE content_level_drafts SET closed_at=now() WHERE"
+                                            + " release_id=?",
+                                    open));
+            assertThat(levels.find(open, false)).isPresent();
             UUID duplicate = UUID.randomUUID();
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
                             + " (?,?,'other','DRAFT')",
                     duplicate,
                     level);
+            rejects(() -> jdbc.update("DELETE FROM catalog_releases WHERE id=?", duplicate));
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM catalog_releases WHERE id=?",
+                                    Integer.class,
+                                    duplicate))
+                    .isEqualTo(1);
             rejects(
                     () ->
                             jdbc.update(
@@ -164,6 +178,13 @@ VALUES (?,1,'学','xué','Học','学','xue','hoc')
                     curriculum);
             rejects(() -> seal(jdbc, open, actor, 2));
             seal(jdbc, open, actor, 1);
+            assertThat(
+                            jdbc.update(
+                                    "UPDATE content_level_drafts SET closed_at=now() WHERE"
+                                            + " release_id=?",
+                                    open))
+                    .isEqualTo(1);
+            assertThat(levels.find(open, false)).isEmpty();
             rejects(() -> jdbc.update("DELETE FROM release_words WHERE release_id=?", open));
             rejects(
                     () ->
