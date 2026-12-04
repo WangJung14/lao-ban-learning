@@ -23,7 +23,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 class DictionarySearchProjectionIntegrationTest {
@@ -205,6 +208,7 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                                             SHARED))
                     .isInstanceOf(DataAccessException.class);
 
+            assertCompleteRankingOracle(catalog);
             assertEligibleScopeAndPlan(jdbc, source, catalog);
 
             // Text rights change is live authorization; immutable keys do not grant access.
@@ -233,6 +237,92 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
             assertThat(catalog.search(query("xi1"), "ALL").items()).hasSize(3);
             jdbc.update("UPDATE curriculums SET archived=true WHERE id=?", CURRICULUM);
             assertThat(catalog.search(query("fixture tie"), "ALL").items()).isEmpty();
+        }
+    }
+
+    private record OracleRow(
+            String type, UUID id, UUID release, UUID level, int order, int revision,
+            String hanzi, String traditional, List<String> pinyin, List<String> meanings,
+            boolean inTopic) {}
+
+    private record OracleHit(OracleRow row, DictionaryRanking.Match match) {}
+
+    private static void assertCompleteRankingOracle(JdbcDictionaryRepository catalog) {
+        // Independent full fixture universe: compute winners BEFORE pagination, not just
+        // match labels for SQL-returned rows. Include duplicate script and reading hits,
+        // competing release scores, and topic filters that must precede global dedup.
+        var rows = List.of(
+                new OracleRow("WORD", SHARED, RELEASE_A, LEVEL_A, 1, 1,
+                        "哪儿", "哪兒", List.of("nǎr"), List.of("Fixture tie alpha"), false),
+                new OracleRow("WORD", SHARED, RELEASE_B, LEVEL_B, 2, 2,
+                        "哪儿", "哪兒", List.of("nǎr"), List.of("alpha Fixture tie beta"), false),
+                new OracleRow("WORD", STAR, RELEASE_A, LEVEL_A, 1, 1,
+                        "星", "星", List.of("xīng"), List.of("Fixture tie star"), true),
+                new OracleRow("WORD", MELON, RELEASE_A, LEVEL_A, 1, 1,
+                        "西瓜", "", List.of("xī guā"), List.of("Fixture tie melon"), false),
+                new OracleRow("WORD", NOODLES, RELEASE_B, LEVEL_B, 2, 1,
+                        "面条儿", "麵條兒", List.of("miàn tiáor"), List.of("Fixture tie noodles"), false),
+                new OracleRow("CHARACTER", CHARACTER, RELEASE_A, LEVEL_A, 1, 1,
+                        "星", "", List.of("xīng", "xìng"),
+                        List.of("Fixture star character", "Synthetic reading", "Alternate reading"), true));
+        Comparator<OracleHit> winner = Comparator
+                .comparingInt((OracleHit hit) -> hit.match().score()).reversed()
+                .thenComparing(hit -> hit.match().simplified(), Comparator.reverseOrder())
+                .thenComparingInt(hit -> hit.row().order())
+                .thenComparing(hit -> hit.row().level().toString())
+                .thenComparing(hit -> hit.row().release().toString());
+        Comparator<OracleHit> pageOrder = Comparator
+                .comparingInt((OracleHit hit) -> hit.match().score()).reversed()
+                .thenComparing(hit -> hit.match().simplified(), Comparator.reverseOrder())
+                .thenComparing(hit -> hit.row().type(), Comparator.reverseOrder())
+                .thenComparingInt(hit -> hit.row().order())
+                .thenComparing(hit -> hit.row().level().toString())
+                .thenComparing(hit -> hit.row().id().toString());
+        record Scope(UUID release, UUID level, UUID topic) {}
+        var scopes = List.of(new Scope(null, null, null),
+                new Scope(RELEASE_A, null, null), new Scope(RELEASE_B, null, null),
+                new Scope(null, LEVEL_A, TOPIC_A), new Scope(RELEASE_A, LEVEL_B, null));
+        for (String keyword : List.of("星", "xi1", "xing", "xìng", "na3r", "哪兒",
+                "儿", "mian4tiao2r", "fixture tie", "alpha", "synthetic reading",
+                "reading", "not-a-fixture", "%")) {
+            for (String type : List.of("ALL", "WORD", "CHARACTER")) {
+                for (Scope scope : scopes) {
+                    Map<String, OracleHit> unique = new LinkedHashMap<>();
+                    for (OracleRow row : rows) {
+                        if ((!type.equals("ALL") && !row.type().equals(type))
+                                || (scope.release() != null && !scope.release().equals(row.release()))
+                                || (scope.level() != null && !scope.level().equals(row.level()))
+                                || (scope.topic() != null && !row.inTopic())) {
+                            continue;
+                        }
+                        var match = DictionaryRanking.match(keyword, row.hanzi(), row.traditional(),
+                                row.pinyin(), row.meanings());
+                        if (match.score() > 0) {
+                            var hit = new OracleHit(row, match);
+                            unique.merge(row.type() + row.id(), hit,
+                                    (a, b) -> winner.compare(a, b) <= 0 ? a : b);
+                        }
+                    }
+                    var expected = unique.values().stream().sorted(pageOrder).toList();
+                    for (int page = 0; page <= (expected.size() + 1) / 2; page++) {
+                        var actual = catalog.search(new CatalogSearch(keyword, scope.level(),
+                                scope.topic(), page, 2, scope.release()), type);
+                        var slice = expected.stream().skip(page * 2L).limit(2).toList();
+                        assertThat(actual.totalElements()).as("keyword=%s type=%s scope=%s",
+                                keyword, type, scope).isEqualTo(expected.size());
+                        assertThat(actual.items()).hasSize(slice.size());
+                        for (int i = 0; i < slice.size(); i++) {
+                            var hit = actual.items().get(i);
+                            var want = slice.get(i);
+                            assertThat(hit.type()).isEqualTo(want.row().type());
+                            assertThat(hit.id()).isEqualTo(want.row().id());
+                            assertThat(hit.releaseId()).isEqualTo(want.row().release());
+                            assertThat(hit.revisionNo()).isEqualTo(want.row().revision());
+                            assertThat(hit.matchType()).isEqualTo(want.match().type());
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -342,8 +432,8 @@ VALUES (?,1,'[{"pinyin":"xīng","meaningVi":"Synthetic reading"},{"pinyin":"xìn
             jdbc.update("INSERT INTO words(id) VALUES (?)", id);
         }
         revision(jdbc, SHARED, 1, "哪儿", "哪兒", "nǎr", "Fixture tie alpha");
-        revision(jdbc, SHARED, 2, "哪儿", "哪兒", "nǎr", "Fixture tie beta");
-        revision(jdbc, STAR, 1, "星", "", "xīng", "Fixture tie star");
+        revision(jdbc, SHARED, 2, "哪儿", "哪兒", "nǎr", "alpha Fixture tie beta");
+        revision(jdbc, STAR, 1, "星", "星", "xīng", "Fixture tie star");
         revision(jdbc, MELON, 1, "西瓜", "", "xī guā", "Fixture tie melon");
         revision(jdbc, NOODLES, 1, "面条儿", "麵條兒", "miàn tiáor", "Fixture tie noodles");
         jdbc.update(
