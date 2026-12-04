@@ -55,6 +55,7 @@ public class SecurityConfiguration {
         "/api/v1/admin/curriculums/*/archive",
         "/api/v1/admin/levels",
         "/api/v1/admin/levels/*/drafts",
+        "/api/v1/admin/levels/*/publish-validation",
         "/api/v1/admin/levels/*/archive",
         "/api/v1/admin/topics",
         "/api/v1/admin/topics/*/archive",

@@ -785,6 +785,218 @@
           "totalElements",
           "totalPages"
         ]
+      },
+      "ValidationRequest": {
+        "type": "object",
+        "required": [
+          "draftId",
+          "expectedDraftVersion",
+          "expectedActiveReleaseId"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedDraftVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "format": "int64"
+          },
+          "expectedActiveReleaseId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
+      "ValidationReport": {
+        "type": "object",
+        "required": [
+          "draftId",
+          "draftVersion",
+          "expectedActiveReleaseId",
+          "contentDigest",
+          "validationDigest",
+          "valid",
+          "counts",
+          "issueCount",
+          "issues",
+          "truncated"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "draftVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "format": "int64"
+          },
+          "expectedActiveReleaseId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "contentDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "validationDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ReleaseCounts"
+          },
+          "issueCount": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssue"
+            },
+            "maxItems": 100
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ValidationIssue": {
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "entityType",
+          "entityId",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "EMPTY_RELEASE",
+              "TARGET_COUNT_MISMATCH",
+              "IMPORT_ACTIVE",
+              "LEVEL_ARCHIVED",
+              "TOPIC_INVALID",
+              "CHARACTER_LINK_INVALID",
+              "CHARACTER_REVISION_CONFLICT",
+              "DEFAULT_AUDIO_MISSING",
+              "STROKE_MISSING",
+              "MEDIA_INELIGIBLE",
+              "MEDIA_INTEGRITY_FAILED",
+              "TEXT_RIGHTS_REQUIRED",
+              "OPTIONAL_EXAMPLES_MISSING",
+              "OPTIONAL_POS_MISSING",
+              "OPTIONAL_IMAGE_MISSING",
+              "OPTIONAL_CHARACTER_AUDIO_MISSING",
+              "TARGET_COUNT_UNSET"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "ERROR",
+              "WARNING"
+            ]
+          },
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "RELEASE",
+              "LEVEL",
+              "TOPIC",
+              "WORD",
+              "CHARACTER",
+              "ASSET"
+            ]
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseCounts": {
+        "type": "object",
+        "required": [
+          "words",
+          "characters",
+          "links",
+          "wordsWithDefaultAudio",
+          "charactersWithStroke"
+        ],
+        "properties": {
+          "words": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "characters": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "links": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "wordsWithDefaultAudio": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "charactersWithStroke": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "DictionaryProblem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        }
       }
     }
   },
@@ -7532,6 +7744,110 @@
             "description": "Exact Han identities; missing identities are omitted"
           }
         ]
+      }
+    },
+    "/api/v1/admin/levels/{id}/publish-validation": {
+      "post": {
+        "operationId": "validatePublication",
+        "description": "Read-only validation of exact managed draft and current active release expectation. Policy issues in 200 valid=false; stale 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale version, digest or state conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage temporarily unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
