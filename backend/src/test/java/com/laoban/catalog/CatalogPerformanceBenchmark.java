@@ -1,0 +1,383 @@
+package com.laoban.catalog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.laoban.catalog.domain.CatalogSearch;
+import com.laoban.catalog.infrastructure.persistence.JdbcDictionaryRepository;
+import com.laoban.catalog.infrastructure.persistence.JdbcReleaseSearchProjection;
+import com.laoban.release.infrastructure.persistence.JdbcReleaseCommandRepository;
+import com.zaxxer.hikari.HikariDataSource;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.lang.management.ManagementFactory;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import javax.sql.DataSource;
+
+/** Opt-in benchmark. Not selected by the ordinary Surefire test-name patterns. */
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"identity.enabled=true", "server.address=127.0.0.1"})
+@ActiveProfiles("prod")
+class CatalogPerformanceBenchmark {
+    @Container
+    static final PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17-alpine")
+            .withCommand("postgres", "-c", "shared_preload_libraries=pg_stat_statements",
+                    "-c", "pg_stat_statements.track=top");
+
+    @DynamicPropertySource
+    static void config(DynamicPropertyRegistry registry) {
+        registry.add("DB_URL", db::getJdbcUrl);
+        registry.add("DB_USERNAME", db::getUsername);
+        registry.add("DB_PASSWORD", db::getPassword);
+    }
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource source;
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired ObjectMapper json;
+    @LocalServerPort int port;
+
+    private final UUID actor = UUID.randomUUID();
+    private final UUID curriculum = UUID.randomUUID();
+    private final UUID level = UUID.randomUUID();
+    private final UUID release = UUID.randomUUID();
+    private final String digest = "a".repeat(64);
+
+    private record Fixture(UUID word, UUID character, long links, long projectionMillis) {}
+    private record Scenario(String name, String path, int sqlBudget, int p95Target) {}
+    private record Sample(long nanos, int status, int bytes) {}
+
+    @Test
+    void measureSyntheticCatalog() throws Exception {
+        int words = Integer.getInteger("r07.words", 0);
+        assertThat(words).isIn(504, 10000, 50000);
+        int chars = words == 504 ? 300 : words == 10000 ? 1000 : 5000;
+        int warm = Integer.getInteger("r07.warm", 30);
+        int seconds = Integer.getInteger("r07.seconds", 120);
+        assertThat(warm).isBetween(0, 120);
+        assertThat(seconds).isBetween(1, 120);
+        jdbc.execute("CREATE EXTENSION pg_stat_statements");
+        var fixture = seed(words, chars);
+        jdbc.execute("ANALYZE");
+        var out = new LinkedHashMap<String, Object>();
+        out.put("datasetWords", words);
+        out.put("datasetCharacters", chars);
+        out.put("links", fixture.links());
+        out.put("scope", "synthetic sealed read model; no media objects or application publish validation");
+        out.put("mode", warm == 30 && seconds == 120 ? "FULL" : "SCREENING");
+        out.put("sha", System.getenv().getOrDefault("GITHUB_SHA", "local-record-sha"));
+        out.put("postgres", jdbc.queryForObject("SELECT version()", String.class));
+        out.put("java", System.getProperty("java.version"));
+        out.put("os", System.getProperty("os.name") + " " + System.getProperty("os.arch"));
+        out.put("availableProcessors", Runtime.getRuntime().availableProcessors());
+        out.put("maxJvmHeapBytes", Runtime.getRuntime().maxMemory());
+        out.put("poolSize", source.unwrap(HikariDataSource.class).getMaximumPoolSize());
+        out.put("warmupSeconds", warm);
+        out.put("steadySeconds", seconds);
+        out.put("projectionBuildMs", fixture.projectionMillis());
+        out.put("databaseBytes", jdbc.queryForObject("SELECT pg_database_size(current_database())", Long.class));
+        out.put("projectionBytes", jdbc.queryForObject("SELECT pg_total_relation_size('dictionary_search_keys')", Long.class));
+        out.put("ginIndexBytes", jdbc.queryForObject("SELECT pg_relation_size('dictionary_search_grams_idx')", Long.class));
+
+        String scope = "releaseId=" + release;
+        String selective = "/api/v1/search?keyword=needleunique&" + scope;
+        String broad = "/api/v1/search?keyword=common&" + scope;
+        String single = "/api/v1/search?keyword=a&" + scope;
+        String missing = "/api/v1/search?keyword=absenttokenxyz&" + scope;
+        var scenarios = List.of(
+                new Scenario("searchSelective", selective, 5, 200),
+                new Scenario("searchBroad", broad, 5, 200),
+                new Scenario("searchSingleLetter", single, 5, 200),
+                new Scenario("searchMissing", missing, 5, 200),
+                new Scenario("searchDeep", broad + "&page=" + (words / 40), 5, 200),
+                new Scenario("browse", "/api/v1/words?" + scope, 5, 0),
+                new Scenario("wordDetail", "/api/v1/words/" + fixture.word() + "?" + scope, 8, 150),
+                new Scenario("characterDetail", "/api/v1/characters/" + fixture.character() + "?" + scope, 8, 150),
+                new Scenario("reverse", "/api/v1/characters/" + fixture.character() + "/words?" + scope, 5, 0));
+        var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+                .version(HttpClient.Version.HTTP_1_1).build();
+
+        // Preflight confirms exactly the selected dataset, not an accidental empty or demo release.
+        var active = json.readTree(send(client, "/api/v1/levels/" + level + "/release").body());
+        assertThat(active.path("id").asText()).isEqualTo(release.toString());
+        assertThat(active.path("counts").path("words").asInt()).isEqualTo(words);
+        assertThat(active.path("counts").path("characters").asInt()).isEqualTo(chars);
+        assertThat(json.readTree(send(client, selective).body()).path("totalElements").asLong()).isEqualTo(1);
+        assertThat(json.readTree(send(client, broad).body()).path("totalElements").asLong()).isEqualTo(words - 1);
+        assertThat(json.readTree(send(client, missing).body()).path("totalElements").asLong()).isZero();
+
+        var plans = new LinkedHashMap<String, Object>();
+        for (String term : List.of("needleunique", "common", "a", "absenttokenxyz")) {
+            plans.put(term, explain(term, 0));
+        }
+        plans.put("deep", explain("common", words / 40));
+        out.put("rankedQueryPlans", plans);
+        out.put("adminHistory", measureAdminHistory());
+        var results = new ArrayList<Map<String, Object>>();
+        for (Scenario scenario : scenarios) {
+            assertThat(send(client, scenario.path()).statusCode()).as(scenario.name()).isEqualTo(200);
+            for (int workers : List.of(1, 20)) {
+                if (warm > 0) {
+                    load(client, scenario.path(), workers, warm);
+                }
+                resetStats();
+                long cpuBefore = processCpu();
+                long heapBefore = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+                long start = System.nanoTime();
+                List<Sample> samples = load(client, scenario.path(), workers, seconds);
+                double elapsed = (System.nanoTime() - start) / 1e9;
+                long calls = selectCalls();
+                var result = summarize(scenario, workers, elapsed, samples, calls,
+                        processCpu() - cpuBefore, heapBefore);
+                results.add(result);
+                System.out.println("R07_RESULT " + words + " " + json.writeValueAsString(result));
+            }
+        }
+        out.put("measurements", results);
+        Path output = Path.of("target", "r07", "catalog-" + words + ".json");
+        Files.createDirectories(output.getParent());
+        json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), out);
+        assertThat(results).hasSize(scenarios.size() * 2);
+        // Measurement is not a latency assertion; failed targets must remain visible in the report.
+    }
+
+    private Fixture seed(int words, int chars) {
+        return new TransactionTemplate(transactions).execute(status -> {
+            jdbc.update("INSERT INTO identity_users(id,email,password_hash,role,status,email_verified_at) VALUES (?,?,'fixture','ADMIN','ACTIVE',now())", actor, actor + "@example.test");
+            jdbc.update("INSERT INTO curriculums(id,name,version) VALUES (?,'R07 synthetic','1')", curriculum);
+            jdbc.update("INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES (?,?,'R07 benchmark','',1)", level, curriculum);
+            jdbc.update("INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,'benchmark-1','DRAFT')", release, level);
+            jdbc.update("INSERT INTO content_level_drafts(release_id,level_id,name,description,sort_order) VALUES (?,?,'R07 benchmark','',1)", release, level);
+            jdbc.update("INSERT INTO published_level_snapshots(release_id,level_id,curriculum_id,name,description,sort_order) VALUES (?,?,?,'R07 benchmark','',1)", release, level, curriculum);
+
+            // 180 singles + 324 two-character words at 504 => 828 link occurrences.
+            int singles = words == 504 ? 180 : chars;
+            jdbc.update("""
+CREATE TEMP TABLE r07_chars ON COMMIT DROP AS
+SELECT i,md5('r07-char-'||i)::uuid AS id,chr(19968+i-1) AS hanzi
+FROM generate_series(1,?::integer) i
+""", chars);
+            jdbc.update("""
+CREATE TEMP TABLE r07_words ON COMMIT DROP AS
+SELECT i,md5('r07-word-'||i)::uuid AS id,
+       ((i-1)%?::integer)+1 AS first_char,
+       CASE WHEN i<=? THEN NULL ELSE ((i-1)/?::integer)+1 END AS second_char,
+       CASE WHEN i=1 THEN 'needleunique' ELSE 'common sample '||i END AS meaning
+FROM generate_series(1,?::integer) i
+""", chars, singles, chars, words);
+            jdbc.update("INSERT INTO characters(id,hanzi) SELECT id,hanzi FROM r07_chars");
+            jdbc.update("""
+INSERT INTO character_revisions(character_id,revision_no,readings,meaning_vi,created_by)
+SELECT id,1,'[{"pinyin":"ā","meaningVi":"synthetic character"}]'::jsonb,'synthetic character',?
+FROM r07_chars
+""", actor);
+            jdbc.update("INSERT INTO words(id) SELECT id FROM r07_words");
+            jdbc.update("""
+INSERT INTO word_revisions(word_id,revision_no,hanzi,pinyin,meaning_vi,search_hanzi,search_pinyin,search_meaning)
+SELECT w.id,1,a.hanzi||coalesce(b.hanzi,''),CASE WHEN b.id IS NULL THEN 'ā' ELSE 'ā ā' END,
+w.meaning,a.hanzi||coalesce(b.hanzi,''),CASE WHEN b.id IS NULL THEN 'a' ELSE 'aa' END,w.meaning
+FROM r07_words w JOIN r07_chars a ON a.i=w.first_char LEFT JOIN r07_chars b ON b.i=w.second_char
+""");
+            jdbc.update("""
+INSERT INTO word_character_links(word_id,revision_no,position,character_id,character_revision_no,reading)
+SELECT w.id,1,0,c.id,1,'ā' FROM r07_words w JOIN r07_chars c ON c.i=w.first_char
+UNION ALL
+SELECT w.id,1,1,c.id,1,'ā' FROM r07_words w JOIN r07_chars c ON c.i=w.second_char
+""");
+            jdbc.update("INSERT INTO release_words(release_id,word_id,revision_no) SELECT ?,id,1 FROM r07_words", release);
+            jdbc.update("INSERT INTO release_character_revisions(release_id,character_id,character_revision_no) SELECT ?,id,1 FROM r07_chars", release);
+            long links = 2L * words - singles;
+            jdbc.update("""
+INSERT INTO catalog_release_seals(release_id,schema_version,content_digest,policy_version,kind,sealed_by,word_count,character_count,link_count)
+VALUES (?,1,?,1,'MANAGED',?,?,?,?)
+""", release, digest, actor, words, chars, links);
+            jdbc.update("UPDATE content_level_drafts SET closed_at=now() WHERE release_id=?", release);
+            jdbc.update("""
+INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,evidence_reference,reason,actor_id)
+VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
+""", UUID.randomUUID(), release, digest, actor);
+            long start = System.nanoTime();
+            new JdbcReleaseSearchProjection(jdbc, json).buildProjection(release);
+            long buildMillis = (System.nanoTime() - start) / 1_000_000;
+            jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?", release);
+            return new Fixture(jdbc.queryForObject("SELECT id FROM r07_words WHERE i=1", UUID.class),
+                    jdbc.queryForObject("SELECT id FROM r07_chars WHERE i=1", UUID.class),
+                    links, buildMillis);
+        });
+    }
+
+    private Object explain(String term, int page) throws Exception {
+        // Capture the exact SQL and bind values used by the repository; no hand-written proxy plan.
+        class Capture extends JdbcTemplate {
+            String rankedSql;
+            Object[] bindings;
+
+            Capture() {
+                super(source);
+            }
+
+            @Override
+            public <T> T query(String sql, ResultSetExtractor<T> extractor, Object... args) {
+                if (sql.startsWith("WITH needles")) {
+                    rankedSql = sql;
+                    bindings = args.clone();
+                }
+                return super.query(sql, extractor, args);
+            }
+        }
+        var capture = new Capture();
+        new JdbcDictionaryRepository(capture).search(new CatalogSearch(term, null, null, page, 20, release), "ALL");
+        assertThat(capture.rankedSql).isNotBlank();
+        return json.readTree(jdbc.queryForObject("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "
+                + capture.rankedSql, String.class, capture.bindings));
+    }
+
+    private Map<String, Object> measureAdminHistory() {
+        // History-only fixture, not a publish workflow test.
+        for (int i = 0; i < 99; i++) {
+            UUID id = UUID.randomUUID();
+            jdbc.update("INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED')", id, level, "history-" + i);
+        }
+        var result = new LinkedHashMap<String, Object>();
+        var repository = new JdbcReleaseCommandRepository(jdbc);
+        for (int size : List.of(1, 20, 100)) {
+            resetStats();
+            long start = System.nanoTime();
+            var page = repository.list(level, 0, size);
+            long nanos = System.nanoTime() - start;
+            assertThat(page.items()).hasSize(size);
+            assertThat(page.totalElements()).isEqualTo(100);
+            result.put(String.valueOf(size), Map.of("sqlCalls", selectCalls(), "elapsedMs", nanos / 1e6));
+        }
+        return result;
+    }
+
+    private HttpResponse<byte[]> send(HttpClient client, String path) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private List<Sample> load(HttpClient client, String path, int workers, int seconds) throws Exception {
+        var ready = new CountDownLatch(workers);
+        var go = new CountDownLatch(1);
+        var deadline = new java.util.concurrent.atomic.AtomicLong();
+        try (var executor = Executors.newFixedThreadPool(workers)) {
+            var tasks = new ArrayList<java.util.concurrent.Future<List<Sample>>>();
+            for (int i = 0; i < workers; i++) {
+                tasks.add(executor.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    var samples = new ArrayList<Sample>();
+                    while (System.nanoTime() < deadline.get()) {
+                        long start = System.nanoTime();
+                        int status = 0;
+                        int bytes = 0;
+                        try {
+                            var response = send(client, path);
+                            status = response.statusCode();
+                            bytes = response.body().length;
+                        } catch (java.io.IOException failure) {
+                            // Network error, counted in the denominator.
+                        }
+                        samples.add(new Sample(System.nanoTime() - start, status, bytes));
+                    }
+                    return samples;
+                }));
+            }
+            try {
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                deadline.set(System.nanoTime() + Duration.ofSeconds(seconds).toNanos());
+            } finally {
+                go.countDown();
+            }
+            var all = new ArrayList<Sample>();
+            for (var task : tasks) {
+                all.addAll(task.get(seconds + 20L, TimeUnit.SECONDS));
+            }
+            return all;
+        }
+    }
+
+    private void resetStats() {
+        jdbc.execute("SELECT pg_stat_statements_reset()");
+    }
+
+    private long selectCalls() {
+        return jdbc.queryForObject("""
+SELECT coalesce(sum(calls),0)::bigint FROM pg_stat_statements
+WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
+""", Long.class);
+    }
+
+    private static long processCpu() {
+        return ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getProcessCpuTime();
+    }
+
+    private Map<String, Object> summarize(Scenario scenario, int workers, double elapsed,
+            List<Sample> samples, long calls, long cpuNanos, long heapBefore) {
+        var counts = new TreeMap<Integer, Long>();
+        samples.forEach(s -> counts.merge(s.status(), 1L, Long::sum));
+        var times = samples.stream().filter(s -> s.status() == 200).map(Sample::nanos).sorted().toList();
+        double error = samples.isEmpty() ? 1 : 1 - (double) times.size() / samples.size();
+        var row = new LinkedHashMap<String, Object>();
+        row.put("scenario", scenario.name());
+        row.put("workers", workers);
+        row.put("elapsedSeconds", elapsed);
+        row.put("requests", samples.size());
+        row.put("statuses", counts);
+        row.put("errorRate", error);
+        row.put("requestsPerSecond", samples.size() / elapsed);
+        row.put("successPerSecond", times.size() / elapsed);
+        row.put("p50Ms", percentile(times, 0.50));
+        row.put("p95Ms", percentile(times, 0.95));
+        row.put("p99Ms", percentile(times, 0.99));
+        row.put("meanResponseBytes", samples.stream().mapToInt(Sample::bytes).average().orElse(0));
+        row.put("selectCalls", calls);
+        row.put("meanSelectCallsPerAttempt", samples.isEmpty() ? null : (double) calls / samples.size());
+        row.put("sqlBudget", scenario.sqlBudget());
+        row.put("p95TargetMs", scenario.p95Target() == 0 ? null : scenario.p95Target());
+        row.put("p95TargetMet", scenario.p95Target() == 0 || workers != 20 || times.isEmpty()
+                ? null : percentile(times, 0.95) <= scenario.p95Target());
+        row.put("errorTargetMet", error < 0.01);
+        row.put("jvmCpuSeconds", cpuNanos / 1e9);
+        row.put("jvmHeapBeforeBytes", heapBefore);
+        row.put("jvmHeapAfterBytes", ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
+        return row;
+    }
+
+    private static Double percentile(List<Long> values, double q) {
+        return values.isEmpty() ? null : values.get(Math.max(0, (int) Math.ceil(q * values.size()) - 1)) / 1e6;
+    }
+}
