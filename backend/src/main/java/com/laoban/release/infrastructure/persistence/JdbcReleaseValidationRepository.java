@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.release.application.port.out.ReleaseCommandRepository;
 import com.laoban.release.application.port.out.ReleaseValidationRepository;
 import com.laoban.release.domain.ReleaseCommands.*;
+import com.laoban.release.domain.ReleaseValidation;
 import com.laoban.release.domain.ReleaseValidation.*;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -186,6 +187,16 @@ SELECT DISTINCT m.topic_id FROM release_word_topics m LEFT JOIN content_topic_dr
 WHERE m.release_id=? AND (t.topic_id IS NULL OR t.archived) ORDER BY m.topic_id
 """;
         var topics = jdbc.query(missingTopics, (r, i) -> id(r, "topic_id"), release);
+        return new Candidate(
+                draft, canonicalContent(release, sealed), words, links, characters, assets, topics);
+    }
+
+    @Override
+    public String draftContentDigest(UUID releaseId) {
+        return ReleaseValidation.digest(canonicalContent(releaseId, false));
+    }
+
+    private String canonicalContent(UUID release, boolean sealed) {
         String metadata =
                 sealed
                         ? """
@@ -237,7 +248,7 @@ FROM catalog_releases r %s WHERE r.id=?
                         String.class,
                         release,
                         release);
-        return new Candidate(draft, canonical(content), words, links, characters, assets, topics);
+        return canonical(content);
     }
 
     // Sort JSON object keys recursively; arrays already have explicit SQL ordering.
@@ -319,13 +330,13 @@ WHERE release_id=? AND content_digest=? ORDER BY decision_sequence DESC LIMIT 1
                 .findFirst();
     }
 
-    private static final String ADMIN =
+    private static final String ADMIN_COLUMNS =
             """
 SELECT r.id,r.level_id,r.version,r.status,s.content_digest,s.sealed_at,
     CASE WHEN d.release_id IS NULL THEN 'LEGACY' ELSE 'MANAGED' END AS kind,
     CASE WHEN d.closed_at IS NULL THEN d.row_version END AS draft_version,
-    coalesce((SELECT status FROM release_distribution_decisions x
-        WHERE x.release_id=r.id AND x.content_digest=s.content_digest ORDER BY decision_sequence DESC LIMIT 1),'PENDING') AS rights,
+    coalesce(decision.status,'PENDING') AS rights,decision.id AS decision_id,
+    coalesce(decision.offline_allowed,false) AS offline_allowed,
     (SELECT count(*) FROM release_words w WHERE w.release_id=r.id) AS words,
     (SELECT count(DISTINCT l.character_id) FROM release_words w JOIN word_character_links l USING(word_id,revision_no)
         WHERE w.release_id=r.id) AS characters,
@@ -338,8 +349,34 @@ SELECT r.id,r.level_id,r.version,r.status,s.content_digest,s.sealed_at,
         JOIN character_revision_media m ON m.character_id=l.character_id AND m.revision_no=l.character_revision_no
         JOIN media_assets a ON a.id=m.asset_id WHERE w.release_id=r.id AND m.media_type='STROKE_DATA'
         AND a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED') AS strokes
-FROM catalog_releases r LEFT JOIN content_level_drafts d ON d.release_id=r.id
-LEFT JOIN catalog_release_seals s ON s.release_id=r.id
+""";
+
+    private static final String ADMIN_JOINS =
+            """
+ LEFT JOIN content_level_drafts d ON d.release_id=r.id
+ LEFT JOIN catalog_release_seals s ON s.release_id=r.id
+ LEFT JOIN LATERAL (
+     SELECT x.id,x.status,x.offline_allowed FROM release_distribution_decisions x
+     WHERE x.release_id=r.id AND x.content_digest=s.content_digest
+     ORDER BY x.decision_sequence DESC LIMIT 1
+ ) decision ON true
+""";
+
+    // Paginate before evaluating counts/rights. The totals row preserves empty-page metadata.
+    private static final String ADMIN_PAGE =
+            """
+WITH selected AS MATERIALIZED (
+    SELECT * FROM catalog_releases WHERE level_id=? ORDER BY id LIMIT ? OFFSET ?
+), totals AS (
+    SELECT count(*) AS total FROM catalog_releases WHERE level_id=?
+), details AS (
+"""
+                    + ADMIN_COLUMNS
+                    + " FROM selected r"
+                    + ADMIN_JOINS
+                    + """
+)
+SELECT totals.total,details.* FROM totals LEFT JOIN details ON true ORDER BY details.id
 """;
 
     private AdminRelease admin(ResultSet r, int i) throws SQLException {
@@ -360,35 +397,44 @@ LEFT JOIN catalog_release_seals s ON s.release_id=r.id
                         r.getLong("audio"),
                         r.getLong("strokes")),
                 r.getString("rights"),
-                null,
-                false);
+                id(r, "decision_id"),
+                r.getBoolean("offline_allowed"));
     }
 
     @Override
     public Optional<AdminRelease> get(UUID release) {
-        return jdbc.query(ADMIN + " WHERE r.id=?", this::admin, release).stream().findFirst();
+        return jdbc
+                .query(
+                        ADMIN_COLUMNS + " FROM catalog_releases r" + ADMIN_JOINS + " WHERE r.id=?",
+                        this::admin,
+                        release)
+                .stream()
+                .findFirst();
     }
 
     @Override
     public Page list(UUID level, int page, int size) {
-        long total =
-                Objects.requireNonNull(
-                        jdbc.queryForObject(
-                                "SELECT count(*) FROM catalog_releases WHERE level_id=?",
-                                Long.class,
-                                level));
-        return new Page(
+        var rows =
                 jdbc.query(
-                        ADMIN + " WHERE r.level_id=? ORDER BY r.id LIMIT ? OFFSET ?",
-                        this::admin,
+                        ADMIN_PAGE,
+                        (r, i) ->
+                                new AdminPageRow(
+                                        id(r, "id") == null ? null : admin(r, i),
+                                        r.getLong("total")),
                         level,
                         size,
-                        (long) page * size),
+                        (long) page * size,
+                        level);
+        long total = rows.getFirst().total();
+        return new Page(
+                rows.stream().map(AdminPageRow::release).filter(Objects::nonNull).toList(),
                 page,
                 size,
                 total,
                 (total + size - 1) / size);
     }
+
+    private record AdminPageRow(AdminRelease release, long total) {}
 
     @Override
     public Optional<Draft> historic(UUID level, UUID release) {

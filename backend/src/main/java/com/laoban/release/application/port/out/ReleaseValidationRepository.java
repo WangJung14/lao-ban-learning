@@ -12,5 +12,7 @@ public interface ReleaseValidationRepository {
 
     Candidate sealedCandidate(Draft draft);
 
+    String draftContentDigest(UUID releaseId);
+
     Optional<Rights> rights(UUID releaseId, String contentDigest);
 }

@@ -106,19 +106,19 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
         return d;
     }
 
-    private AdminRelease enrich(AdminRelease release) {
-        String digest = release.contentDigest();
-        if ("MANAGED".equals(release.kind())
+    private static boolean openDraft(AdminRelease release) {
+        return "MANAGED".equals(release.kind())
                 && "DRAFT".equals(release.status())
-                && release.draftVersion() != null) {
-            var d =
-                    validation
-                            .draft(release.levelId(), release.id())
-                            .orElseThrow(
-                                    () -> error(ReleaseException.Kind.CONFLICT, "Draft changed"));
-            digest = ReleaseValidation.digest(validation.candidate(d).canonicalContent());
+                && release.draftVersion() != null;
+    }
+
+    private AdminRelease enrich(AdminRelease release) {
+        if (!openDraft(release)) {
+            // Sealed rights are loaded with the release's digest in the repository query.
+            return release;
         }
-        var decision = digest == null ? null : validation.rights(release.id(), digest).orElse(null);
+        String digest = validation.draftContentDigest(release.id());
+        var decision = validation.rights(release.id(), digest).orElse(null);
         return new AdminRelease(
                 release.id(),
                 release.levelId(),
@@ -298,8 +298,16 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
         if (page < 0 || page > 10000 || size < 1 || size > 100)
             throw error(ReleaseException.Kind.INVALID, "Invalid pagination");
         var result = commands.list(level, page, size);
+        var items = new ArrayList<>(result.items());
+        // The database permits at most one open managed draft per level.
+        for (int index = 0; index < items.size(); index++) {
+            if (openDraft(items.get(index))) {
+                items.set(index, enrich(items.get(index)));
+                break;
+            }
+        }
         return new Page(
-                result.items().stream().map(this::enrich).toList(),
+                List.copyOf(items),
                 result.page(),
                 result.size(),
                 result.totalElements(),
