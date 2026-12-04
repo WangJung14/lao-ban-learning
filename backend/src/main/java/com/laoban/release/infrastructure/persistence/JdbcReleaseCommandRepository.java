@@ -69,37 +69,72 @@ public class JdbcReleaseCommandRepository implements ReleaseCommandRepository {
                 .findFirst();
     }
 
-    private static final String ADMIN_COLUMNS =
+    // Structural counts of managed releases are immutable; media eligibility is not.
+    // Limit all aggregation to the selected page. Legacy/unsealed releases retain live
+    // membership counts, including links pinned to word revisions.
+    private static final String ADMIN_DETAILS =
             """
-SELECT r.id,r.level_id,r.version,r.status,s.content_digest,s.sealed_at,
-    CASE WHEN d.release_id IS NULL THEN 'LEGACY' ELSE 'MANAGED' END AS kind,
-    CASE WHEN d.closed_at IS NULL THEN d.row_version END AS draft_version,
-    coalesce(decision.status,'PENDING') AS rights,decision.id AS decision_id,
-    coalesce(decision.offline_allowed,false) AS offline_allowed,
-    (SELECT count(*) FROM release_words w WHERE w.release_id=r.id) AS words,
-    (SELECT count(DISTINCT l.character_id) FROM release_words w JOIN word_character_links l USING(word_id,revision_no)
-        WHERE w.release_id=r.id) AS characters,
-    (SELECT count(*) FROM release_words w JOIN word_character_links l USING(word_id,revision_no)
-        WHERE w.release_id=r.id) AS links,
-    (SELECT count(DISTINCT w.word_id) FROM release_words w JOIN word_revision_media m USING(word_id,revision_no)
-        JOIN media_assets a ON a.id=m.asset_id WHERE w.release_id=r.id AND m.media_type='AUDIO'
-        AND m.is_default AND a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED') AS audio,
-    (SELECT count(DISTINCT l.character_id) FROM release_words w JOIN word_character_links l USING(word_id,revision_no)
-        JOIN character_revision_media m ON m.character_id=l.character_id AND m.revision_no=l.character_revision_no
-        JOIN media_assets a ON a.id=m.asset_id WHERE w.release_id=r.id AND m.media_type='STROKE_DATA'
-        AND a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED') AS strokes
+, unsealed_members AS MATERIALIZED (
+    SELECT w.release_id,w.word_id,w.revision_no
+    FROM selected r JOIN release_words w ON w.release_id=r.id
+    LEFT JOIN catalog_release_seals s ON s.release_id=r.id AND s.kind='MANAGED'
+    WHERE s.release_id IS NULL
+), word_counts AS (
+    SELECT release_id,count(*) AS words FROM unsealed_members GROUP BY release_id
+), link_counts AS (
+    SELECT w.release_id,count(DISTINCT l.character_id) AS characters,count(*) AS links
+    FROM unsealed_members w JOIN word_character_links l USING(word_id,revision_no)
+    GROUP BY w.release_id
+), audio_counts AS (
+    SELECT w.release_id,count(DISTINCT w.word_id) AS audio
+    FROM selected r JOIN release_words w ON w.release_id=r.id
+    JOIN word_revision_media m USING(word_id,revision_no)
+    JOIN media_assets a ON a.id=m.asset_id
+    WHERE m.media_type='AUDIO' AND m.is_default
+        AND a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED'
+    GROUP BY w.release_id
+), stroke_counts AS (
+    SELECT w.release_id,count(DISTINCT l.character_id) AS strokes
+    FROM selected r JOIN release_words w ON w.release_id=r.id
+    JOIN word_character_links l USING(word_id,revision_no)
+    JOIN character_revision_media m ON m.character_id=l.character_id AND m.revision_no=l.character_revision_no
+    JOIN media_assets a ON a.id=m.asset_id
+    WHERE m.media_type='STROKE_DATA'
+        AND a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED'
+    GROUP BY w.release_id
+), details AS (
+    SELECT r.id,r.level_id,r.version,r.status,s.content_digest,s.sealed_at,
+        CASE WHEN d.release_id IS NULL THEN 'LEGACY' ELSE 'MANAGED' END AS kind,
+        CASE WHEN d.closed_at IS NULL THEN d.row_version END AS draft_version,
+        coalesce(decision.status,'PENDING') AS rights,decision.id AS decision_id,
+        coalesce(decision.offline_allowed,false) AS offline_allowed,
+        coalesce(CASE WHEN s.kind='MANAGED' THEN s.word_count END,w.words,0) AS words,
+        coalesce(CASE WHEN s.kind='MANAGED' THEN s.character_count END,l.characters,0) AS characters,
+        coalesce(CASE WHEN s.kind='MANAGED' THEN s.link_count END,l.links,0) AS links,
+        coalesce(a.audio,0) AS audio,coalesce(st.strokes,0) AS strokes
+    FROM selected r
+    LEFT JOIN content_level_drafts d ON d.release_id=r.id
+    LEFT JOIN catalog_release_seals s ON s.release_id=r.id
+    LEFT JOIN word_counts w ON w.release_id=r.id
+    LEFT JOIN link_counts l ON l.release_id=r.id
+    LEFT JOIN audio_counts a ON a.release_id=r.id
+    LEFT JOIN stroke_counts st ON st.release_id=r.id
+    LEFT JOIN LATERAL (
+        SELECT x.id,x.status,x.offline_allowed FROM release_distribution_decisions x
+        WHERE x.release_id=r.id AND x.content_digest=s.content_digest
+        ORDER BY x.decision_sequence DESC LIMIT 1
+    ) decision ON true
+)
 """;
 
-    private static final String ADMIN_JOINS =
+    private static final String ADMIN_GET =
             """
- LEFT JOIN content_level_drafts d ON d.release_id=r.id
- LEFT JOIN catalog_release_seals s ON s.release_id=r.id
- LEFT JOIN LATERAL (
-     SELECT x.id,x.status,x.offline_allowed FROM release_distribution_decisions x
-     WHERE x.release_id=r.id AND x.content_digest=s.content_digest
-     ORDER BY x.decision_sequence DESC LIMIT 1
- ) decision ON true
-""";
+WITH selected AS MATERIALIZED (
+    SELECT * FROM catalog_releases WHERE id=?
+)
+"""
+                    + ADMIN_DETAILS
+                    + "SELECT * FROM details";
 
     // Paginate before evaluating counts/rights. The totals row preserves empty-page metadata.
     private static final String ADMIN_PAGE =
@@ -108,13 +143,10 @@ WITH selected AS MATERIALIZED (
     SELECT * FROM catalog_releases WHERE level_id=? ORDER BY id LIMIT ? OFFSET ?
 ), totals AS (
     SELECT count(*) AS total FROM catalog_releases WHERE level_id=?
-), details AS (
-"""
-                    + ADMIN_COLUMNS
-                    + " FROM selected r"
-                    + ADMIN_JOINS
-                    + """
 )
+"""
+                    + ADMIN_DETAILS
+                    + """
 SELECT totals.total,details.* FROM totals LEFT JOIN details ON true ORDER BY details.id
 """;
 
@@ -144,7 +176,7 @@ SELECT totals.total,details.* FROM totals LEFT JOIN details ON true ORDER BY det
     public Optional<AdminRelease> get(UUID release) {
         return jdbc
                 .query(
-                        ADMIN_COLUMNS + " FROM catalog_releases r" + ADMIN_JOINS + " WHERE r.id=?",
+                        ADMIN_GET,
                         this::admin,
                         release)
                 .stream()
