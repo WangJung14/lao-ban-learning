@@ -84,6 +84,51 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
         AND (n.contains_score>0 OR starts_with(k.key_value,n.needle))
 """;
 
+    // A finalized managed projection is append-only and its marker trigger validates
+    // every key against the sealed, immutable membership and exact pinned revision.
+    // For explicit release scope without a topic filter, exploit that invariant.
+    // Legacy/demo membership is not sealed: retain the exact membership recheck.
+    // The scoped projection joins the live visibility scope and marker once per query.
+    private static final String SCOPED_MATCHED =
+            """
+), scoped_projection AS MATERIALIZED (
+    SELECT v.release_id,v.level_id,v.level_order,v.managed
+    FROM eligible_releases v
+    JOIN dictionary_search_projections p ON p.release_id=v.release_id
+        AND p.normalizer_version=2
+    LEFT JOIN catalog_release_seals s ON s.release_id=v.release_id
+    WHERE p.content_digest IS NOT DISTINCT FROM s.content_digest
+        AND (NOT v.managed OR (p.word_count=s.word_count AND p.character_count=s.character_count))
+), matched AS (
+    SELECT k.entity_type,k.entity_id,k.revision_no,
+        max(2 * CASE WHEN k.key_value=n.needle THEN n.exact_score
+                     WHEN starts_with(k.key_value,n.needle) THEN n.prefix_score
+                     ELSE n.contains_score END + n.simplified::integer) AS rank_key
+    FROM search_needles n JOIN dictionary_search_keys k ON k.channel=n.channel
+    WHERE k.normalizer_version=2
+        AND k.release_id=(SELECT release_id FROM scoped_projection)
+        AND k.grams @> n.grams
+        AND strpos(k.key_value,n.needle)>0
+        AND (n.contains_score>0 OR starts_with(k.key_value,n.needle))
+""";
+
+    private static final String SCOPED_PAGE =
+            """
+ GROUP BY k.entity_type,k.entity_id,k.revision_no
+), best AS MATERIALIZED (
+    SELECT m.* FROM matched m
+    WHERE (SELECT managed FROM scoped_projection)
+    UNION ALL
+    SELECT m.* FROM matched m
+    JOIN release_words w ON w.release_id=(SELECT release_id FROM scoped_projection)
+        AND w.word_id=m.entity_id AND w.revision_no=m.revision_no
+    WHERE NOT (SELECT managed FROM scoped_projection) AND m.entity_type='WORD'
+), selected_page AS (
+    SELECT * FROM best ORDER BY rank_key DESC,entity_type DESC,entity_id LIMIT ? OFFSET ?
+), chosen AS (
+    SELECT p.*,v.release_id,v.level_id,v.level_order FROM selected_page p CROSS JOIN scoped_projection v
+""";
+
     private static final String RANKED_WORDS =
             """
 SELECT m.*,v.level_id,v.level_order FROM matched m
@@ -119,6 +164,10 @@ ORDER BY entity_type,entity_id,rank_key DESC,level_order,level_id,release_id
     SELECT * FROM best
     ORDER BY rank_key DESC,entity_type DESC,level_order,level_id,entity_id
     LIMIT ? OFFSET ?
+""";
+
+    private static final String PAGE_DATA =
+            """
 ), totals AS (
     SELECT count(*) AS total FROM best
 ), page_data AS (
@@ -204,6 +253,15 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             matchedScope.append(" AND k.entity_type=?");
             args.add(type);
         }
+        boolean compactScope = q.releaseId() != null && q.topicId() == null;
+        if (compactScope) {
+            args.add(q.size());
+            args.add((long) q.page() * q.size());
+            return execute(
+                    RANKED_KEYS + releaseScope + SCOPED_MATCHED + matchedScope + SCOPED_PAGE
+                            + PAGE_DATA,
+                    args);
+        }
         List<String> branches = new ArrayList<>();
         if (!type.equals("CHARACTER")) {
             String branch = RANKED_WORDS;
@@ -244,7 +302,12 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
                         + String.join(" UNION ALL ", branches)
                         + "), best AS MATERIALIZED ("
                         + (q.releaseId() == null ? GLOBAL_BEST : SCOPED_BEST)
-                        + RANKED_PAGE;
+                        + RANKED_PAGE
+                        + PAGE_DATA;
+        return execute(sql, args);
+    }
+
+    private RankedPage execute(String sql, List<Object> args) {
         return Objects.requireNonNull(
                 jdbc.query(
                         sql,
