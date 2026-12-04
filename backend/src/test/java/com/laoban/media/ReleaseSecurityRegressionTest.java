@@ -80,7 +80,7 @@ SELECT ?,word_id,revision_no FROM release_words WHERE release_id=?
         for (int i = 0; i < 96; i++) {
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                        + " (?,?,?,'RETIRED')",
+                            + " (?,?,?,'RETIRED')",
                     UUID.randomUUID(),
                     level,
                     "r0705-empty-" + i);

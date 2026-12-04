@@ -561,7 +561,7 @@ FROM pgstatginindex('dictionary_search_grams_idx')
         for (int i = 0; i < 99; i++) {
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                        + " (?,?,?,'RETIRED')",
+                            + " (?,?,?,'RETIRED')",
                     UUID.randomUUID(),
                     level,
                     "history-" + i);
