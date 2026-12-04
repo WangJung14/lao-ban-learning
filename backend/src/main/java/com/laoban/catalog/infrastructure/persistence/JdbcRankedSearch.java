@@ -239,5 +239,4 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
                 null,
                 c);
     }
-
 }

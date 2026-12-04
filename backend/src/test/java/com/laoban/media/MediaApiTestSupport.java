@@ -1,17 +1,13 @@
 package com.laoban.media;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -38,8 +34,7 @@ abstract class MediaApiTestSupport {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
 
-    UUID uploadFixture(
-            String admin, byte[] bytes, String format, String source, String reference)
+    UUID uploadFixture(String admin, byte[] bytes, String format, String source, String reference)
             throws Exception {
         return uploadFixture(admin, bytes, format, source, reference, "龥");
     }
@@ -199,8 +194,7 @@ abstract class MediaApiTestSupport {
                         .getContentAsString());
     }
 
-    static Map<String, Object> declaration(byte[] bytes, String reference)
-            throws Exception {
+    static Map<String, Object> declaration(byte[] bytes, String reference) throws Exception {
         return Map.of(
                 "format",
                 "PNG",

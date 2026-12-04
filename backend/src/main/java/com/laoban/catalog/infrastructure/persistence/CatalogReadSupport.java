@@ -1,11 +1,11 @@
 package com.laoban.catalog.infrastructure.persistence;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.application.model.CatalogDtos.CharacterSummary;
 import com.laoban.catalog.application.model.CatalogDtos.MediaDescriptor;
 import com.laoban.catalog.application.model.CatalogDtos.Reading;
 import com.laoban.catalog.application.model.CatalogDtos.Word;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
 
@@ -148,5 +148,4 @@ AND EXISTS(SELECT 1 FROM release_word_topics m JOIN release_words w
         args.addAll(Arrays.asList(more));
         return args.toArray();
     }
-
 }

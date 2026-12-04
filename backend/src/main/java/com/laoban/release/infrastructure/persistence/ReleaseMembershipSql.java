@@ -14,5 +14,4 @@ final class ReleaseMembershipSql {
                 ON cr.character_id=m.character_id AND cr.character_revision_no=m.revision_no),
             asset_ids AS (SELECT asset_id FROM wm UNION SELECT asset_id FROM cm)
             """;
-
 }

@@ -5,17 +5,16 @@ import static com.laoban.catalog.infrastructure.persistence.CatalogReadSupport.i
 import static com.laoban.catalog.infrastructure.persistence.CatalogReadSupport.optional;
 import static com.laoban.catalog.infrastructure.persistence.CatalogReadSupport.word;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.application.model.CatalogDtos.Example;
 import com.laoban.catalog.application.model.CatalogDtos.Level;
 import com.laoban.catalog.application.model.CatalogDtos.LevelRef;
-import com.laoban.catalog.application.model.CatalogDtos.MediaDescriptor;
 import com.laoban.catalog.application.model.CatalogDtos.Page;
 import com.laoban.catalog.application.model.CatalogDtos.Topic;
 import com.laoban.catalog.application.model.CatalogDtos.TopicRef;
 import com.laoban.catalog.application.model.CatalogDtos.Word;
 import com.laoban.catalog.application.model.CatalogDtos.WordCharacterLink;
 import com.laoban.catalog.application.model.CatalogDtos.WordDetail;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.application.port.out.CatalogRepository;
 import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.infrastructure.persistence.JdbcRankedSearch.Hit;
@@ -28,10 +27,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -246,5 +242,4 @@ WHERE l.word_id=? AND l.revision_no=? ORDER BY l.position
                         media.stream().filter(m -> m.format().equals("MP3")).toList(),
                         media.stream().filter(m -> !m.format().equals("MP3")).toList()));
     }
-
 }

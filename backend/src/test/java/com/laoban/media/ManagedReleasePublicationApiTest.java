@@ -4,11 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.laoban.ingestion.application.port.in.ImportExecutionService;
@@ -247,8 +245,17 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
                                 Map.of("characterId", charId, "position", 1, "reading", "cháng"))),
                 200);
         return new Fixture(
-                admin, user, levelId, firstDraft, topicId, wordId, charId,
-                audio, stroke, audioBytes, strokeBytes);
+                admin,
+                user,
+                levelId,
+                firstDraft,
+                topicId,
+                wordId,
+                charId,
+                audio,
+                stroke,
+                audioBytes,
+                strokeBytes);
     }
 
     private String assertPublishedCatalogAndMedia(Fixture fixture) throws Exception {

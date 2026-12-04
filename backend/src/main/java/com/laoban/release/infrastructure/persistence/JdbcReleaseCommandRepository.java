@@ -211,12 +211,9 @@ WHERE d.level_id=? AND d.release_id=? AND d.closed_at IS NOT NULL AND r.status='
                             version,
                             release)
                     != 1)
-                throw new ReleaseException(
-                        ReleaseException.Kind.CONFLICT, "Draft changed");
+                throw new ReleaseException(ReleaseException.Kind.CONFLICT, "Draft changed");
         } catch (DuplicateKeyException e) {
-            throw new ReleaseException(
-                    ReleaseException.Kind.CONFLICT,
-                    "Version already exists");
+            throw new ReleaseException(ReleaseException.Kind.CONFLICT, "Version already exists");
         }
         if (jdbc.update(
                         "UPDATE content_level_drafts SET row_version=row_version+1 WHERE"

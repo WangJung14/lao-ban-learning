@@ -24,8 +24,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 @Repository
-public class JdbcReleaseValidationRepository
-        implements ReleaseValidationRepository {
+public class JdbcReleaseValidationRepository implements ReleaseValidationRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
 
@@ -291,5 +290,4 @@ WHERE release_id=? AND content_digest=? ORDER BY decision_sequence DESC LIMIT 1
                 .stream()
                 .findFirst();
     }
-
 }

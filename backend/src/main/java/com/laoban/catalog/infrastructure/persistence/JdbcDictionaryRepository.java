@@ -2,12 +2,11 @@ package com.laoban.catalog.infrastructure.persistence;
 
 import static com.laoban.catalog.infrastructure.persistence.CatalogReadSupport.append;
 import static com.laoban.catalog.infrastructure.persistence.CatalogReadSupport.id;
-import static com.laoban.catalog.infrastructure.persistence.CatalogReadSupport.optional;
 import static com.laoban.catalog.infrastructure.persistence.CatalogReadSupport.word;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.application.model.CatalogDtos.CharacterDetail;
 import com.laoban.catalog.application.model.CatalogDtos.CharacterSummary;
-import com.laoban.catalog.application.model.CatalogDtos.MediaDescriptor;
 import com.laoban.catalog.application.model.CatalogDtos.Occurrence;
 import com.laoban.catalog.application.model.CatalogDtos.PublicRelease;
 import com.laoban.catalog.application.model.CatalogDtos.RelatedWord;
@@ -15,18 +14,15 @@ import com.laoban.catalog.application.model.CatalogDtos.ReleaseCounts;
 import com.laoban.catalog.application.model.CatalogDtos.ResultPage;
 import com.laoban.catalog.application.model.CatalogDtos.SearchItem;
 import com.laoban.catalog.application.model.CatalogDtos.Word;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.application.port.out.DictionaryRepository;
-import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.domain.CatalogException;
+import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.infrastructure.persistence.JdbcRankedSearch.Hit;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -115,7 +111,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 .map(
                         b -> {
                             var c = b.character();
-                            var media = support.media(c.releaseId(), "CHARACTER", id, c.revisionNo());
+                            var media =
+                                    support.media(c.releaseId(), "CHARACTER", id, c.revisionNo());
                             return new CharacterDetail(
                                     id,
                                     c.releaseId(),

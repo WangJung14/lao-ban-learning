@@ -2,8 +2,8 @@ package com.laoban.catalog.api;
 
 import com.laoban.catalog.application.model.CatalogDtos.*;
 import com.laoban.catalog.application.port.in.DictionaryService;
-import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.domain.CatalogException;
+import com.laoban.catalog.domain.CatalogSearch;
 
 import org.springframework.web.bind.annotation.*;
 

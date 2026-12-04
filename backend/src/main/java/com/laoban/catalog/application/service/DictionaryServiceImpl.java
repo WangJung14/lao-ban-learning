@@ -3,8 +3,8 @@ package com.laoban.catalog.application.service;
 import com.laoban.catalog.application.model.CatalogDtos.*;
 import com.laoban.catalog.application.port.in.DictionaryService;
 import com.laoban.catalog.application.port.out.DictionaryRepository;
-import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.domain.CatalogException;
+import com.laoban.catalog.domain.CatalogSearch;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;

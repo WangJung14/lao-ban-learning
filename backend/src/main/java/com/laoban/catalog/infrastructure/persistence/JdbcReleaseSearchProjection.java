@@ -2,9 +2,9 @@ package com.laoban.catalog.infrastructure.persistence;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.laoban.catalog.application.port.out.SearchProjectionRepository;
 import com.laoban.catalog.domain.DictionaryRanking;
 import com.laoban.catalog.domain.DictionaryRanking.SearchKey;
-import com.laoban.catalog.application.port.out.SearchProjectionRepository;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;

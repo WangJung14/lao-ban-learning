@@ -44,7 +44,8 @@ public class MediaObjectIntegrityServiceImpl implements MediaObjectIntegrityServ
                     }
                     digest.update(buffer, 0, n);
                 }
-                return total == sizeBytes && sha256.equals(HexFormat.of().formatHex(digest.digest()))
+                return total == sizeBytes
+                                && sha256.equals(HexFormat.of().formatHex(digest.digest()))
                         ? Result.MATCH
                         : Result.MISMATCH;
             }
