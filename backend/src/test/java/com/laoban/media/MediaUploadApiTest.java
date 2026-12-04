@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -40,6 +41,9 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import javax.imageio.ImageIO;
 
@@ -956,7 +960,60 @@ class MediaUploadApiTest {
         call(admin, "POST", levelPath + "/publish", publish, 409);
         publish.put("validationDigest", approved.get("validationDigest").asText());
         call(user, "POST", levelPath + "/publish", publish, 403);
-        return call(admin, "POST", levelPath + "/publish", publish, 200);
+        return publishConcurrently(admin, token("ADMIN"), levelPath, draft, publish);
+    }
+
+    private JsonNode publishConcurrently(
+            String admin, String other, String levelPath, String draft, Map<String, Object> body)
+            throws Exception {
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(() -> publishAfterBarrier(admin, levelPath, body, ready, start));
+            var second = pool.submit(() -> publishAfterBarrier(other, levelPath, body, ready, start));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            var a = first.get(130, TimeUnit.SECONDS);
+            var b = second.get(130, TimeUnit.SECONDS);
+            assertThat(java.util.List.of(a.getStatus(), b.getStatus()))
+                    .containsExactlyInAnyOrder(200, 409);
+            UUID releaseId = UUID.fromString(draft);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM catalog_releases WHERE status='PUBLISHED'"
+                                            + " AND level_id=(SELECT level_id FROM catalog_releases"
+                                            + " WHERE id=?)",
+                                    Integer.class,
+                                    releaseId))
+                    .isEqualTo(1);
+            var winner = a.getStatus() == 200 ? a : b;
+            var result = json.readTree(winner.getContentAsString());
+            assertThat(result.get("release").get("id").asText()).isEqualTo(draft);
+            return result;
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    private MockHttpServletResponse publishAfterBarrier(
+            String admin,
+            String levelPath,
+            Map<String, Object> body,
+            CountDownLatch ready,
+            CountDownLatch start)
+            throws Exception {
+        ready.countDown();
+        assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+        return mvc.perform(
+                        post(levelPath + "/publish")
+                                .header("Authorization", "Bearer " + admin)
+                                .contentType("application/json")
+                                .content(json.writeValueAsBytes(body)))
+                .andReturn()
+                .getResponse();
     }
 
     private UUID uploadFixture(
