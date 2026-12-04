@@ -197,11 +197,13 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
              WHEN n.label='PINYIN_PLAIN' THEN 'PINYIN_CONTAINS'
              ELSE n.label || '_CONTAINS' END AS match_type
     FROM needles n JOIN dictionary_search_keys k ON k.channel=n.channel
+    JOIN visible_catalog_levels v ON v.release_id=k.release_id
+    JOIN dictionary_search_projections projection ON projection.release_id=k.release_id
+        AND projection.normalizer_version=k.normalizer_version
     WHERE n.needle<>'' AND k.normalizer_version=2
         AND k.grams @> dictionary_search_grams(n.needle)
         AND strpos(k.key_value,n.needle)>0
         AND (n.contains_score>0 OR starts_with(k.key_value,n.needle))
-), eligible AS (
 """;
 
     private static final String RANKED_WORDS =
@@ -267,7 +269,12 @@ SELECT EXISTS(SELECT 1 FROM visible_catalog_levels v
 LEFT JOIN catalog_release_seals s ON s.release_id=v.release_id
 LEFT JOIN dictionary_search_projections p ON p.release_id=v.release_id AND p.normalizer_version=2
 WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_digest
-    OR (s.release_id IS NOT NULL AND (p.word_count<>s.word_count OR p.character_count<>s.character_count)))
+    OR (s.release_id IS NOT NULL AND (p.word_count<>s.word_count OR p.character_count<>s.character_count))
+    OR (s.release_id IS NULL AND (p.word_count<>(SELECT count(*) FROM release_words w WHERE w.release_id=v.release_id)
+        OR EXISTS(SELECT 1 FROM release_words w WHERE w.release_id=v.release_id AND NOT EXISTS(
+            SELECT 1 FROM dictionary_search_keys k WHERE k.release_id=w.release_id
+                AND k.normalizer_version=2 AND k.entity_type='WORD' AND k.channel='HANZI_SIMPLIFIED'
+                AND k.entity_id=w.word_id AND k.revision_no=w.revision_no)))))
 """
                                         + scope
                                         + ")",
@@ -289,6 +296,19 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         args.add(keys.plainPinyin());
         args.add(keys.tonePinyin());
         args.add(keys.vietnamese());
+        StringBuilder matchedScope = new StringBuilder();
+        if (q.releaseId() != null) {
+            matchedScope.append(" AND k.release_id=?");
+            args.add(q.releaseId());
+        }
+        if (q.levelId() != null) {
+            matchedScope.append(" AND v.level_id=?");
+            args.add(q.levelId());
+        }
+        if (!type.equals("ALL")) {
+            matchedScope.append(" AND k.entity_type=?");
+            args.add(type);
+        }
         List<String> branches = new ArrayList<>();
         if (!type.equals("CHARACTER")) {
             var filter = filter(q, false);
@@ -302,7 +322,12 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         }
         args.add(q.size());
         args.add((long) q.page() * q.size());
-        String sql = RANKED_KEYS + String.join(" UNION ALL ", branches) + RANKED_PAGE;
+        String sql =
+                RANKED_KEYS
+                        + matchedScope
+                        + "), eligible AS ("
+                        + String.join(" UNION ALL ", branches)
+                        + RANKED_PAGE;
         return Objects.requireNonNull(
                 jdbc.query(
                         sql,
