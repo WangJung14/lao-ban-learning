@@ -20,6 +20,9 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - name: Preview Java formatting for Task 08
+        working-directory: .
+        run: bash scripts/task08-format-preview.sh
       - name: Ensure FFmpeg for media QA
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: mvn -B verify
