@@ -522,8 +522,10 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                 .contains("eligible_releases AS MATERIALIZED")
                 .doesNotContain("visible_catalog_words", "visible_catalog_characters");
         assertThat(capture.sql)
-                .contains("max(2 * CASE", "GROUP BY k.release_id")
-                .doesNotContain("DISTINCT ON (entity_type,entity_id)");
+                .contains("max(2 * CASE", "GROUP BY k.entity_type,k.entity_id,k.revision_no",
+                        "scoped_projection AS MATERIALIZED", "CASE WHEN (SELECT managed FROM scoped_projection)")
+                .doesNotContain("GROUP BY k.release_id", "DISTINCT ON (entity_type,entity_id)",
+                        "JOIN release_character_revisions");
         var plan =
                 new ObjectMapper()
                         .readTree(
@@ -533,6 +535,11 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                                         capture.bindings))
                         .get(0)
                         .get("Plan");
+        assertThat(membershipScanLoops(plan)).isZero();
+        var topicPage = new JdbcDictionaryRepository(capture).search(topicQuery, "ALL");
+        assertThat(topicPage.items()).extracting(SearchItem::id).containsExactly(STAR, CHARACTER);
+        assertThat(capture.sql).contains("GROUP BY k.release_id", "JOIN release_character_revisions")
+                .doesNotContain("scoped_projection AS MATERIALIZED");
         List<JsonNode> rightsScans = new ArrayList<>();
         collectRightsScans(plan, rightsScans);
         assertThat(rightsScans).hasSize(1);
@@ -540,6 +547,16 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
         System.out.println(
                 "R07.01 scoped rights scan loops: "
                         + rightsScans.getFirst().path("Actual Loops").asLong());
+    }
+
+    private static long membershipScanLoops(JsonNode node) {
+        String relation = node.path("Relation Name").asText();
+        long loops = List.of("release_words", "release_character_revisions").contains(relation)
+                ? node.path("Actual Loops").asLong() : 0;
+        for (JsonNode child : node.path("Plans")) {
+            loops += membershipScanLoops(child);
+        }
+        return loops;
     }
 
     private static void collectRightsScans(JsonNode node, List<JsonNode> result) {

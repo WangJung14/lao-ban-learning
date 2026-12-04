@@ -117,12 +117,11 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
  GROUP BY k.entity_type,k.entity_id,k.revision_no
 ), best AS MATERIALIZED (
     SELECT m.* FROM matched m
-    WHERE (SELECT managed FROM scoped_projection)
-    UNION ALL
-    SELECT m.* FROM matched m
-    JOIN release_words w ON w.release_id=(SELECT release_id FROM scoped_projection)
-        AND w.word_id=m.entity_id AND w.revision_no=m.revision_no
-    WHERE NOT (SELECT managed FROM scoped_projection) AND m.entity_type='WORD'
+    WHERE CASE WHEN (SELECT managed FROM scoped_projection) THEN true
+        ELSE m.entity_type='WORD' AND EXISTS(
+            SELECT 1 FROM release_words w WHERE w.release_id=(SELECT release_id FROM scoped_projection)
+                AND w.word_id=m.entity_id AND w.revision_no=m.revision_no)
+        END
 ), selected_page AS (
     SELECT * FROM best ORDER BY rank_key DESC,entity_type DESC,entity_id LIMIT ? OFFSET ?
 ), chosen AS (
