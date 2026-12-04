@@ -80,6 +80,7 @@ public class SecurityConfiguration {
         "/api/v1/admin/media/*/archive"
     };
     private static final String[] ADMIN_PATCH={
+        "/api/v1/admin/releases/*/version",
         "/api/v1/admin/curriculums/*",
         "/api/v1/admin/levels/*",
         "/api/v1/admin/topics/*",

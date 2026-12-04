@@ -42,7 +42,7 @@ class MediaDeclarationMigrationTest {
             var latest = Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
             latest.migrate();
             latest.validate();
-            assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("23");
+            assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("24");
             assertThat(jdbc.queryForObject("SELECT declaration IS NULL FROM media_uploads WHERE id=?", Boolean.class, legacy)).isTrue();
             assertThat(jdbc.queryForObject("SELECT row_version FROM media_assets WHERE id=?", Long.class, asset)).isEqualTo(1L);
             rejects(() -> jdbc.update("UPDATE media_uploads SET status='UPLOADED',uploaded_at=now() WHERE id=?", legacy));

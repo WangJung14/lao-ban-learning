@@ -22,7 +22,9 @@ public final class ReleaseValidation {
             return "READY".equals(status) && "APPROVED".equals(reviewStatus) && "CLEARED".equals(rightsStatus);
         }
     }
-    public record Rights(UUID id, String status) {}
+    public record Rights(UUID id, String status, boolean offlineAllowed) {
+        public Rights(UUID id,String status){this(id,status,false);}
+    }
     public record Candidate(Draft draft, String canonicalContent, List<Word> words, List<Link> links,
                             List<CharacterRevision> characters, List<Asset> assets, List<UUID> invalidTopics) {}
     public enum Severity { ERROR, WARNING }

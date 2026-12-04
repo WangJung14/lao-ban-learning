@@ -55,6 +55,32 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
         if(d.version()!=version)throw error(ReleaseException.Kind.CONFLICT,"Draft version changed");
         return d;
     }
+    private AdminRelease enrich(AdminRelease release){
+        String digest=release.contentDigest();
+        if("MANAGED".equals(release.kind())&&"DRAFT".equals(release.status())&&release.draftVersion()!=null){
+            var d=validation.draft(release.levelId(),release.id())
+                .orElseThrow(()->error(ReleaseException.Kind.CONFLICT,"Draft changed"));
+            digest=ReleaseValidation.digest(validation.candidate(d).canonicalContent());
+        }
+        var decision=digest==null?null:validation.rights(release.id(),digest).orElse(null);
+        return new AdminRelease(release.id(),release.levelId(),release.version(),release.status(),release.kind(),digest,
+            release.draftVersion(),release.sealedAt(),release.counts(),decision==null?"PENDING":decision.status(),
+            decision==null?null:decision.id(),decision!=null&&decision.offlineAllowed());
+    }
+    @Override @Transactional
+    public AdminRelease label(UUID actor,UUID release,VersionLabel request){
+        audit.requireAdmin(actor);
+        String version=text(request.version(),80),reason=text(request.reason(),500);
+        if(!version.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")||version.startsWith("draft-"))
+            throw error(ReleaseException.Kind.INVALID,"Invalid release version label");
+        var before=find(release);lockLevel(before.levelId());lockRelease(release);before=find(release);
+        draft(before.levelId(),release,request.expectedDraftVersion());
+        if(before.version().equals(version))return enrich(before);
+        commands.label(release,version);
+        var after=enrich(find(release));
+        audit.record(actor,"RELEASE_VERSION_LABELED","RELEASE",release,before.version(),after.version(),reason);
+        return after;
+    }
     @Override @Transactional
     public Decision rights(UUID actor,UUID release,TextRights request){
         audit.requireAdmin(actor);digest(request.contentDigest());
@@ -90,6 +116,7 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
             throw error(ReleaseException.Kind.CONFLICT,"Legacy release requires explicit migration review");}
         lockRelease(request.draftId());
         var d=draft(level,request.draftId(),request.expectedDraftVersion());
+        if(find(d.id()).version().startsWith("draft-"))throw error(ReleaseException.Kind.BLOCKED,"Assign a release version before publication");
         var report=check(d);
         if(!report.validationDigest().equals(request.validationDigest()))
             throw error(ReleaseException.Kind.CONFLICT,"Validation evidence changed");
@@ -121,12 +148,13 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
     private static Result result(AdminRelease release,UUID prior){
         return new Result(new PublicRelease(release.id(),release.levelId(),release.version(),release.contentDigest(),1,release.counts()),prior);
     }
-    @Override @Transactional
-    public AdminRelease get(UUID actor,UUID release){audit.requireAdmin(actor);return find(release);}
+    @Override @Transactional(isolation=Isolation.REPEATABLE_READ)
+    public AdminRelease get(UUID actor,UUID release){audit.requireAdmin(actor);return enrich(find(release));}
     @Override @Transactional(isolation=Isolation.REPEATABLE_READ)
     public Page list(UUID actor,UUID level,int page,int size){
         audit.requireAdmin(actor);
         if(page<0||page>10000||size<1||size>100)throw error(ReleaseException.Kind.INVALID,"Invalid pagination");
-        return commands.list(level,page,size);
+        var result=commands.list(level,page,size);
+        return new Page(result.items().stream().map(this::enrich).toList(),result.page(),result.size(),result.totalElements(),result.totalPages());
     }
 }

@@ -155,9 +155,9 @@ public class JdbcReleaseValidationRepository implements ReleaseValidationReposit
     @Override
     public Optional<Rights> rights(UUID releaseId, String contentDigest) {
         return jdbc.query("""
-            SELECT id,status FROM release_distribution_decisions
+            SELECT id,status,offline_allowed FROM release_distribution_decisions
             WHERE release_id=? AND content_digest=? ORDER BY decision_sequence DESC LIMIT 1
-            """,(r,i)->new Rights(id(r,"id"),r.getString("status")),releaseId,contentDigest).stream().findFirst();
+            """,(r,i)->new Rights(id(r,"id"),r.getString("status"),r.getBoolean("offline_allowed")),releaseId,contentDigest).stream().findFirst();
     }
 
     @Override public boolean lockLevel(UUID level){
@@ -198,7 +198,7 @@ public class JdbcReleaseValidationRepository implements ReleaseValidationReposit
         return new AdminRelease(id(r,"id"),id(r,"level_id"),r.getString("version"),r.getString("status"),
             r.getString("kind"),r.getString("content_digest"),r.getObject("draft_version",Long.class),
             sealed==null?null:sealed.toInstant(),new Counts(r.getLong("words"),r.getLong("characters"),r.getLong("links"),
-                r.getLong("audio"),r.getLong("strokes")),r.getString("rights"));
+                r.getLong("audio"),r.getLong("strokes")),r.getString("rights"),null,false);
     }
     @Override public Optional<AdminRelease> get(UUID release){
         return jdbc.query(ADMIN+" WHERE r.id=?",this::admin,release).stream().findFirst();
@@ -217,6 +217,16 @@ public class JdbcReleaseValidationRepository implements ReleaseValidationReposit
             WHERE d.level_id=? AND d.release_id=? AND d.closed_at IS NOT NULL AND r.status='RETIRED'
             """,(r,i)->new Draft(id(r,"release_id"),id(r,"level_id"),r.getLong("row_version"),id(r,"active_id"),
                 r.getObject("target_vocabulary_count",Integer.class),r.getBoolean("archived"),false),level,release).stream().findFirst();
+    }
+    @Override public void label(UUID release,String version){
+        try{
+            if(jdbc.update("UPDATE catalog_releases SET version=? WHERE id=? AND status='DRAFT'",version,release)!=1)
+                throw new com.laoban.release.domain.ReleaseException(com.laoban.release.domain.ReleaseException.Kind.CONFLICT,"Draft changed");
+        }catch(org.springframework.dao.DuplicateKeyException e){
+            throw new com.laoban.release.domain.ReleaseException(com.laoban.release.domain.ReleaseException.Kind.CONFLICT,"Version already exists");
+        }
+        if(jdbc.update("UPDATE content_level_drafts SET row_version=row_version+1 WHERE release_id=? AND closed_at IS NULL",release)!=1)
+            throw new IllegalStateException("Draft version update failed");
     }
     @Override public void lockAssets(UUID release){
         jdbc.query(MEMBERS+" SELECT a.id FROM asset_ids x JOIN media_assets a ON a.id=x.asset_id ORDER BY a.id FOR UPDATE OF a",

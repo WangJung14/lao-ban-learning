@@ -25,9 +25,14 @@ public class ReleaseCommandController {
     public record RightsBody(@NotBlank String contentDigest,@JsonProperty(required=true) @Positive Long expectedDraftVersion,
         @JsonProperty(required=true) UUID expectedDecisionId,@NotBlank String status,
         @NotNull Boolean offlineAllowed,@NotBlank String evidenceReference,@NotBlank String reason){}
+    public record VersionBody(@NotNull @Positive Long expectedDraftVersion,@NotBlank String version,@NotBlank String reason){}
     public record PublishBody(@NotNull UUID draftId,@NotNull @Positive Long expectedDraftVersion,
         @JsonProperty(required=true) UUID expectedActiveReleaseId,@NotBlank String validationDigest,@NotBlank String reason){}
     public record RollbackBody(@NotNull UUID targetReleaseId,@NotNull UUID expectedActiveReleaseId,@NotBlank String reason){}
+    @PatchMapping("/releases/{id}/version")
+    public AdminRelease label(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody VersionBody b){
+        return service.label(actor(jwt),id,new VersionLabel(b.expectedDraftVersion(),b.version(),b.reason()));
+    }
     @PostMapping("/releases/{id}/text-rights")
     public ResponseEntity<Decision> rights(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody RightsBody b){
         return ResponseEntity.status(201).body(service.rights(actor(jwt),id,new TextRights(b.contentDigest(),b.expectedDraftVersion(),

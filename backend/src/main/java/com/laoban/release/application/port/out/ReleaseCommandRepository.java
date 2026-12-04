@@ -12,6 +12,7 @@ public interface ReleaseCommandRepository {
     Optional<AdminRelease> get(UUID release);
     Page list(UUID level,int page,int size);
     Optional<Draft> historic(UUID level,UUID release);
+    void label(UUID release,String version);
     void lockAssets(UUID release);
     Decision appendRights(UUID actor,UUID release,TextRights request);
     void seal(UUID actor,UUID release,Report report);

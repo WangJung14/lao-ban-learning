@@ -1514,6 +1514,100 @@
           }
         }
       }
+    },
+    "/api/v1/admin/releases/{id}/version": {
+      "patch": {
+        "operationId": "labelReleaseVersion",
+        "description": "Assign a public version label to an unsealed managed draft before validation and rights review. Increments draft row version, invalidates old digest. Published labels immutable.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionLabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated managed draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRelease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale version, digest or state conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2422,7 +2516,9 @@
           "draftVersion",
           "sealedAt",
           "counts",
-          "textRightsStatus"
+          "textRightsStatus",
+          "textRightsDecisionId",
+          "offlineAllowed"
         ],
         "properties": {
           "id": {
@@ -2477,6 +2573,14 @@
               "CLEARED",
               "RESTRICTED"
             ]
+          },
+          "textRightsDecisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "offlineAllowed": {
+            "type": "boolean"
           }
         }
       },
@@ -2853,6 +2957,32 @@
           },
           "instance": {
             "type": "string"
+          }
+        }
+      },
+      "VersionLabelRequest": {
+        "type": "object",
+        "required": [
+          "expectedDraftVersion",
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "expectedDraftVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^(?!draft-)[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
           }
         }
       }

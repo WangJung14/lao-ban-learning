@@ -345,9 +345,25 @@ class MediaUploadApiTest {
         mvc.perform(get(mediaPath).header("If-None-Match",etag)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/words/"+wordId)).andExpect(status().isOk()).andExpect(jsonPath("$.audio.length()").value(0));
         call(admin,"POST",levelPath+"/rollback",Map.of("targetReleaseId",secondDraft,"expectedActiveReleaseId",firstDraft,"reason","Ineligible rollback"),422);
+        var current=call(admin,"GET",prefix+"/releases/"+firstDraft,null,200);
+        var revoke=new java.util.HashMap<String,Object>();
+        revoke.put("contentDigest",current.get("contentDigest").asText());revoke.put("expectedDraftVersion",null);
+        revoke.put("expectedDecisionId",current.get("textRightsDecisionId").asText());
+        revoke.put("status","RESTRICTED");revoke.put("offlineAllowed",false);revoke.put("evidenceReference","Synthetic revocation");revoke.put("reason","Fixture");
+        call(admin,"POST",prefix+"/releases/"+firstDraft+"/text-rights",revoke,201);
+        mvc.perform(get("/api/v1/words/"+wordId)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/characters/"+charId)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/media/"+stroke+"/content")).andExpect(status().isNotFound());
     }
 
     private JsonNode publishFixture(String admin,String user,String levelPath,String draft,String active)throws Exception{
+        var release=call(admin,"GET","/api/v1/admin/releases/"+draft,null,200);
+        if(release.get("version").asText().startsWith("draft-")){
+            var label=Map.of("expectedDraftVersion",release.get("draftVersion").asLong(),"version","release-1","reason","Fixture version");
+            call(user,"PATCH","/api/v1/admin/releases/"+draft+"/version",label,403);
+            call(admin,"PATCH","/api/v1/admin/releases/"+draft+"/version",label,200);
+            call(admin,"PATCH","/api/v1/admin/releases/"+draft+"/version",label,409);
+        }
         var validation=new java.util.HashMap<String,Object>();
         validation.put("draftId",draft);
         validation.put("expectedDraftVersion",call(admin,"GET",levelPath,null,200).get("rowVersion").asLong());
@@ -358,7 +374,10 @@ class MediaUploadApiTest {
         rights.put("contentDigest",report.get("contentDigest").asText());
         rights.put("expectedDraftVersion",validation.get("expectedDraftVersion"));rights.put("expectedDecisionId",null);
         rights.put("status","CLEARED");rights.put("offlineAllowed",false);rights.put("evidenceReference","Synthetic fixture only");rights.put("reason","Test");
-        call(admin,"POST","/api/v1/admin/releases/"+draft+"/text-rights",rights,201);
+        var decision=call(admin,"POST","/api/v1/admin/releases/"+draft+"/text-rights",rights,201);
+        var recovered=call(admin,"GET","/api/v1/admin/releases/"+draft,null,200);
+        assertThat(recovered.get("textRightsDecisionId").asText()).isEqualTo(decision.get("id").asText());
+        assertThat(recovered.get("textRightsStatus").asText()).isEqualTo("CLEARED");
         var approved=call(admin,"POST",levelPath+"/publish-validation",validation,200);
         assertThat(approved.get("valid").asBoolean()).isTrue();
         var publish=new java.util.HashMap<>(validation);publish.put("reason","Fixture publish");
