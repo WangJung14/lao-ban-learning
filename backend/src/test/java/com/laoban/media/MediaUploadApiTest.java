@@ -975,16 +975,20 @@ class MediaUploadApiTest {
     private String validatedImport(String admin, String draft) throws Exception {
         var submission =
                 Map.of(
-                        "schemaVersion", "1.0",
-                        "draftId", draft,
-                        "mode", "CREATE_ONLY",
-                        "source", Map.of("name", "qa08-synthetic", "licenseReference", "internal"),
+                        "schemaVersion",
+                        "1.0",
+                        "draftId",
+                        draft,
+                        "mode",
+                        "CREATE_ONLY",
+                        "source",
+                        Map.of("name", "qa08-synthetic", "licenseReference", "internal"),
                         "items",
-                                java.util.List.of(
-                                        Map.of(
-                                                "hanzi", "龧",
-                                                "pinyin", "shǔ",
-                                                "meaning_vi", "Synthetic import fixture")));
+                        java.util.List.of(
+                                Map.of(
+                                        "hanzi", "龧",
+                                        "pinyin", "shǔ",
+                                        "meaning_vi", "Synthetic import fixture")));
         var response =
                 mvc.perform(
                                 post("/api/v1/admin/imports")
@@ -1068,7 +1072,11 @@ class MediaUploadApiTest {
                     pool.submit(
                             () ->
                                     postAfterBarrier(
-                                            other, importPath(job) + "/apply", Map.of(), ready, start));
+                                            other,
+                                            importPath(job) + "/apply",
+                                            Map.of(),
+                                            ready,
+                                            start));
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             var publication = publishing.get(130, TimeUnit.SECONDS);
@@ -1184,8 +1192,16 @@ class MediaUploadApiTest {
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
         try {
-            var first = pool.submit(() -> postAfterBarrier(admin, levelPath + "/publish", body, ready, start));
-            var second = pool.submit(() -> postAfterBarrier(other, levelPath + "/publish", body, ready, start));
+            var first =
+                    pool.submit(
+                            () ->
+                                    postAfterBarrier(
+                                            admin, levelPath + "/publish", body, ready, start));
+            var second =
+                    pool.submit(
+                            () ->
+                                    postAfterBarrier(
+                                            other, levelPath + "/publish", body, ready, start));
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             var a = first.get(130, TimeUnit.SECONDS);
