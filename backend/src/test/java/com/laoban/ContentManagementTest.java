@@ -1551,7 +1551,7 @@ VALUES (?,?,?,?,?,'synthetic history','test',?)
                 .query(
                         contains(
                                 "SELECT id,status,offline_allowed FROM"
-                                    + " release_distribution_decisions"),
+                                        + " release_distribution_decisions"),
                         any(RowMapper.class),
                         any(Object[].class));
         verify(jdbc, never())
