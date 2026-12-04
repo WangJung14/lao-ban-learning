@@ -927,8 +927,12 @@ class MediaUploadApiTest {
         } finally {
             Files.move(backup, stored, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
-        mvc.perform(get(mediaPath)).andExpect(status().isOk()).andExpect(content().bytes(audioBytes));
-        mvc.perform(get("/api/v1/media/" + UUID.randomUUID() + "/content").header("If-None-Match", etag))
+        mvc.perform(get(mediaPath))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(audioBytes));
+        mvc.perform(
+                        get("/api/v1/media/" + UUID.randomUUID() + "/content")
+                                .header("If-None-Match", etag))
                 .andExpect(status().isNotFound());
     }
 
@@ -942,7 +946,8 @@ class MediaUploadApiTest {
                         "release_character_revisions",
                         "catalog_release_seals",
                         "content_level_drafts")) {
-            assertThatThrownBy(() -> jdbc.update("DELETE FROM " + table + " WHERE release_id=?", id))
+            assertThatThrownBy(
+                            () -> jdbc.update("DELETE FROM " + table + " WHERE release_id=?", id))
                     .isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(
                             jdbc.queryForObject(
