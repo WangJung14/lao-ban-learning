@@ -21,7 +21,23 @@ if [[ ${#files[@]} -eq 0 ]]; then
     exit 0
 fi
 jar="${RUNNER_TEMP:-/tmp}/google-java-format-1.25.2.jar"
-curl --fail --silent --show-error --location --retry 3 \
-    https://repo.maven.apache.org/maven2/com/google/googlejavaformat/google-java-format/1.25.2/google-java-format-1.25.2-all-deps.jar -o "$jar"
+# Both URLs point to the same pinned upstream release. Fail closed if neither works.
+if ! curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
+    https://repo.maven.apache.org/maven2/com/google/googlejavaformat/google-java-format/1.25.2/google-java-format-1.25.2-all-deps.jar -o "$jar"; then
+    curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
+        https://github.com/google/google-java-format/releases/download/v1.25.2/google-java-format-1.25.2-all-deps.jar -o "$jar"
+fi
 printf 'Checking %s Java files\n' "${#files[@]}"
-java -jar "$jar" --aosp --dry-run --set-exit-if-changed "${files[@]}"
+if ! changed=$(java -jar "$jar" --aosp --dry-run --set-exit-if-changed "${files[@]}"); then
+    # Diagnostics only: render proposed changes to a temporary file, never rewrite source.
+    printf '%s\n' "$changed"
+    formatted=$(mktemp)
+    trap 'rm -f "$formatted"' EXIT
+    while IFS= read -r file; do
+        if [[ -n "$file" && -f "$file" ]]; then
+            java -jar "$jar" --aosp "$file" > "$formatted"
+            diff -u "$file" "$formatted" || true
+        fi
+    done <<< "$changed"
+    exit 1
+fi
