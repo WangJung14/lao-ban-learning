@@ -69,7 +69,7 @@ class DatabaseMigrationCompatibilityTest {
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT count(*) FROM identity_sessions WHERE id=? AND"
-                                        + " user_id=? AND revoked_at IS NULL",
+                                            + " user_id=? AND revoked_at IS NULL",
                                     Integer.class,
                                     SESSION_ID,
                                     USER_ID))
@@ -88,7 +88,7 @@ class DatabaseMigrationCompatibilityTest {
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT revision_no FROM release_words WHERE release_id=? AND"
-                                        + " word_id=?",
+                                            + " word_id=?",
                                     Integer.class,
                                     RELEASE_ID,
                                     WORD_ID))
@@ -218,7 +218,7 @@ VALUES (?,?,?,?,?,?)
                 "1");
         jdbc.update(
                 "INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES"
-                    + " (?,?,?,?,?)",
+                        + " (?,?,?,?,?)",
                 LEVEL_ID,
                 CURRICULUM_ID,
                 "Published level",
@@ -258,7 +258,7 @@ VALUES (?,?,?,?,?,?,?,?,?)
                 1);
         jdbc.update(
                 "INSERT INTO release_word_topics(release_id,level_id,word_id,topic_id) VALUES"
-                    + " (?,?,?,?)",
+                        + " (?,?,?,?)",
                 RELEASE_ID,
                 LEVEL_ID,
                 WORD_ID,

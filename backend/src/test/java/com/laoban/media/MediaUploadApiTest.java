@@ -125,7 +125,7 @@ class MediaUploadApiTest {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM content_audit_logs WHERE entity_id=? AND"
-                                    + " entity_type='MEDIA_UPLOAD'",
+                                        + " entity_type='MEDIA_UPLOAD'",
                                 Integer.class,
                                 id))
                 .isEqualTo(3);
@@ -857,7 +857,7 @@ class MediaUploadApiTest {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM catalog_releases WHERE level_id=? AND"
-                                    + " status='PUBLISHED'",
+                                        + " status='PUBLISHED'",
                                 Integer.class,
                                 UUID.fromString(levelId)))
                 .isEqualTo(1);
@@ -1059,7 +1059,7 @@ class MediaUploadApiTest {
         String email = id + "@example.test";
         jdbc.update(
                 "INSERT INTO identity_users(id,email,password_hash,status,email_verified_at,role)"
-                    + " VALUES (?,?,?,'ACTIVE',now(),?)",
+                        + " VALUES (?,?,?,'ACTIVE',now(),?)",
                 id,
                 email,
                 new BCryptPasswordEncoder(12).encode("Strong-Test-123!"),

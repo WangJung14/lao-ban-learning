@@ -64,17 +64,17 @@ class MediaMigrationTest {
                 "Media fixture " + curriculum);
         jdbc.update(
                 "INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES"
-                    + " (?,?,'Media fixture','',1)",
+                        + " (?,?,'Media fixture','',1)",
                 level,
                 curriculum);
         jdbc.update(
                 "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                    + " (?,?,'release-1','PUBLISHED')",
+                        + " (?,?,'release-1','PUBLISHED')",
                 OLD_RELEASE,
                 level);
         jdbc.update(
                 "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                    + " (?,?,'draft-1','DRAFT')",
+                        + " (?,?,'draft-1','DRAFT')",
                 draft,
                 level);
         jdbc.update(
@@ -109,7 +109,7 @@ VALUES (?,?,?,?,?,'1.0','CREATE_ONLY','synthetic-media','internal','COMPLETED',1
                 draft);
         jdbc.update(
                 "INSERT INTO content_import_items(job_id,row_number,raw_data) VALUES"
-                    + " (?,1,'{}'::jsonb)",
+                        + " (?,1,'{}'::jsonb)",
                 OLD_JOB);
         jdbc.update(
                 """
@@ -138,7 +138,7 @@ SELECT word_id FROM word_source_mappings WHERE source_name='synthetic-media' AND
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT revision_no FROM release_words WHERE release_id=? AND"
-                                    + " word_id=?",
+                                        + " word_id=?",
                                 Integer.class,
                                 OLD_RELEASE,
                                 OLD_WORD))
@@ -146,7 +146,7 @@ SELECT word_id FROM word_source_mappings WHERE source_name='synthetic-media' AND
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT hanzi FROM published_catalog_words WHERE release_id=? AND"
-                                    + " word_id=?",
+                                        + " word_id=?",
                                 String.class,
                                 OLD_RELEASE,
                                 OLD_WORD))
@@ -218,7 +218,7 @@ SELECT media_assembly_xid IS NULL FROM word_revisions WHERE word_id=? AND revisi
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='EXPIRED',terminal_at=now() WHERE"
-                                    + " id=?",
+                                        + " id=?",
                                 upload));
         jdbc.update(
                 "UPDATE media_uploads SET status='UPLOADED',uploaded_at=now() WHERE id=?", upload);
@@ -234,8 +234,8 @@ SELECT media_assembly_xid IS NULL FROM word_revisions WHERE word_id=? AND revisi
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET"
-                                    + " status='UPLOADED',asset_id=NULL,terminal_at=NULL WHERE"
-                                    + " id=?",
+                                        + " status='UPLOADED',asset_id=NULL,terminal_at=NULL WHERE"
+                                        + " id=?",
                                 upload));
         rejects(() -> jdbc.update("DELETE FROM media_uploads WHERE id=?", upload));
 
@@ -246,7 +246,7 @@ SELECT media_assembly_xid IS NULL FROM word_revisions WHERE word_id=? AND revisi
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='FAILED',terminal_at=now() WHERE"
-                                    + " id=?",
+                                        + " id=?",
                                 failed));
         jdbc.update(
                 "UPDATE media_uploads SET"
@@ -281,7 +281,7 @@ VALUES (?,?,?,'MP3',?,100,clock_timestamp()+interval '1 second',
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='UPLOADED',uploaded_at=now() WHERE"
-                                    + " id=?",
+                                        + " id=?",
                                 upload));
         jdbc.update(
                 "UPDATE media_uploads SET status='EXPIRED',terminal_at=now() WHERE id=?", upload);
@@ -413,7 +413,7 @@ VALUES (?,?,?,'MP3',?,100,clock_timestamp()+interval '1 second',
                 });
         jdbc.update(
                 "UPDATE media_assets SET status='ARCHIVED',archived_by=?,archived_at=now() WHERE"
-                    + " id=?",
+                        + " id=?",
                 ADMIN,
                 audio);
         assertThat(
@@ -433,8 +433,8 @@ VALUES (?,?,?,'MP3',?,100,clock_timestamp()+interval '1 second',
                 () ->
                         jdbc.update(
                                 "UPDATE media_assets SET"
-                                    + " status='READY',archived_by=NULL,archived_at=NULL WHERE"
-                                    + " id=?",
+                                        + " status='READY',archived_by=NULL,archived_at=NULL WHERE"
+                                        + " id=?",
                                 audio));
     }
 
@@ -488,7 +488,7 @@ SELECT count(*) FROM character_revision_media WHERE character_id=? AND revision_
                 () ->
                         jdbc.update(
                                 "DELETE FROM character_revision_media WHERE character_id=? AND"
-                                    + " revision_no=2",
+                                        + " revision_no=2",
                                 character));
     }
 
@@ -577,7 +577,7 @@ VALUES (?,?,?,'MP3',?,?,now()+interval '1 hour',
     private static void complete(UUID upload, UUID asset) {
         jdbc.update(
                 "UPDATE media_uploads SET status='COMPLETED',terminal_at=now(),asset_id=? WHERE"
-                    + " id=?",
+                        + " id=?",
                 asset,
                 upload);
     }

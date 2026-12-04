@@ -107,7 +107,7 @@ LEFT JOIN published_level_snapshots s ON s.release_id=active.id
         try {
             jdbc.update(
                     "INSERT INTO levels(id,curriculum_id,code,name,description,sort_order) VALUES"
-                        + " (?,?,?,?,?,?)",
+                            + " (?,?,?,?,?,?)",
                     id,
                     curriculumId,
                     code,
@@ -125,7 +125,7 @@ LEFT JOIN published_level_snapshots s ON s.release_id=active.id
         try {
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                        + " (?,?,?,'DRAFT')",
+                            + " (?,?,?,'DRAFT')",
                     draft,
                     id,
                     version);
@@ -202,7 +202,7 @@ WHERE r.level_id=? AND r.status='PUBLISHED'
         return Boolean.TRUE.equals(
                 jdbc.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM catalog_releases WHERE level_id=? AND"
-                            + " status<>'DRAFT')",
+                                + " status<>'DRAFT')",
                         Boolean.class,
                         id));
     }

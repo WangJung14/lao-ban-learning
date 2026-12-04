@@ -164,14 +164,14 @@ VALUES (?, ?, 1, ?, 'IMAGE', 0)
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='COMPLETED', terminal_at=now(),"
-                                    + " asset_id=? WHERE id=?",
+                                        + " asset_id=? WHERE id=?",
                                 audioAsset,
                                 uploadId));
         rejects(
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='EXPIRED', terminal_at=now() WHERE"
-                                    + " id=?",
+                                        + " id=?",
                                 uploadId));
         jdbc.update(
                 "UPDATE media_uploads SET status='UPLOADED', uploaded_at=now() WHERE id=?",
@@ -183,7 +183,7 @@ VALUES (?, ?, 1, ?, 'IMAGE', 0)
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='COMPLETED', terminal_at=now(),"
-                                    + " asset_id=? WHERE id=?",
+                                        + " asset_id=? WHERE id=?",
                                 diffProvAsset,
                                 uploadId));
         UUID diffActorAsset =
@@ -192,21 +192,21 @@ VALUES (?, ?, 1, ?, 'IMAGE', 0)
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='COMPLETED', terminal_at=now(),"
-                                    + " asset_id=? WHERE id=?",
+                                        + " asset_id=? WHERE id=?",
                                 diffActorAsset,
                                 uploadId));
 
         // Complete validly and verify terminal immutability
         jdbc.update(
                 "UPDATE media_uploads SET status='COMPLETED', terminal_at=now(), asset_id=? WHERE"
-                    + " id=?",
+                        + " id=?",
                 audioAsset,
                 uploadId);
         rejects(
                 () ->
                         jdbc.update(
                                 "UPDATE media_uploads SET status='UPLOADED', terminal_at=NULL,"
-                                    + " asset_id=NULL WHERE id=?",
+                                        + " asset_id=NULL WHERE id=?",
                                 uploadId));
 
         // Commit a valid word revision + link
@@ -230,14 +230,14 @@ VALUES (?, ?, 1, ?, 'IMAGE', 0)
         // 13. Restoring archived asset
         jdbc.update(
                 "UPDATE media_assets SET status='ARCHIVED', archived_by=?, archived_at=now() WHERE"
-                    + " id=?",
+                        + " id=?",
                 ADMIN,
                 audioAsset);
         rejects(
                 () ->
                         jdbc.update(
                                 "UPDATE media_assets SET status='READY', archived_by=NULL,"
-                                    + " archived_at=NULL WHERE id=?",
+                                        + " archived_at=NULL WHERE id=?",
                                 audioAsset));
 
         // 14. Directly updating row_version
@@ -251,18 +251,18 @@ VALUES (?, ?, 1, ?, 'IMAGE', 0)
         UUID rejectedAsset = insertAsset(audioObj, "AUDIO", "NATIVE", "rejected");
         jdbc.update(
                 "UPDATE media_assets SET review_status='REJECTED', reviewed_by=?,"
-                    + " reviewed_at=now(), review_reason='bad' WHERE id=?",
+                        + " reviewed_at=now(), review_reason='bad' WHERE id=?",
                 ADMIN,
                 rejectedAsset);
         UUID restrictedAsset = insertAsset(audioObj, "AUDIO", "NATIVE", "restricted");
         jdbc.update(
                 "UPDATE media_assets SET review_status='APPROVED', reviewed_by=?,"
-                    + " reviewed_at=now(), review_reason='ok' WHERE id=?",
+                        + " reviewed_at=now(), review_reason='ok' WHERE id=?",
                 ADMIN,
                 restrictedAsset);
         jdbc.update(
                 "UPDATE media_assets SET rights_status='RESTRICTED', rights_by=?, rights_at=now(),"
-                    + " rights_reason='denied' WHERE id=?",
+                        + " rights_reason='denied' WHERE id=?",
                 ADMIN,
                 restrictedAsset);
 
@@ -343,7 +343,7 @@ VALUES (?, ?, 1, ?, 'AUDIO', 'hǎo', 'cmn', true)
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM word_revision_media WHERE word_id=? AND"
-                                    + " revision_no=1",
+                                        + " revision_no=1",
                                 Integer.class,
                                 word))
                 .isEqualTo(1);

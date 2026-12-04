@@ -85,12 +85,12 @@ VALUES (?,?,'AUDIO','NATIVE','fixture','original','internal',?)
                     () ->
                             jdbc.update(
                                     "UPDATE media_uploads SET status='UPLOADED',uploaded_at=now()"
-                                        + " WHERE id=?",
+                                            + " WHERE id=?",
                                     legacy));
             jdbc.update(
                     "UPDATE media_uploads SET"
-                        + " status='FAILED',terminal_at=now(),failure_code='LEGACY_DECLARATION'"
-                        + " WHERE id=?",
+                            + " status='FAILED',terminal_at=now(),failure_code='LEGACY_DECLARATION'"
+                            + " WHERE id=?",
                     legacy);
             rejects(() -> insert(jdbc, admin, UUID.randomUUID(), hash, null));
             rejects(() -> insert(jdbc, admin, UUID.randomUUID(), hash, "{}"));
@@ -160,7 +160,7 @@ VALUES (?,?,?,'MP3',?,100,now()+interval '1 hour',CAST(? AS jsonb))
     private static void complete(JdbcTemplate jdbc, UUID upload, UUID asset) {
         jdbc.update(
                 "UPDATE media_uploads SET status='COMPLETED',terminal_at=now(),asset_id=? WHERE"
-                    + " id=?",
+                        + " id=?",
                 asset,
                 upload);
     }

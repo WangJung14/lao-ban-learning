@@ -255,7 +255,7 @@ WHERE release_id=? AND content_digest=? ORDER BY decision_sequence DESC LIMIT 1
         // Serialize same-level commands. Curriculum archive cannot race this shared lock.
         if (jdbc.query(
                         "SELECT c.id FROM curriculums c JOIN levels l ON l.curriculum_id=c.id WHERE"
-                            + " l.id=? FOR SHARE OF c",
+                                + " l.id=? FOR SHARE OF c",
                         (r, i) -> id(r, "id"),
                         level)
                 .isEmpty()) return false;
@@ -400,7 +400,7 @@ WHERE d.level_id=? AND d.release_id=? AND d.closed_at IS NOT NULL AND r.status='
         }
         if (jdbc.update(
                         "UPDATE content_level_drafts SET row_version=row_version+1 WHERE"
-                            + " release_id=? AND closed_at IS NULL",
+                                + " release_id=? AND closed_at IS NULL",
                         release)
                 != 1) throw new IllegalStateException("Draft version update failed");
     }
@@ -478,7 +478,7 @@ VALUES (?,1,?,1,'MANAGED',?,?,?,?)
                 counts.links());
         if (jdbc.update(
                         "UPDATE content_level_drafts SET closed_at=now() WHERE release_id=? AND"
-                            + " closed_at IS NULL",
+                                + " closed_at IS NULL",
                         release)
                 != 1) throw new IllegalStateException("Draft close failed");
     }
@@ -488,13 +488,13 @@ VALUES (?,1,?,1,'MANAGED',?,?,?,?)
         if (prior != null
                 && jdbc.update(
                                 "UPDATE catalog_releases SET status='RETIRED' WHERE id=? AND"
-                                    + " level_id=? AND status='PUBLISHED'",
+                                        + " level_id=? AND status='PUBLISHED'",
                                 prior,
                                 level)
                         != 1) throw new IllegalStateException("Active release changed");
         if (jdbc.update(
                         "UPDATE catalog_releases SET status='PUBLISHED' WHERE id=? AND level_id=?"
-                            + " AND status IN ('DRAFT','RETIRED')",
+                                + " AND status IN ('DRAFT','RETIRED')",
                         target,
                         level)
                 != 1) throw new IllegalStateException("Target release changed");

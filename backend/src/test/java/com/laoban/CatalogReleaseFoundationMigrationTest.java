@@ -44,12 +44,12 @@ class CatalogReleaseFoundationMigrationTest {
                     curriculum);
             jdbc.update(
                     "INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES"
-                        + " (?,?,'Fixture','',0)",
+                            + " (?,?,'Fixture','',0)",
                     level,
                     curriculum);
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                        + " (?,?,'old','RETIRED')",
+                            + " (?,?,'old','RETIRED')",
                     historic,
                     level);
             jdbc.update(
@@ -90,7 +90,7 @@ VALUES (?,1,'学','xué','Học','学','xue','hoc')
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT closed_at IS NOT NULL FROM content_level_drafts WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     Boolean.class,
                                     historic))
                     .isTrue();
@@ -103,7 +103,7 @@ VALUES (?,1,'学','xué','Học','学','xue','hoc')
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT revision_no FROM release_words WHERE release_id=? AND"
-                                        + " word_id=?",
+                                            + " word_id=?",
                                     Integer.class,
                                     historic,
                                     word))
@@ -114,13 +114,13 @@ VALUES (?,1,'学','xué','Học','学','xue','hoc')
                     () ->
                             jdbc.update(
                                     "UPDATE content_level_drafts SET name='changed' WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     historic));
             rejects(() -> jdbc.update("DELETE FROM release_words WHERE release_id=?", historic));
             UUID open = UUID.randomUUID();
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                        + " (?,?,'new','DRAFT')",
+                            + " (?,?,'new','DRAFT')",
                     open,
                     level);
             jdbc.update(
@@ -135,7 +135,7 @@ VALUES (?,1,'学','xué','Học','学','xue','hoc')
             UUID duplicate = UUID.randomUUID();
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                        + " (?,?,'other','DRAFT')",
+                            + " (?,?,'other','DRAFT')",
                     duplicate,
                     level);
             rejects(
@@ -169,7 +169,7 @@ VALUES (?,1,'学','xué','Học','学','xue','hoc')
                     () ->
                             jdbc.update(
                                     "UPDATE published_level_snapshots SET name='changed' WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     open));
             rejects(
                     () ->
@@ -189,7 +189,7 @@ VALUES (?,?,?,'CLEARED','synthetic fixture','test',?)
                     () ->
                             jdbc.update(
                                     "UPDATE release_distribution_decisions SET status='RESTRICTED'"
-                                        + " WHERE id=?",
+                                            + " WHERE id=?",
                                     decision));
         }
     }

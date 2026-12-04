@@ -27,3 +27,5 @@ Scope: PR #14, base develop 9aa59488, initial head b72ce36 (70 changed files). T
 ## Verdict
 
 HOLD MERGE pending final HEAD 4/4 CI, independent review, outstanding concurrency/fault tests and measured workload/local acceptance. No complete T0801–T0830 pass claim. Review code before migration on operator DB. No test skips added to make CI green.
+
+Formatting gate follow-up: #206 identified nine Java files whose first-pass text-block/string wrapping was not idempotent; #207 generated a stable second-pass result in an isolated copy. Applied the exact nine outputs and restored the simple check-only script. #203 and #204 were green before the final formatting-only changes. The final run must independently pass on committed source; no formatter mutation in the final CI.

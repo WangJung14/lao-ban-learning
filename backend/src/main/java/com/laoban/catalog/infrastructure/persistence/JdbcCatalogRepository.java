@@ -92,7 +92,7 @@ WHERE t.level_id=? GROUP BY t.id,t.level_id,t.release_id,t.name,t.sort_order ORD
                 && !Boolean.TRUE.equals(
                         jdbc.queryForObject(
                                 "SELECT EXISTS(SELECT 1 FROM visible_catalog_levels WHERE"
-                                    + " release_id=?)",
+                                        + " release_id=?)",
                                 Boolean.class,
                                 release)))
             throw new ReleaseException(
@@ -124,8 +124,8 @@ AND EXISTS(SELECT 1 FROM release_word_topics m JOIN release_words w
     AND l.character_revision_no=p.revision_no)
 """
                             : " AND EXISTS(SELECT 1 FROM release_word_topics m WHERE"
-                                  + " m.release_id=p.release_id AND m.word_id=p.word_id AND"
-                                  + " m.topic_id=?)");
+                                    + " m.release_id=p.release_id AND m.word_id=p.word_id AND"
+                                    + " m.topic_id=?)");
             args.add(query.topicId());
         }
         return new Filter(sql.toString(), args);
@@ -336,8 +336,8 @@ JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
             var rows =
                     jdbc.query(
                             "SELECT DISTINCT ON (p.word_id) p.*,v.version AS release_version FROM"
-                                + " visible_catalog_words p JOIN visible_catalog_levels v ON"
-                                + " v.release_id=p.release_id"
+                                    + " visible_catalog_words p JOIN visible_catalog_levels v ON"
+                                    + " v.release_id=p.release_id"
                                     + f.sql()
                                     + " ORDER BY p.word_id,p.level_order,p.level_id LIMIT ? OFFSET"
                                     + " ?",
@@ -431,7 +431,7 @@ JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
         var levels =
                 jdbc.query(
                         "SELECT p.level_id,p.level_name FROM visible_catalog_words p WHERE"
-                            + " p.word_id=?"
+                                + " p.word_id=?"
                                 + scope
                                 + " ORDER BY p.level_order,p.level_id",
                         (r, i) -> new LevelRef(id(r, "level_id"), r.getString("level_name")),
@@ -450,7 +450,7 @@ JOIN visible_catalog_topics t ON t.id=m.topic_id AND t.release_id=p.release_id W
         var examples =
                 jdbc.query(
                         "SELECT * FROM word_revision_examples WHERE word_id=? AND revision_no=?"
-                            + " ORDER BY position",
+                                + " ORDER BY position",
                         (r, i) ->
                                 new Example(
                                         r.getInt("position"),
@@ -608,8 +608,8 @@ AND EXISTS(SELECT 1 FROM visible_catalog_characters c WHERE c.release_id=p.relea
         List<Word> page =
                 jdbc.query(
                         "SELECT DISTINCT ON (p.word_id) p.*,v.version AS release_version FROM"
-                            + " visible_catalog_words p JOIN visible_catalog_levels v ON"
-                            + " v.release_id=p.release_id"
+                                + " visible_catalog_words p JOIN visible_catalog_levels v ON"
+                                + " v.release_id=p.release_id"
                                 + condition
                                 + " ORDER BY p.word_id,p.level_order,p.level_id LIMIT ? OFFSET ?",
                         (r, i) -> word(r),
@@ -627,7 +627,7 @@ AND EXISTS(SELECT 1 FROM visible_catalog_characters c WHERE c.release_id=p.relea
         var positions =
                 jdbc.query(
                         "SELECT word_id,revision_no,position,reading,character_revision_no FROM"
-                            + " word_character_links WHERE word_id IN ("
+                                + " word_character_links WHERE word_id IN ("
                                 + String.join(",", Collections.nCopies(ids.size(), "?"))
                                 + ") AND character_id=? AND character_revision_no=? ORDER BY"
                                 + " word_id,revision_no,position",
