@@ -849,6 +849,13 @@ class MediaUploadApiTest {
                 .andExpect(jsonPath("$.name").value("Second level"));
         mvc.perform(get("/api/v1/words/" + wordId).param("releaseId", firstDraft))
                 .andExpect(status().isNotFound());
+        // A future metadata edit must not invalidate the historical release digest.
+        assertThat(
+                        jdbc.update(
+                                "UPDATE levels SET code=? WHERE id=?",
+                                "ROLLBACK_" + UUID.randomUUID().toString().substring(0, 8),
+                                UUID.fromString(levelId)))
+                .isEqualTo(1);
         call(
                 admin,
                 "POST",

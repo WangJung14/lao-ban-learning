@@ -76,6 +76,15 @@ WHERE d.level_id=? AND d.release_id=? AND d.closed_at IS NULL AND r.status='DRAF
 
     @Override
     public Candidate candidate(Draft draft) {
+        return candidate(draft, false);
+    }
+
+    @Override
+    public Candidate sealedCandidate(Draft draft) {
+        return candidate(draft, true);
+    }
+
+    private Candidate candidate(Draft draft, boolean sealed) {
         UUID release = draft.id();
         var words =
                 jdbc.query(
@@ -164,26 +173,46 @@ ORDER BY a.id
                                         r.getString("review_status"),
                                         r.getString("rights_status")),
                         release);
-        var topics =
-                jdbc.query(
-                        """
+        String missingTopics =
+                sealed
+                        ? """
+SELECT DISTINCT m.topic_id FROM release_word_topics m LEFT JOIN published_topic_snapshots t
+    ON t.release_id=m.release_id AND t.topic_id=m.topic_id
+WHERE m.release_id=? AND t.topic_id IS NULL ORDER BY m.topic_id
+"""
+                        : """
 SELECT DISTINCT m.topic_id FROM release_word_topics m LEFT JOIN content_topic_drafts t
     ON t.release_id=m.release_id AND t.topic_id=m.topic_id
 WHERE m.release_id=? AND (t.topic_id IS NULL OR t.archived) ORDER BY m.topic_id
-""",
-                        (r, i) -> id(r, "topic_id"),
-                        release);
+""";
+        var topics = jdbc.query(missingTopics, (r, i) -> id(r, "topic_id"), release);
+        String metadata =
+                sealed
+                        ? """
+JOIN published_level_snapshots d ON d.release_id=r.id
+"""
+                        : """
+JOIN content_level_drafts d ON d.release_id=r.id
+JOIN levels l ON l.id=d.level_id
+""";
+        String levelId = sealed ? "d.level_id" : "l.id";
+        String curriculumId = sealed ? "d.curriculum_id" : "l.curriculum_id";
+        String levelCode = sealed ? "d.code" : "l.code";
+        String topicSource =
+                sealed
+                        ? "published_topic_snapshots t WHERE t.release_id=r.id"
+                        : "content_topic_drafts t WHERE t.release_id=r.id AND NOT t.archived";
         String content =
                 jdbc.queryForObject(
                         MEMBERS
                                 + """
 SELECT jsonb_build_object(
     'schemaVersion',1,'policyVersion',1,'releaseId',r.id,'version',r.version,
-    'level',jsonb_build_object('id',l.id,'curriculumId',l.curriculum_id,'code',l.code,
+    'level',jsonb_build_object('id',%s,'curriculumId',%s,'code',%s,
         'name',d.name,'description',d.description,'sortOrder',d.sort_order,'targetCount',d.target_vocabulary_count),
     'topics',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.topic_id,'code',t.code,
         'name',t.name,'nameZh',t.name_zh,'description',t.description,'sortOrder',t.sort_order)
-        ORDER BY t.topic_id) FROM content_topic_drafts t WHERE t.release_id=r.id AND NOT t.archived),'[]'::jsonb),
+        ORDER BY t.topic_id) FROM %s),'[]'::jsonb),
     'memberships',coalesce((SELECT jsonb_agg(jsonb_build_array(m.word_id,m.topic_id) ORDER BY m.word_id,m.topic_id)
         FROM release_word_topics m WHERE m.release_id=r.id),'[]'::jsonb),
     'words',coalesce((SELECT jsonb_agg(jsonb_build_array(word_id,revision_no) ORDER BY word_id) FROM rw),'[]'::jsonb),
@@ -197,9 +226,9 @@ SELECT jsonb_build_object(
         ORDER BY a.id) FROM asset_ids x JOIN media_assets a ON a.id=x.asset_id
         JOIN media_objects o ON o.id=a.object_id),'[]'::jsonb)
 )::text
-FROM catalog_releases r JOIN content_level_drafts d ON d.release_id=r.id
-JOIN levels l ON l.id=d.level_id WHERE r.id=?
-""",
+FROM catalog_releases r %s WHERE r.id=?
+"""
+                                        .formatted(levelId, curriculumId, levelCode, topicSource, metadata),
                         String.class,
                         release,
                         release);
@@ -361,10 +390,11 @@ LEFT JOIN catalog_release_seals s ON s.release_id=r.id
         return jdbc
                 .query(
                         """
-SELECT d.release_id,d.level_id,d.row_version,d.target_vocabulary_count,r.version AS release_version,(l.archived OR c.archived) AS archived,
+SELECT d.release_id,d.level_id,d.row_version,s.target_vocabulary_count,r.version AS release_version,(l.archived OR c.archived) AS archived,
     (SELECT id FROM catalog_releases WHERE level_id=l.id AND status='PUBLISHED') AS active_id
 FROM content_level_drafts d JOIN levels l ON l.id=d.level_id JOIN curriculums c ON c.id=l.curriculum_id
 JOIN catalog_releases r ON r.id=d.release_id
+JOIN published_level_snapshots s ON s.release_id=d.release_id
 WHERE d.level_id=? AND d.release_id=? AND d.closed_at IS NOT NULL AND r.status='RETIRED'
 """,
                         (r, i) ->

@@ -72,9 +72,9 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
             throw error(ReleaseException.Kind.INVALID, "Invalid digest");
     }
 
-    private Report check(Draft draft) {
+    private Report check(Draft draft, boolean sealed) {
         commands.lockAssets(draft.id());
-        var candidate = validation.candidate(draft);
+        var candidate = sealed ? validation.sealedCandidate(draft) : validation.candidate(draft);
         var rights =
                 validation
                         .rights(draft.id(), ReleaseValidation.digest(candidate.canonicalContent()))
@@ -223,7 +223,7 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
         }
         lockRelease(level, request.draftId());
         var d = draft(level, request.draftId(), request.expectedDraftVersion());
-        var report = check(d);
+        var report = check(d, false);
         if (!report.validationDigest().equals(request.validationDigest()))
             throw error(ReleaseException.Kind.CONFLICT, "Validation evidence changed");
         if (!report.valid())
@@ -259,7 +259,7 @@ public class ReleaseCommandServiceImpl implements ReleaseCommandService {
                                         error(
                                                 ReleaseException.Kind.CONFLICT,
                                                 "Historical draft unavailable"));
-        var report = check(d);
+        var report = check(d, true);
         if (!report.valid() || !target.contentDigest().equals(report.contentDigest()))
             throw error(ReleaseException.Kind.BLOCKED, "Rollback validation blocked");
         commands.switchActive(level, prior, target.id());
