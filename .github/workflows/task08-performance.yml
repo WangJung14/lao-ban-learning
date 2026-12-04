@@ -7,6 +7,7 @@ on:
       - 'backend/src/test/java/com/laoban/catalog/CatalogPerformanceBenchmark.java'
       - 'backend/src/main/resources/db/migration/V28__dictionary_gin_read_optimization.sql'
       - 'backend/src/main/java/com/laoban/catalog/infrastructure/persistence/JdbcRankedSearch.java'
+      - 'backend/src/main/java/com/laoban/catalog/infrastructure/persistence/JdbcReleaseSearchProjection.java'
       - 'backend/src/test/java/com/laoban/catalog/DictionarySearchProjectionIntegrationTest.java'
       - 'data-pipeline/scripts/benchmark_verifier.py'
   workflow_dispatch:

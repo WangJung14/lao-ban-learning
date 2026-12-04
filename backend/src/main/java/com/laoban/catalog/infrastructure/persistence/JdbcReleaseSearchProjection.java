@@ -31,6 +31,10 @@ public class JdbcReleaseSearchProjection implements SearchProjectionRepository {
 
     private record IndexedKey(Source source, int ordinal, SearchKey key) {}
 
+    private record InsertKey(
+            String entity_type, UUID entity_id, int revision_no, int key_no,
+            String channel, String key_value) {}
+
     private record Seal(String digest, long words, long characters) {}
 
     /** Also used by Flyway with its transaction-bound connection, never a separate transaction. */
@@ -58,14 +62,19 @@ public class JdbcReleaseSearchProjection implements SearchProjectionRepository {
                 if (batch.isEmpty()) {
                     break;
                 }
-                List<IndexedKey> indexed = new ArrayList<>();
+                List<IndexedKey> indexed = new ArrayList<>(BATCH_SIZE);
                 for (Source source : batch) {
                     for (int i = 0; i < source.keys().size(); i++) {
                         indexed.add(new IndexedKey(source, i, source.keys().get(i)));
+                        if (indexed.size() == BATCH_SIZE) {
+                            keys += insert(releaseId, indexed);
+                            indexed.clear();
+                        }
                     }
                 }
-                insert(releaseId, indexed);
-                keys += indexed.size();
+                if (!indexed.isEmpty()) {
+                    keys += insert(releaseId, indexed);
+                }
                 if (type.equals("WORD")) {
                     words += batch.size();
                 } else {
@@ -182,23 +191,34 @@ WHERE p.release_id=?
         }
     }
 
-    private void insert(UUID release, List<IndexedKey> keys) {
-        jdbc.batchUpdate(
+    private int insert(UUID release, List<IndexedKey> keys) {
+        // Bounded set-based insert. JdbcTemplate still applies the remaining transaction
+        // timeout to this statement. All original per-row guards, generated grams and
+        // deferred FKs execute normally; no COPY, trigger bypass or separate transaction.
+        var payload = keys.stream()
+                .map(value -> new InsertKey(value.source().type(), value.source().id(),
+                        value.source().revision(), value.ordinal(), value.key().channel(),
+                        value.key().value()))
+                .toList();
+        final String encoded;
+        try {
+            encoded = json.writeValueAsString(payload);
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Cannot encode search projection batch", failure);
+        }
+        int inserted = jdbc.update(
                 """
 INSERT INTO dictionary_search_keys(release_id,normalizer_version,entity_type,entity_id,revision_no,key_no,channel,key_value)
-VALUES (?,?,?,?,?,?,?,?)
+SELECT ?,?,k.entity_type,k.entity_id,k.revision_no,k.key_no,k.channel,k.key_value
+FROM jsonb_to_recordset(?::jsonb) AS k(entity_type varchar,entity_id uuid,revision_no integer,
+    key_no integer,channel varchar,key_value text)
 """,
-                keys,
-                BATCH_SIZE,
-                (statement, value) -> {
-                    statement.setObject(1, release);
-                    statement.setInt(2, NORMALIZER_VERSION);
-                    statement.setString(3, value.source().type());
-                    statement.setObject(4, value.source().id());
-                    statement.setInt(5, value.source().revision());
-                    statement.setInt(6, value.ordinal());
-                    statement.setString(7, value.key().channel());
-                    statement.setString(8, value.key().value());
-                });
+                release,
+                NORMALIZER_VERSION,
+                encoded);
+        if (inserted != keys.size()) {
+            throw new IllegalStateException("Search projection batch count mismatch");
+        }
+        return inserted;
     }
 }
