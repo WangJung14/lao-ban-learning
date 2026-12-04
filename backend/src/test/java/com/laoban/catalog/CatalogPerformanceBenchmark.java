@@ -9,6 +9,9 @@ import com.laoban.catalog.infrastructure.persistence.JdbcDictionaryRepository;
 import com.laoban.catalog.infrastructure.persistence.JdbcReleaseSearchProjection;
 import com.laoban.release.infrastructure.persistence.JdbcReleaseCommandRepository;
 import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.Counter;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,12 +71,17 @@ class CatalogPerformanceBenchmark {
         registry.add("DB_URL", db::getJdbcUrl);
         registry.add("DB_USERNAME", db::getUsername);
         registry.add("DB_PASSWORD", db::getPassword);
+        registry.add("spring.datasource.hikari.maximum-pool-size",
+                () -> Integer.getInteger("r07.poolSize", 5));
+        registry.add("spring.datasource.hikari.minimum-idle",
+                () -> Integer.getInteger("r07.poolSize", 5));
     }
 
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource source;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
+    @Autowired MeterRegistry meters;
     @LocalServerPort int port;
 
     private final UUID actor = UUID.randomUUID();
@@ -94,7 +102,13 @@ class CatalogPerformanceBenchmark {
 
     private record Scenario(String name, String path, int sqlBudget, int p95Target) {}
 
-    private record Sample(long nanos, int status, int bytes) {}
+    private record Sample(long nanos, int status, int bytes, String failure) {}
+
+    private record PoolSnapshot(long acquires, double acquireMs, long usages, double usageMs, double timeouts) {}
+
+    private record PoolPoint(int active, int idle, int pending, int total) {}
+
+    private record DbResources(Long cpuNanos, Long memoryBytes) {}
 
     @Test
     void measureSyntheticCatalog() throws Exception {
@@ -105,6 +119,15 @@ class CatalogPerformanceBenchmark {
         int seconds = Integer.getInteger("r07.seconds", 120);
         assertThat(warm).isBetween(0, 120);
         assertThat(seconds).isBetween(1, 120);
+        boolean poolSweep = Boolean.getBoolean("r07.poolSweep");
+        var pool = source.unwrap(HikariDataSource.class);
+        int poolSize = Integer.getInteger("r07.poolSize", 5);
+        assertThat(poolSize).isIn(5, 10, 15, 20);
+        assertThat(pool.getMaximumPoolSize()).isEqualTo(poolSize);
+        assertThat(pool.getMinimumIdle()).isEqualTo(poolSize);
+        if (poolSweep) {
+            assertThat(words).isEqualTo(50000);
+        }
         jdbc.execute("CREATE EXTENSION pg_stat_statements");
         // Diagnostic extension and policy override are confined to this disposable database.
         jdbc.execute("CREATE EXTENSION pgstattuple");
@@ -148,7 +171,13 @@ class CatalogPerformanceBenchmark {
         out.put("os", System.getProperty("os.name") + " " + System.getProperty("os.arch"));
         out.put("availableProcessors", Runtime.getRuntime().availableProcessors());
         out.put("maxJvmHeapBytes", Runtime.getRuntime().maxMemory());
-        out.put("poolSize", source.unwrap(HikariDataSource.class).getMaximumPoolSize());
+        out.put("poolSize", poolSize);
+        out.put("poolSweep", poolSweep);
+        out.put("poolMinIdle", pool.getMinimumIdle());
+        out.put("poolConnectionTimeoutMs", pool.getConnectionTimeout());
+        out.put("dbMaxConnections", jdbc.queryForObject("SHOW max_connections", Integer.class));
+        out.put("dbCpuQuota", dbFile("/sys/fs/cgroup/cpu.max"));
+        out.put("dbMemoryLimit", dbFile("/sys/fs/cgroup/memory.max"));
         out.put("warmupSeconds", warm);
         out.put("steadySeconds", seconds);
         out.put("projectionBuildMs", fixture.projectionMillis());
@@ -243,23 +272,48 @@ class CatalogPerformanceBenchmark {
         out.put("rankedQueryPlans", plans);
         out.put("rankedQueryPlanSummaries", summarizePlans(words, plans));
         out.put("ginBeforeHttpLoad", ginStats());
-        out.put("adminHistory", measureAdminHistory());
+        if (!poolSweep) {
+            out.put("adminHistory", measureAdminHistory());
+        }
+        awaitFullPool(pool);
         var results = new ArrayList<Map<String, Object>>();
         for (Scenario scenario : scenarios) {
+            if (poolSweep && !List.of("searchSelective", "searchBroad", "searchSingleLetter",
+                    "searchDeep", "wordDetail").contains(scenario.name())) {
+                continue;
+            }
             assertThat(send(client, scenario.path()).statusCode())
                     .as(scenario.name())
                     .isEqualTo(200);
-            for (int workers : List.of(1, 20)) {
+            for (int workers : poolSweep ? List.of(20) : List.of(1, 20)) {
                 if (warm > 0) {
                     load(client, scenario.path(), workers, warm);
                 }
+                awaitIdle(pool);
                 resetStats();
+                DbResources dbBefore = dbResources();
+                PoolSnapshot poolBefore = poolSnapshot(pool);
                 long cpuBefore = processCpu();
                 long heapBefore =
                         ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+                List<PoolPoint> points = new ArrayList<>();
+                var sampler = Executors.newSingleThreadScheduledExecutor();
                 long start = System.nanoTime();
-                List<Sample> samples = load(client, scenario.path(), workers, seconds);
-                double elapsed = (System.nanoTime() - start) / 1e9;
+                List<Sample> samples;
+                double elapsed;
+                try {
+                    sampler.scheduleAtFixedRate(() -> points.add(poolPoint(pool)), 0, 50, TimeUnit.MILLISECONDS);
+                    samples = load(client, scenario.path(), workers, seconds);
+                    elapsed = (System.nanoTime() - start) / 1e9;
+                } finally {
+                    sampler.shutdownNow();
+                    assertThat(sampler.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+                }
+                long drainStart = System.nanoTime();
+                awaitIdle(pool);
+                double drainMs = (System.nanoTime() - drainStart) / 1e6;
+                PoolSnapshot poolAfter = poolSnapshot(pool);
+                DbResources dbAfter = dbResources();
                 long calls = selectCalls();
                 var result =
                         summarize(
@@ -270,7 +324,18 @@ class CatalogPerformanceBenchmark {
                                 calls,
                                 processCpu() - cpuBefore,
                                 heapBefore);
+                result.put("poolSize", poolSize);
+                result.put("poolMetrics", poolMetrics(poolBefore, poolAfter, points));
+                result.put("postLoadDrainMs", drainMs);
+                result.put("dbSqlExecutionMs", sqlExecutionMs());
+                result.put("dbCpuSeconds", dbBefore.cpuNanos() == null || dbAfter.cpuNanos() == null
+                        ? null : (dbAfter.cpuNanos() - dbBefore.cpuNanos()) / 1e9);
+                result.put("dbMemoryBeforeBytes", dbBefore.memoryBytes());
+                result.put("dbMemoryAfterBytes", dbAfter.memoryBytes());
                 results.add(result);
+                if (poolSweep) {
+                    System.out.println("R0706_POOL " + poolSize + " " + json.writeValueAsString(result));
+                }
                 System.out.println("R07_RESULT " + words + " " + json.writeValueAsString(result));
             }
         }
@@ -280,10 +345,11 @@ class CatalogPerformanceBenchmark {
                 Path.of(
                         "target",
                         "r07",
-                        "catalog-" + words + (compareFastUpdate ? "-fastupdate-on" : "") + ".json");
+                        "catalog-" + words + (poolSweep || poolSize != 5 ? "-pool-" + poolSize : "")
+                                + (compareFastUpdate ? "-fastupdate-on" : "") + ".json");
         Files.createDirectories(output.getParent());
         json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), out);
-        assertThat(results).hasSize(scenarios.size() * 2);
+        assertThat(results).hasSize(poolSweep ? 5 : scenarios.size() * 2);
         // Measurement is not a latency assertion; failed targets must remain visible in the report.
     }
 
@@ -675,16 +741,18 @@ CROSS JOIN (SELECT word_id,revision_no FROM release_words WHERE release_id=? ORD
                                         long start = System.nanoTime();
                                         int status = 0;
                                         int bytes = 0;
+                                        String error = null;
                                         try {
                                             var response = send(client, path);
                                             status = response.statusCode();
                                             bytes = response.body().length;
                                         } catch (java.io.IOException failure) {
-                                            // Network error, counted in the denominator.
+                                            // Record the exception type without disclosing response contents.
+                                            error = failure.getClass().getSimpleName();
                                         }
                                         samples.add(
                                                 new Sample(
-                                                        System.nanoTime() - start, status, bytes));
+                                                        System.nanoTime() - start, status, bytes, error));
                                     }
                                     return samples;
                                 }));
@@ -717,6 +785,108 @@ AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
                 Long.class);
     }
 
+    private static PoolPoint poolPoint(HikariDataSource pool) {
+        var bean = pool.getHikariPoolMXBean();
+        return new PoolPoint(bean.getActiveConnections(), bean.getIdleConnections(),
+                bean.getThreadsAwaitingConnection(), bean.getTotalConnections());
+    }
+
+    private static void awaitFullPool(HikariDataSource pool) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (poolPoint(pool).total() < pool.getMaximumPoolSize() && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(poolPoint(pool).total()).isEqualTo(pool.getMaximumPoolSize());
+    }
+
+    private static void awaitIdle(HikariDataSource pool) throws InterruptedException {
+        // HTTP timeouts may leave DB work executing; do not contaminate the next workload.
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        int quiet = 0;
+        while (System.nanoTime() < deadline) {
+            var point = poolPoint(pool);
+            quiet = point.active() == 0 && point.pending() == 0 ? quiet + 1 : 0;
+            if (quiet >= 5) return;
+            Thread.sleep(50);
+        }
+        throw new IllegalStateException("Connection pool did not drain after workload");
+    }
+
+    private PoolSnapshot poolSnapshot(HikariDataSource pool) {
+        String name = pool.getPoolName();
+        Timer acquire = meters.find("hikaricp.connections.acquire").tag("pool", name).timer();
+        Timer usage = meters.find("hikaricp.connections.usage").tag("pool", name).timer();
+        Counter timeout = meters.find("hikaricp.connections.timeout").tag("pool", name).counter();
+        assertThat(acquire).as("Hikari acquisition timer").isNotNull();
+        assertThat(usage).as("Hikari usage timer").isNotNull();
+        assertThat(timeout).as("Hikari timeout counter").isNotNull();
+        return new PoolSnapshot(acquire.count(), acquire.totalTime(TimeUnit.MILLISECONDS),
+                usage.count(), usage.totalTime(TimeUnit.MILLISECONDS), timeout.count());
+    }
+
+    private static Map<String, Object> poolMetrics(PoolSnapshot before, PoolSnapshot after,
+            List<PoolPoint> points) {
+        var result = new LinkedHashMap<String, Object>();
+        long acquires = after.acquires() - before.acquires();
+        long usages = after.usages() - before.usages();
+        result.put("acquisitions", acquires);
+        result.put("meanAcquireMs", acquires == 0 ? null : (after.acquireMs() - before.acquireMs()) / acquires);
+        result.put("meanUsageMs", usages == 0 ? null : (after.usageMs() - before.usageMs()) / usages);
+        result.put("connectionTimeouts", after.timeouts() - before.timeouts());
+        result.put("samples", points.size());
+        result.put("meanActive", points.stream().mapToInt(PoolPoint::active).average().orElse(0));
+        result.put("maxActive", points.stream().mapToInt(PoolPoint::active).max().orElse(0));
+        result.put("meanPending", points.stream().mapToInt(PoolPoint::pending).average().orElse(0));
+        result.put("maxPending", points.stream().mapToInt(PoolPoint::pending).max().orElse(0));
+        result.put("maxTotal", points.stream().mapToInt(PoolPoint::total).max().orElse(0));
+        result.put("pendingSampleFraction", points.isEmpty() ? null
+                : (double) points.stream().filter(p -> p.pending() > 0).count() / points.size());
+        return result;
+    }
+
+    private String dbFile(String path) {
+        try {
+            var result = db.execInContainer("cat", path);
+            return result.getExitCode() == 0 ? result.getStdout().strip() : null;
+        } catch (java.io.IOException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted during DB diagnostics", e);
+        }
+    }
+
+    private DbResources dbResources() {
+        String cpu = dbFile("/sys/fs/cgroup/cpu.stat");
+        Long nanos = null;
+        if (cpu != null) {
+            for (String line : cpu.lines().toList()) {
+                if (line.startsWith("usage_usec ")) {
+                    nanos = Long.parseLong(line.substring("usage_usec ".length())) * 1000L;
+                }
+            }
+        }
+        if (nanos == null) {
+            nanos = numericFile("/sys/fs/cgroup/cpuacct/cpuacct.usage");
+        }
+        Long memory = numericFile("/sys/fs/cgroup/memory.current");
+        if (memory == null) memory = numericFile("/sys/fs/cgroup/memory/memory.usage_in_bytes");
+        return new DbResources(nanos, memory);
+    }
+
+    private Long numericFile(String path) {
+        String value = dbFile(path);
+        return value != null && value.matches("[0-9]+") ? Long.valueOf(value) : null;
+    }
+
+    private double sqlExecutionMs() {
+        return jdbc.queryForObject("""
+SELECT coalesce(sum(total_exec_time),0)::double precision FROM pg_stat_statements
+WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
+""", Double.class);
+    }
+
     private static long processCpu() {
         return ((com.sun.management.OperatingSystemMXBean)
                         ManagementFactory.getOperatingSystemMXBean())
@@ -746,6 +916,11 @@ AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
         row.put("elapsedSeconds", elapsed);
         row.put("requests", samples.size());
         row.put("statuses", counts);
+        var failures = new TreeMap<String, Long>();
+        samples.stream().filter(s -> s.failure() != null)
+                .forEach(s -> failures.merge(s.failure(), 1L, Long::sum));
+        row.put("clientFailures", failures);
+        row.put("attemptP95Ms", percentile(samples.stream().map(Sample::nanos).sorted().toList(), 0.95));
         row.put("errorRate", error);
         row.put("requestsPerSecond", samples.size() / elapsed);
         row.put("successPerSecond", times.size() / elapsed);
