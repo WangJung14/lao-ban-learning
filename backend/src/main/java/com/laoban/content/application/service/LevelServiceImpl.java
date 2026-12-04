@@ -72,7 +72,8 @@ public class LevelServiceImpl implements LevelService {
             throw ContentException.conflict("Level archived or already has managed draft");
         }
         if (levels.hasUnmanagedActiveRelease(id)) {
-            throw ContentException.conflict("Legacy release cannot be adopted into a managed draft");
+            throw ContentException.conflict(
+                    "Legacy release cannot be adopted into a managed draft");
         }
         levels.createDraft(
                 id,
