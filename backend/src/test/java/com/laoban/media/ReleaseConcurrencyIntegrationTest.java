@@ -1060,12 +1060,12 @@ WHERE w.release_id=? AND r.hanzi='龧'
 
     @Test
     void partialProjectionFailureRollsBackSealKeysAndActiveSwitch() throws Exception {
-        projectionFailure(false, "畈");
+        projectionFailure(false, "界");
     }
 
     @Test
     void projectionStatementTimeoutRollsBackSealKeysAndActiveSwitch() throws Exception {
-        projectionFailure(true, "畉");
+        projectionFailure(true, "畍");
     }
 
     private void projectionFailure(boolean timeout, String hanzi) throws Exception {
