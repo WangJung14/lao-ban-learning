@@ -488,7 +488,9 @@ class ReleaseConcurrencyIntegrationTest extends MediaApiTestSupport {
     @Test
     void concurrentPublishWaitsAndRejectsStaleRequest() throws Exception {
         var p = initial("甴");
-        assertThat(race(() -> publish(p), 200, () -> publish(p))).isEqualTo(409);
+        String otherAdmin = token("ADMIN");
+        assertThat(race(() -> publish(p), 200, () -> response(otherAdmin, "POST",
+                p.fixture().levelPath() + "/publish", p.body()))).isEqualTo(409);
         assertActive(p);
         assertThat(audit(p, "RELEASE_PUBLISHED")).isEqualTo(1);
     }
@@ -572,8 +574,11 @@ class ReleaseConcurrencyIntegrationTest extends MediaApiTestSupport {
                 .isEqualTo(409);
         assertActive(first);
         assertUnpublished(third);
+        String otherAdmin = token("ADMIN");
         assertThat(race(() -> rollback(second, first.draft()), 200,
-                () -> rollback(second, first.draft()))).isEqualTo(409);
+                () -> response(otherAdmin, "POST", second.fixture().levelPath() + "/rollback",
+                        Map.of("targetReleaseId", second.draft(), "expectedActiveReleaseId",
+                                first.draft(), "reason", "Concurrent rollback")))).isEqualTo(409);
         assertActive(second);
         assertThat(audit(second, "RELEASE_ROLLED_BACK")).isEqualTo(1);
     }
@@ -590,6 +595,118 @@ class ReleaseConcurrencyIntegrationTest extends MediaApiTestSupport {
         assertActive(second);
         assertThat(audit(first, "RELEASE_PUBLISHED")).isEqualTo(1);
         assertThat(audit(second, "RELEASE_PUBLISHED")).isEqualTo(1);
+    }
+
+    @Test
+    void publishWinsAndImportApplyCannotQueueOnClosedDraft() throws Exception {
+        var p = initial("畈");
+        String job = validatedImport(p.fixture().admin(), p.draft());
+        assertThat(race(() -> publish(p), 200,
+                () -> response(p.fixture().admin(), "POST", importPath(job) + "/apply", Map.of())))
+                .isEqualTo(404);
+        assertActive(p);
+        var pending = call(p.fixture().admin(), "GET", importPath(job), null, 200);
+        assertThat(pending.get("status").asText()).isEqualTo("VALIDATED");
+        assertThat(pending.get("committedItems").asInt()).isZero();
+        call(p.fixture().admin(), "POST", importPath(job) + "/cancel", Map.of(), 200);
+    }
+
+    @Test
+    void claimInFlightStillBlocksPublicationOfQueuedImport() throws Exception {
+        var p = initial("畉");
+        String admin = p.fixture().admin();
+        String job = validatedImport(admin, p.draft());
+        call(admin, "POST", importPath(job) + "/apply", Map.of(), 202);
+        jdbc.execute("""
+CREATE FUNCTION qa05_claim_gate() RETURNS trigger LANGUAGE plpgsql AS $gate$
+BEGIN
+    IF NEW.id=TG_ARGV[0]::uuid AND NEW.status='PROCESSING' THEN
+        PERFORM pg_advisory_xact_lock(805004);
+    END IF;
+    RETURN NEW;
+END;
+$gate$
+""");
+        jdbc.execute("CREATE TRIGGER qa05_claim_gate BEFORE UPDATE ON content_import_jobs FOR EACH ROW "
+                + "EXECUTE FUNCTION qa05_claim_gate('" + job + "')");
+        try (Connection gate = dataSource.getConnection(); var pool = Executors.newFixedThreadPool(2)) {
+            gate.setAutoCommit(false);
+            int gatePid;
+            try (var statement = gate.createStatement();
+                    var rows = statement.executeQuery("SELECT pg_backend_pid(), pg_advisory_xact_lock(805004)")) {
+                rows.next();
+                gatePid = rows.getInt(1);
+            }
+            try {
+                var claiming = pool.submit(() -> importExecution.claim().orElseThrow());
+                int claimPid = waitForBlockedSession(gatePid, claiming);
+                System.out.printf("R05 claim evidence: worker=%d advisory=%d%n", claimPid, gatePid);
+                // Claim holds only the job lock. Publication must observe committed QUEUED state
+                // and reject without waiting for the claim transaction to finish.
+                var publishing = pool.submit(() -> publish(p));
+                assertThat(publishing.get(15, TimeUnit.SECONDS)).isEqualTo(409);
+                assertThat(claiming.isDone()).isFalse();
+                assertUnpublished(p);
+                gate.commit();
+                var claim = claiming.get(30, TimeUnit.SECONDS);
+                assertThat(claim.jobId()).isEqualTo(UUID.fromString(job));
+                assertThat(call(admin, "GET", importPath(job), null, 200).get("status").asText())
+                        .isEqualTo("PROCESSING");
+                importExecution.fail(claim, "R05_CLAIM_TEST_CLEANUP");
+            } finally {
+                gate.rollback();
+                pool.shutdownNow();
+            }
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS qa05_claim_gate ON content_import_jobs");
+            jdbc.execute("DROP FUNCTION IF EXISTS qa05_claim_gate()");
+        }
+    }
+
+    @Test
+    void independentLevelsPublishBeforeOtherTransactionCommits() throws Exception {
+        var first = initial("畊");
+        String curriculum = jdbc.queryForObject("SELECT curriculum_id FROM levels WHERE id=?",
+                UUID.class, UUID.fromString(first.fixture().levelId())).toString();
+        var other = createFixture("畋", curriculum, null);
+        var second = prepare(other, other.firstDraft(), null);
+        var held = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var publishing = pool.submit(() -> {
+                try {
+                    return new TransactionTemplate(transactions).execute(tx -> {
+                        int result = invoke(() -> publish(first));
+                        assertThat(result).isEqualTo(200);
+                        held.complete(pid());
+                        try {
+                            assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(e);
+                        }
+                        return result;
+                    });
+                } catch (RuntimeException | Error e) {
+                    held.completeExceptionally(e);
+                    throw e;
+                }
+            });
+            try {
+                int firstPid = held.get(30, TimeUnit.SECONDS);
+                var independent = pool.submit(() -> publish(second));
+                assertThat(independent.get(15, TimeUnit.SECONDS)).isEqualTo(200);
+                assertThat(publishing.isDone()).isFalse();
+                assertActive(second);
+                System.out.printf("R05 independent level committed while PID %d still held locks%n", firstPid);
+                release.countDown();
+                assertThat(publishing.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+                assertActive(first);
+            } finally {
+                release.countDown();
+                pool.shutdownNow();
+            }
+        }
     }
 
     @Test
