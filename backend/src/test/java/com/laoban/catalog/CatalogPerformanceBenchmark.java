@@ -231,7 +231,7 @@ class CatalogPerformanceBenchmark {
                                     actor + "@example.test");
                             jdbc.update(
                                     "INSERT INTO curriculums(id,name,version) VALUES (?,'R07"
-                                        + " synthetic','1')",
+                                            + " synthetic','1')",
                                     curriculum);
                             jdbc.update(
                                     "INSERT INTO"
@@ -241,7 +241,7 @@ class CatalogPerformanceBenchmark {
                                     curriculum);
                             jdbc.update(
                                     "INSERT INTO catalog_releases(id,level_id,version,status)"
-                                        + " VALUES (?,?,'benchmark-1','DRAFT')",
+                                            + " VALUES (?,?,'benchmark-1','DRAFT')",
                                     release,
                                     level);
                             jdbc.update(
@@ -279,7 +279,7 @@ FROM generate_series(1,?::integer) i
                                     chars, singles, chars, words);
                             jdbc.update(
                                     "INSERT INTO characters(id,hanzi) SELECT id,hanzi FROM"
-                                        + " r07_chars");
+                                            + " r07_chars");
                             jdbc.update(
                                     """
 INSERT INTO character_revisions(character_id,revision_no,readings,meaning_vi,created_by)
@@ -304,7 +304,7 @@ SELECT w.id,1,1,c.id,1,'ā' FROM r07_words w JOIN r07_chars c ON c.i=w.second_ch
 """);
                             jdbc.update(
                                     "INSERT INTO release_words(release_id,word_id,revision_no)"
-                                        + " SELECT ?,id,1 FROM r07_words",
+                                            + " SELECT ?,id,1 FROM r07_words",
                                     release);
                             jdbc.update(
                                     "INSERT INTO"
@@ -325,7 +325,7 @@ VALUES (?,1,?,1,'MANAGED',?,?,?,?)
                                     links);
                             jdbc.update(
                                     "UPDATE content_level_drafts SET closed_at=now() WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     release);
                             jdbc.update(
                                     """
@@ -388,7 +388,7 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
             UUID id = UUID.randomUUID();
             jdbc.update(
                     "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                        + " (?,?,?,'RETIRED')",
+                            + " (?,?,?,'RETIRED')",
                     id,
                     level,
                     "history-" + i);
