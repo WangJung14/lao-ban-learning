@@ -15,6 +15,14 @@ import urllib.request
 from pathlib import Path
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+
 def percentile(values, q):
     return sorted(values)[max(0, math.ceil(q * len(values)) - 1)]
 
@@ -28,7 +36,7 @@ def measure(base, path, seconds, workers):
             start = time.perf_counter()
             size = 0
             try:
-                with urllib.request.urlopen(base + path, timeout=10) as response:
+                with OPENER.open(base + path, timeout=10) as response:
                     status = response.status
                     size = len(response.read(8 * 1024 * 1024 + 1))
                     if size > 8 * 1024 * 1024:
@@ -98,12 +106,12 @@ def main():
         "characterDetail": "/api/v1/characters/" + args.character_id + "?" + query(releaseId=args.release_id),
         "reverse": "/api/v1/characters/" + args.character_id + "/words?" + query(releaseId=args.release_id),
     }
-    with urllib.request.urlopen(base + "/api/v1/levels/" + args.level_id + "/release", timeout=10) as response:
+    with OPENER.open(base + "/api/v1/levels/" + args.level_id + "/release", timeout=10) as response:
         release = json.load(response)
     if release["id"] != args.release_id:
         parser.error("Active release does not match requested release")
     for name, path in paths.items():
-        with urllib.request.urlopen(base + path, timeout=10) as response:
+        with OPENER.open(base + path, timeout=10) as response:
             payload = json.load(response)
         if name in {"search", "browse", "reverse"} and not payload.get("items"):
             parser.error(name + " fixture has no results")

@@ -108,6 +108,27 @@ class ContentApiContractTest {
         assertThat(paths.path("/api/v1/admin/characters/{id}/media").has("get")).isTrue();
     }
 
+    @Test
+    void publicCatalogContractMatchesRegisteredRoutes() throws Exception {
+        var contract = json.readTree(Files.readString(repositoryFile("contracts/openapi/catalog.json")));
+        var declared = new TreeSet<String>();
+        contract.path("paths").fields().forEachRemaining(path ->
+            path.getValue().fields().forEachRemaining(method -> {
+                if (Set.of("get","post","put","patch","delete").contains(method.getKey()))
+                    declared.add(method.getKey().toUpperCase(Locale.ROOT) + " " + path.getKey());
+            }));
+        var actual = new TreeSet<String>();
+        for (var mapping : handlerMapping.getHandlerMethods().keySet()) {
+            if (mapping.getPathPatternsCondition() == null) continue;
+            for (String path : mapping.getPathPatternsCondition().getPatternValues()) {
+                if (!path.matches("/api/v1/(levels|topics|words|characters|search|media)(/.*)?")) continue;
+                mapping.getMethodsCondition().getMethods().forEach(method -> actual.add(method.name() + " " + path));
+            }
+        }
+        assertThat(declared).isNotEmpty().containsExactlyElementsOf(actual);
+        assertThat(declared).hasSize(11);
+    }
+
     private static Path repositoryFile(String relative) {
         Path fromModule = Path.of("..", relative);
         return Files.exists(fromModule) ? fromModule : Path.of(relative);
