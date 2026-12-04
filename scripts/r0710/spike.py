@@ -162,7 +162,7 @@ def percentile(values, fraction):
     return round(sorted(values)[math.ceil(len(values) * fraction) - 1], 3) if values else None
 
 
-def measure(index, case, offset, workers, seconds):
+def measure(index, case, offset, workers, seconds, checker=check_search):
     deadline = time.monotonic() + seconds
 
     def worker():
@@ -172,7 +172,7 @@ def measure(index, case, offset, workers, seconds):
             while time.monotonic() < deadline:
                 start = time.perf_counter()
                 try:
-                    check_search(index, case, offset, 20, conn)
+                    checker(index, case, offset, 20, conn)
                 except Exception:
                     errors += 1
                     conn.close()
