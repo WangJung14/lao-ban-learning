@@ -35,7 +35,10 @@ final class JdbcRankedSearch {
 
     // Contains candidates are selected by an extension-free GIN n-gram index and
     // rechecked with literal strpos. Scope is materialized once per statement;
-    // no persistent authorization cache. Exact membership is checked before ranking.
+    // no persistent authorization cache. Reduce key matches per pinned revision before
+    // joining membership; never aggregate across releases before visibility and topic checks.
+    // rank_key = 2*score + simplified; preserves score-first, simplified-second ordering.
+    // Positive scores uniquely identify their match label (HANZI shares labels across scripts).
     private static final String RANKED_KEYS =
             """
 WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simplified) AS (
@@ -44,6 +47,18 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
            ('PINYIN_PLAIN',?::text,900,700,550,'PINYIN_PLAIN',false),
            ('PINYIN_TONE',?::text,950,750,0,'PINYIN_TONE',false),
            ('VI',?::text,850,650,500,'VI',false)
+), search_needles AS MATERIALIZED (
+    SELECT n.*,dictionary_search_grams(n.needle) AS grams
+    FROM needles n WHERE n.needle<>''
+), rank_labels AS (
+    SELECT DISTINCT 2*r.score + n.simplified::integer AS rank_key,r.match_type
+    FROM needles n CROSS JOIN LATERAL (VALUES
+        (n.exact_score,n.label || '_EXACT'),
+        (n.prefix_score,n.label || '_PREFIX'),
+        (n.contains_score,CASE WHEN n.label='PINYIN_PLAIN' THEN 'PINYIN_CONTAINS'
+                              ELSE n.label || '_CONTAINS' END)
+    ) r(score,match_type)
+    WHERE r.score>0
 ), eligible_releases AS MATERIALIZED (
     SELECT v.release_id,v.level_id,v.name AS level_name,v.sort_order AS level_order,
         v.version AS release_version,coalesce(s.kind='MANAGED',false) AS managed
@@ -55,20 +70,16 @@ WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simpli
     private static final String MATCHED_KEYS =
             """
 ), matched AS (
-    SELECT k.release_id,k.entity_type,k.entity_id,k.revision_no,n.simplified,
-        CASE WHEN k.key_value=n.needle THEN n.exact_score
-             WHEN starts_with(k.key_value,n.needle) THEN n.prefix_score
-             ELSE n.contains_score END AS score,
-        CASE WHEN k.key_value=n.needle THEN n.label || '_EXACT'
-             WHEN starts_with(k.key_value,n.needle) THEN n.label || '_PREFIX'
-             WHEN n.label='PINYIN_PLAIN' THEN 'PINYIN_CONTAINS'
-             ELSE n.label || '_CONTAINS' END AS match_type
-    FROM needles n JOIN dictionary_search_keys k ON k.channel=n.channel
+    SELECT k.release_id,k.entity_type,k.entity_id,k.revision_no,
+        max(2 * CASE WHEN k.key_value=n.needle THEN n.exact_score
+                     WHEN starts_with(k.key_value,n.needle) THEN n.prefix_score
+                     ELSE n.contains_score END + n.simplified::integer) AS rank_key
+    FROM search_needles n JOIN dictionary_search_keys k ON k.channel=n.channel
     JOIN eligible_releases v ON v.release_id=k.release_id
     JOIN dictionary_search_projections projection ON projection.release_id=k.release_id
         AND projection.normalizer_version=k.normalizer_version
-    WHERE n.needle<>'' AND k.normalizer_version=2
-        AND k.grams @> dictionary_search_grams(n.needle)
+    WHERE k.normalizer_version=2
+        AND k.grams @> n.grams
         AND strpos(k.key_value,n.needle)>0
         AND (n.contains_score>0 OR starts_with(k.key_value,n.needle))
 """;
@@ -91,15 +102,22 @@ JOIN release_character_revisions p ON p.release_id=m.release_id AND p.character_
 WHERE true
 """;
 
+    // Within a single release the membership PK and match aggregation already guarantee
+    // one row per entity. Across releases retain the original winner/tie ordering.
+    private static final String SCOPED_BEST = "SELECT * FROM eligible";
+
+    private static final String GLOBAL_BEST =
+            """
+SELECT DISTINCT ON (entity_type,entity_id) *
+FROM eligible
+ORDER BY entity_type,entity_id,rank_key DESC,level_order,level_id,release_id
+""";
+
     private static final String RANKED_PAGE =
             """
-), best AS (
-    SELECT DISTINCT ON (entity_type,entity_id) *
-    FROM eligible
-    ORDER BY entity_type,entity_id,score DESC,simplified DESC,level_order,level_id,release_id
 ), chosen AS (
     SELECT * FROM best
-    ORDER BY score DESC,simplified DESC,entity_type DESC,level_order,level_id,entity_id
+    ORDER BY rank_key DESC,entity_type DESC,level_order,level_id,entity_id
     LIMIT ? OFFSET ?
 ), totals AS (
     SELECT count(*) AS total FROM best
@@ -115,9 +133,10 @@ WHERE true
     JOIN characters h ON c.entity_type='CHARACTER' AND h.id=c.entity_id
     JOIN character_revisions r ON r.character_id=c.entity_id AND r.revision_no=c.revision_no
 )
-SELECT totals.total,d.*,d.entity_id AS word_id,d.entity_id AS character_id
+SELECT totals.total,d.*,labels.match_type,d.entity_id AS word_id,d.entity_id AS character_id
 FROM totals LEFT JOIN page_data d ON true
-ORDER BY d.score DESC,d.simplified DESC,d.entity_type DESC,d.level_order,d.level_id,d.entity_id
+LEFT JOIN rank_labels labels ON labels.rank_key=d.rank_key
+ORDER BY d.rank_key DESC,d.entity_type DESC,d.level_order,d.level_id,d.entity_id
 """;
 
     private void requireSearchProjection(CatalogSearch q) {
@@ -215,8 +234,11 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
                         + releaseScope
                         + MATCHED_KEYS
                         + matchedScope
+                        + " GROUP BY k.release_id,k.entity_type,k.entity_id,k.revision_no"
                         + "), eligible AS ("
                         + String.join(" UNION ALL ", branches)
+                        + "), best AS MATERIALIZED ("
+                        + (q.releaseId() == null ? GLOBAL_BEST : SCOPED_BEST)
                         + RANKED_PAGE;
         return Objects.requireNonNull(
                 jdbc.query(
