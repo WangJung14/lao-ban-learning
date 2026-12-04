@@ -19,8 +19,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** SQL-only candidate filtering, ranking, deduplication and pagination. */
 final class JdbcRankedSearch {
@@ -66,22 +66,41 @@ final class JdbcRankedSearch {
         }
 
         String needleRow() {
-            return "('" + name() + "',?::text," + exact + "," + prefix + "," + contains
-                    + ",'" + label + "'," + simplified + ")";
+            return "('"
+                    + name()
+                    + "',?::text,"
+                    + exact
+                    + ","
+                    + prefix
+                    + ","
+                    + contains
+                    + ",'"
+                    + label
+                    + "',"
+                    + simplified
+                    + ")";
         }
 
         String rankCase() {
             int tie = simplified ? 1 : 0;
-            return "WHEN '" + name() + "' THEN CASE WHEN k.key_value=q.needle THEN "
-                    + (2 * exact + tie) + " WHEN starts_with(k.key_value,q.needle) THEN "
-                    + (2 * prefix + tie) + " ELSE " + (2 * contains + tie) + " END";
+            return "WHEN '"
+                    + name()
+                    + "' THEN CASE WHEN k.key_value=q.needle THEN "
+                    + (2 * exact + tie)
+                    + " WHEN starts_with(k.key_value,q.needle) THEN "
+                    + (2 * prefix + tie)
+                    + " ELSE "
+                    + (2 * contains + tie)
+                    + " END";
         }
     }
 
     private static final String RANKED_KEYS =
-            "WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simplified) AS (\n"
-                    + "VALUES "
-                    + java.util.Arrays.stream(Channel.values()).map(Channel::needleRow)
+            "WITH needles(channel,needle,exact_score,prefix_score,contains_score,label,simplified)"
+                + " AS (\n"
+                + "VALUES "
+                    + java.util.Arrays.stream(Channel.values())
+                            .map(Channel::needleRow)
                             .collect(Collectors.joining(","))
                     + """
 ), search_needles AS MATERIALIZED (
@@ -193,8 +212,9 @@ final class JdbcRankedSearch {
     private String adaptiveCandidates(
             DictionaryRanking.QueryKeys keys, CatalogSearch query, String type, List<Object> args) {
         Map<String, List<Channel>> groups = new LinkedHashMap<>();
-        String[] needles = {keys.hanzi(), keys.hanzi(), keys.plainPinyin(), keys.tonePinyin(),
-                keys.vietnamese()};
+        String[] needles = {
+            keys.hanzi(), keys.hanzi(), keys.plainPinyin(), keys.tonePinyin(), keys.vietnamese()
+        };
         for (Channel channel : Channel.values()) {
             String needle = needles[channel.ordinal()];
             if (!needle.isEmpty()) {
@@ -204,21 +224,28 @@ final class JdbcRankedSearch {
         List<String> branches = new ArrayList<>();
         for (var group : groups.entrySet()) {
             List<Channel> channels = group.getValue();
-            String names = channels.stream().map(c -> "'" + c.name() + "'")
-                    .collect(Collectors.joining(","));
-            String ranks = channels.stream().map(Channel::rankCase).collect(Collectors.joining(" "));
+            String names =
+                    channels.stream()
+                            .map(c -> "'" + c.name() + "'")
+                            .collect(Collectors.joining(","));
+            String ranks =
+                    channels.stream().map(Channel::rankCase).collect(Collectors.joining(" "));
             // Direct constant channel predicates and bound grams let PostgreSQL choose
             // an access path per distinct needle. Equal needles share a single scan.
-            String branch = "SELECT k.entity_type,k.entity_id,k.revision_no,CASE k.channel "
-                    + ranks + " END AS rank_key "
-                    + """
+            String branch =
+                    "SELECT k.entity_type,k.entity_id,k.revision_no,CASE k.channel "
+                            + ranks
+                            + " END AS rank_key "
+                            + """
 FROM dictionary_search_keys k CROSS JOIN (VALUES (?::text)) q(needle)
 WHERE k.normalizer_version=2 AND k.release_id=?
     AND k.release_id=(SELECT release_id FROM scoped_projection)
     AND k.grams @> dictionary_search_query_grams(q.needle)
     AND strpos(k.key_value,q.needle)>0
 """
-                    + " AND k.channel IN (" + names + ")";
+                            + " AND k.channel IN ("
+                            + names
+                            + ")";
             args.add(group.getKey());
             args.add(query.releaseId());
             if (channels.contains(Channel.PINYIN_TONE)) {
@@ -231,7 +258,8 @@ WHERE k.normalizer_version=2 AND k.release_id=?
             branches.add(branch);
         }
         return branches.isEmpty()
-                ? "SELECT entity_type,entity_id,revision_no,0 AS rank_key FROM dictionary_search_keys WHERE false"
+                ? "SELECT entity_type,entity_id,revision_no,0 AS rank_key FROM"
+                      + " dictionary_search_keys WHERE false"
                 : String.join(" UNION ALL ", branches);
     }
 
@@ -255,7 +283,7 @@ WHERE true
 
     // Within a single release the membership PK and match aggregation already guarantee
     // one row per entity. Across releases retain the original winner/tie ordering.
-    private static final String SCOPED_BEST = "SELECT * FROM eligible";
+    private static final String TOPIC_SCOPED_BEST = "SELECT * FROM eligible";
 
     private static final String GLOBAL_BEST =
             """
@@ -354,9 +382,14 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             args.add(q.size());
             args.add((long) q.page() * q.size());
             return execute(
-                    RANKED_KEYS + releaseScope + SCOPED_MATCHED + candidates + SCOPED_BEST
+                    RANKED_KEYS
+                            + releaseScope
+                            + SCOPED_MATCHED
+                            + candidates
+                            + SCOPED_BEST
                             + (q.page() == 0 ? SCOPED_FIRST_PAGE : SCOPED_ADAPTIVE_PAGE)
-                            + SCOPED_CHOSEN + PAGE_DATA,
+                            + SCOPED_CHOSEN
+                            + PAGE_DATA,
                     args);
         }
         StringBuilder matchedScope = new StringBuilder();
@@ -407,7 +440,7 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
                         + "), eligible AS ("
                         + String.join(" UNION ALL ", branches)
                         + "), best AS MATERIALIZED ("
-                        + (q.releaseId() == null ? GLOBAL_BEST : SCOPED_BEST)
+                        + (q.releaseId() == null ? GLOBAL_BEST : TOPIC_SCOPED_BEST)
                         + RANKED_PAGE
                         + PAGE_DATA;
         return execute(sql, args);

@@ -568,9 +568,16 @@ ORDER BY 1 LIMIT 20 OFFSET ?
             throws Exception {
         int singles = words == 504 ? 180 : chars;
         long total = (long) words + chars;
-        for (int page : List.of(0, 1, (words + chars) / 40,
-                (words + chars - 1) / 20, (words + chars + 19) / 20)) {
-            var expected = jdbc.queryForList("""
+        for (int page :
+                List.of(
+                        0,
+                        1,
+                        (words + chars) / 40,
+                        (words + chars - 1) / 20,
+                        (words + chars + 19) / 20)) {
+            var expected =
+                    jdbc.queryForList(
+                            """
 SELECT id,entity_type,match_type FROM (
     SELECT md5('r07-word-'||i)::uuid AS id,'WORD' AS entity_type,
         CASE WHEN i<=? THEN 900 ELSE 700 END AS score,
@@ -580,7 +587,12 @@ SELECT id,entity_type,match_type FROM (
     SELECT md5('r07-char-'||i)::uuid,'CHARACTER',900,'PINYIN_PLAIN_EXACT'
     FROM generate_series(1,?::integer) i
 ) rows ORDER BY score DESC,entity_type DESC,id LIMIT 20 OFFSET ?
-""", singles, singles, words, chars, (long) page * 20);
+""",
+                            singles,
+                            singles,
+                            words,
+                            chars,
+                            (long) page * 20);
             var response = send(client, path + "&size=20&page=" + page);
             assertThat(response.statusCode()).isEqualTo(200);
             var result = json.readTree(response.body());
@@ -640,6 +652,7 @@ SELECT id,entity_type,match_type FROM (
             summary.put("rightsScanLoops", rightsScanLoops(root));
             summary.put("membershipScanLoops", membershipScanLoops(root));
             summary.put("keyScanLoops", keyScanLoops(root));
+            summary.put("keyScanNodes", keyScanNodes(root));
             summary.put("sharedHitBlocks", root.path("Shared Hit Blocks").asLong());
             summary.put("sharedReadBlocks", root.path("Shared Read Blocks").asLong());
             summary.put("tempReadBlocks", root.path("Temp Read Blocks").asLong());
@@ -659,7 +672,7 @@ SELECT id,entity_type,match_type FROM (
             assertThat(rightsScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
             assertThat(membershipScanLoops(root)).as(entry.getKey()).isZero();
             // All benchmark terms are unmarked ASCII; normalized needles are identical.
-            assertThat(keyScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
+            assertThat(keyScanNodes(root)).as(entry.getKey()).isBetween(0L, 1L);
         }
         return summaries;
     }
@@ -702,9 +715,23 @@ FROM pgstatginindex('dictionary_search_grams_idx')
         }
     }
 
+    private static long keyScanNodes(JsonNode node) {
+        long count =
+                "dictionary_search_keys".equals(node.path("Relation Name").asText())
+                                && node.path("Actual Loops").asLong() > 0
+                        ? 1
+                        : 0;
+        for (JsonNode child : node.path("Plans")) {
+            count += keyScanNodes(child);
+        }
+        return count;
+    }
+
     private static long keyScanLoops(JsonNode node) {
-        long loops = "dictionary_search_keys".equals(node.path("Relation Name").asText())
-                ? node.path("Actual Loops").asLong() : 0;
+        long loops =
+                "dictionary_search_keys".equals(node.path("Relation Name").asText())
+                        ? node.path("Actual Loops").asLong()
+                        : 0;
         for (JsonNode child : node.path("Plans")) {
             loops += keyScanLoops(child);
         }

@@ -546,14 +546,26 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
         // Pinyin term creates distinct groups; the complete oracle compares their results.
         var shared = new JdbcDictionaryRepository(capture);
         shared.search(new CatalogSearch("fixture", null, null, 0, 2, RELEASE_A), "ALL");
-        assertThat(capture.sql).contains("k.channel IN ('HANZI_SIMPLIFIED','HANZI_TRADITIONAL','PINYIN_PLAIN','VI')");
-        var all = shared.search(new CatalogSearch("fixture tie", null, null, 0, 20, RELEASE_A), "ALL");
-        var tail = shared.search(new CatalogSearch("fixture tie", null, null, 2, 1, RELEASE_A), "ALL");
+        assertThat(capture.sql)
+                .contains(
+                        "k.channel IN"
+                            + " ('HANZI_SIMPLIFIED','HANZI_TRADITIONAL','PINYIN_PLAIN','VI')");
+        var all =
+                shared.search(
+                        new CatalogSearch("fixture tie", null, null, 0, 20, RELEASE_A), "ALL");
+        var tail =
+                shared.search(new CatalogSearch("fixture tie", null, null, 2, 1, RELEASE_A), "ALL");
         assertThat(tail.totalElements()).isEqualTo(all.totalElements());
         assertThat(tail.items()).containsExactly(all.items().getLast());
-        assertThat(capture.sql).contains("page_bounds AS MATERIALIZED", "tail_offset", "actual_size");
-        assertThat(shared.search(new CatalogSearch("fixture tie", null, null, 99, 1, RELEASE_A), "ALL")
-                .items()).isEmpty();
+        assertThat(capture.sql)
+                .contains("page_bounds AS MATERIALIZED", "tail_offset", "actual_size");
+        assertThat(
+                        shared.search(
+                                        new CatalogSearch(
+                                                "fixture tie", null, null, 99, 1, RELEASE_A),
+                                        "ALL")
+                                .items())
+                .isEmpty();
         var topicPage = new JdbcDictionaryRepository(capture).search(topicQuery, "ALL");
         assertThat(topicPage.items()).extracting(SearchItem::id).containsExactly(STAR, CHARACTER);
         assertThat(capture.sql)
