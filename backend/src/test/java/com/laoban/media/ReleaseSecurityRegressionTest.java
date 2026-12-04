@@ -419,7 +419,7 @@ WHERE id=?
     private String snapshot(String table, UUID release) {
         return jdbc.queryForObject(
                 "SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY"
-                    + " to_jsonb(t)::text),'[]'::jsonb)::text FROM "
+                        + " to_jsonb(t)::text),'[]'::jsonb)::text FROM "
                         + table
                         + " t WHERE release_id=?",
                 String.class,
