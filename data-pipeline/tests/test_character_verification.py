@@ -1,6 +1,7 @@
 import unittest
 
 from laoban_pipeline.character_verification import (
+    batch_character_lookup,
     expected_links,
     task06_baseline,
     verify_audio,
@@ -59,6 +60,7 @@ class ReadOnlyClient:
         self.digest = DIGEST
         self.restricted = False
         self.reads = []
+        self.asset_reads = 0
 
     def request(self, method, path, *, expected, params):
         self.reads.append(method)
@@ -67,6 +69,7 @@ class ReadOnlyClient:
         return {"id": WORD, "revisionNo": 2, "audio": [LINK], "images": []}
 
     def asset(self, ident):
+        self.asset_reads += 1
         return {
             "id": ident,
             "format": "MP3",
@@ -103,6 +106,7 @@ class CharacterCoverageTests(unittest.TestCase):
         self.assertEqual(result["defaultType"], "NATIVE")
         self.assertEqual(result["audioAssets"][0]["sha256"], DIGEST)
         self.assertEqual(client.reads, ["GET"])
+        self.assertEqual(client.asset_reads, 2)
 
     def test_default_flag_change_and_missing_audio_fail(self):
         client = ReadOnlyClient()
@@ -123,6 +127,25 @@ class CharacterCoverageTests(unittest.TestCase):
         client.restricted = True
         with self.assertRaises(PipelineError):
             verify_audio(client, ITEM, DRAFT, CURRENT, ROW)
+
+    def test_batch_lookup_is_bounded_and_fresh(self):
+        class BatchClient:
+            def __init__(self):
+                self.calls = []
+                self.version = 1
+
+            def lookup(self, chars):
+                self.calls.append(list(chars))
+                return {char: {"revisionNo": self.version} for char in chars}
+
+        client = BatchClient()
+        chars = [chr(0x4E00 + i) for i in range(300)]
+        first = batch_character_lookup(client, chars)
+        self.assertEqual([len(call) for call in client.calls], [100, 100, 100])
+        client.version = 2
+        second = batch_character_lookup(client, chars)
+        self.assertEqual(len(client.calls), 6)
+        self.assertNotEqual(first, second)
 
     def test_expected_links_keep_repeated_positions_and_readings(self):
         result = expected_links(

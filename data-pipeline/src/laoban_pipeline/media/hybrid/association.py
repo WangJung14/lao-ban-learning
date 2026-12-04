@@ -16,8 +16,9 @@ def eligible(asset):
     )
 
 
-def snapshot(client, item, draft):
-    word = client.word(item["wordId"], draft)
+def snapshot(client, item, draft, *, word=None):
+    if word is None:
+        word = client.word(item["wordId"], draft)
     media = client.word_media(item["wordId"], draft)
     revision = word.get("revisionNo")
     if (
