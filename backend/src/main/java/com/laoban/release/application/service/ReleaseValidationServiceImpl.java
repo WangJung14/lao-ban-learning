@@ -6,13 +6,15 @@ import com.laoban.release.application.port.out.ReleaseMediaIntegrity;
 import com.laoban.release.application.port.out.ReleaseValidationRepository;
 import com.laoban.release.domain.ReleaseException;
 import com.laoban.release.domain.ReleaseValidation;
-import com.laoban.release.domain.ReleaseValidation.*;
+import com.laoban.release.domain.ReleaseValidation.Report;
+import com.laoban.release.domain.ReleaseValidation.Request;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.Objects;
+import java.util.UUID;
 
 @Service
 public class ReleaseValidationServiceImpl implements ReleaseValidationService {
@@ -34,8 +36,9 @@ public class ReleaseValidationServiceImpl implements ReleaseValidationService {
     @Transactional(isolation = Isolation.REPEATABLE_READ, timeout = 120)
     public Report validate(UUID actor, UUID level, Request request) {
         audit.requireAdmin(actor);
-        if (request == null || request.draftId() == null || request.expectedDraftVersion() <= 0)
+        if (request == null || request.draftId() == null || request.expectedDraftVersion() <= 0) {
             throw new ReleaseException(ReleaseException.Kind.INVALID, "Invalid validation request");
+        }
         var draft =
                 repository
                         .draft(level, request.draftId())
@@ -45,22 +48,16 @@ public class ReleaseValidationServiceImpl implements ReleaseValidationService {
                                                 ReleaseException.Kind.NOT_FOUND,
                                                 "Managed draft not found"));
         if (draft.version() != request.expectedDraftVersion()
-                || !Objects.equals(draft.activeReleaseId(), request.expectedActiveReleaseId()))
+                || !Objects.equals(draft.activeReleaseId(), request.expectedActiveReleaseId())) {
             throw new ReleaseException(
                     ReleaseException.Kind.CONFLICT, "Draft or active release changed");
+        }
         var candidate = repository.candidate(draft);
         var rights =
                 repository
                         .rights(draft.id(), ReleaseValidation.digest(candidate.canonicalContent()))
                         .orElse(null);
-        Set<UUID> invalid = new HashSet<>();
-        // Verify each distinct object once, without assuming same hash means same asset rights.
-        Map<String, Boolean> checks = new HashMap<>();
-        for (var asset : candidate.assets()) {
-            String key = asset.format() + ":" + asset.sha256() + ":" + asset.sizeBytes();
-            if (!checks.computeIfAbsent(key, ignored -> integrity.verify(asset)))
-                invalid.add(asset.id());
-        }
-        return ReleaseValidation.evaluate(candidate, rights, invalid);
+        return ReleaseValidation.evaluate(
+                candidate, rights, ReleaseAssetChecks.invalidAssets(candidate, integrity));
     }
 }
