@@ -1,6 +1,7 @@
 package com.laoban.media;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -960,7 +961,91 @@ class MediaUploadApiTest {
         call(admin, "POST", levelPath + "/publish", publish, 409);
         publish.put("validationDigest", approved.get("validationDigest").asText());
         call(user, "POST", levelPath + "/publish", publish, 403);
+        if (active != null) {
+            assertFailedActivationRollsBack(admin, levelPath, draft, active, publish);
+        }
         return publishConcurrently(admin, token("ADMIN"), levelPath, draft, publish);
+    }
+
+    private void assertFailedActivationRollsBack(
+            String admin, String levelPath, String draft, String active, Map<String, Object> body)
+            throws Exception {
+        UUID target = UUID.fromString(draft);
+        UUID prior = UUID.fromString(active);
+        jdbc.execute(
+                """
+                CREATE FUNCTION qa08_reject_activation() RETURNS trigger LANGUAGE plpgsql AS $
+                BEGIN
+                    IF NEW.id = TG_ARGV[0]::uuid AND NEW.status = 'PUBLISHED' THEN
+                        IF NOT EXISTS (SELECT 1 FROM catalog_releases
+                            WHERE id = TG_ARGV[1]::uuid AND status = 'RETIRED') THEN
+                            RAISE EXCEPTION 'QA08_PRIOR_NOT_RETIRED';
+                        END IF;
+                        RAISE EXCEPTION 'QA08_FORCED_ACTIVATION_FAILURE';
+                    END IF;
+                    RETURN NEW;
+                END;
+                $
+                """);
+        try {
+            jdbc.execute(
+                    "CREATE TRIGGER qa08_reject_activation BEFORE UPDATE ON catalog_releases"
+                            + " FOR EACH ROW EXECUTE FUNCTION qa08_reject_activation('"
+                            + target
+                            + "', '"
+                            + prior
+                            + "')");
+            assertThatThrownBy(
+                            () ->
+                                    mvc.perform(
+                                            post(levelPath + "/publish")
+                                                    .header("Authorization", "Bearer " + admin)
+                                                    .contentType("application/json")
+                                                    .content(json.writeValueAsBytes(body))))
+                    .hasStackTraceContaining("QA08_FORCED_ACTIVATION_FAILURE");
+            assertThat(releaseStatus(prior)).isEqualTo("PUBLISHED");
+            assertThat(releaseStatus(target)).isEqualTo("DRAFT");
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM catalog_release_seals WHERE release_id=?",
+                                    Integer.class,
+                                    target))
+                    .isZero();
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM published_level_snapshots"
+                                            + " WHERE release_id=?",
+                                    Integer.class,
+                                    target))
+                    .isZero();
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM content_level_drafts"
+                                            + " WHERE release_id=? AND closed_at IS NULL",
+                                    Integer.class,
+                                    target))
+                    .isEqualTo(1);
+            assertThat(publicationAuditCount(target)).isZero();
+            mvc.perform(get(levelPath.replace("/admin", "") + "/release"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(active));
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS qa08_reject_activation ON catalog_releases");
+            jdbc.execute("DROP FUNCTION IF EXISTS qa08_reject_activation()");
+        }
+    }
+
+    private String releaseStatus(UUID id) {
+        return jdbc.queryForObject(
+                "SELECT status FROM catalog_releases WHERE id=?", String.class, id);
+    }
+
+    private int publicationAuditCount(UUID id) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM content_audit_logs WHERE entity_id=?"
+                        + " AND action='RELEASE_PUBLISHED'",
+                Integer.class,
+                id);
     }
 
     private JsonNode publishConcurrently(
@@ -987,6 +1072,7 @@ class MediaUploadApiTest {
                                     Integer.class,
                                     releaseId))
                     .isEqualTo(1);
+            assertThat(publicationAuditCount(releaseId)).isEqualTo(1);
             var winner = a.getStatus() == 200 ? a : b;
             var result = json.readTree(winner.getContentAsString());
             assertThat(result.get("release").get("id").asText()).isEqualTo(draft);
