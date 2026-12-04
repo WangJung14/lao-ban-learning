@@ -184,7 +184,8 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         if (!type.equals("CHARACTER")) {
             String branch = RANKED_WORDS;
             if (q.topicId() != null) {
-                branch += """
+                branch +=
+                        """
  AND EXISTS(SELECT 1 FROM release_word_topics t WHERE t.release_id=p.release_id
      AND t.word_id=p.word_id AND t.topic_id=?)
 """;
@@ -195,7 +196,8 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         if (!type.equals("WORD")) {
             String branch = RANKED_CHARACTERS;
             if (q.topicId() != null) {
-                branch += """
+                branch +=
+                        """
  AND EXISTS(SELECT 1 FROM release_word_topics t JOIN release_words w
      ON w.release_id=t.release_id AND w.word_id=t.word_id
      JOIN word_character_links l ON l.word_id=w.word_id AND l.revision_no=w.revision_no

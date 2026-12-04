@@ -42,7 +42,8 @@ class DictionarySearchProjectionIntegrationTest {
     private static final UUID TOPIC_A = UUID.randomUUID();
 
     @Test
-    void backfillsSealedReleasesAndRanksLiteralQueriesWithoutLosingPagesOrRights() throws Exception {
+    void backfillsSealedReleasesAndRanksLiteralQueriesWithoutLosingPagesOrRights()
+            throws Exception {
         try (var db = new PostgreSQLContainer<>("postgres:17-alpine")) {
             db.start();
             var source =
@@ -248,8 +249,13 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
         assertThat(catalog.search(topicQuery, "CHARACTER").items())
                 .extracting(SearchItem::id)
                 .containsExactly(CHARACTER);
-        assertThat(catalog.search(new CatalogSearch("xi1", LEVEL_B, TOPIC_A, 0, 20, RELEASE_A), "ALL")
-                .items()).isEmpty();
+        assertThat(
+                        catalog.search(
+                                        new CatalogSearch(
+                                                "xi1", LEVEL_B, TOPIC_A, 0, 20, RELEASE_A),
+                                        "ALL")
+                                .items())
+                .isEmpty();
         assertThat(catalog.search(new CatalogSearch("xi1", null, TOPIC_A, 0, 20), "ALL").items())
                 .extracting(SearchItem::id)
                 .containsExactly(STAR, CHARACTER);
@@ -272,20 +278,31 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
             }
         }
         var capture = new Capture();
-        var result = new JdbcDictionaryRepository(capture).search(
-                new CatalogSearch("fixture tie", null, null, 0, 1, RELEASE_A), "ALL");
+        var result =
+                new JdbcDictionaryRepository(capture)
+                        .search(
+                                new CatalogSearch("fixture tie", null, null, 0, 1, RELEASE_A),
+                                "ALL");
         assertThat(result.totalElements()).isEqualTo(3);
-        assertThat(capture.sql).contains("eligible_releases AS MATERIALIZED")
+        assertThat(capture.sql)
+                .contains("eligible_releases AS MATERIALIZED")
                 .doesNotContain("visible_catalog_words", "visible_catalog_characters");
-        var plan = new ObjectMapper().readTree(jdbc.queryForObject(
-                "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.sql,
-                String.class, capture.bindings)).get(0).get("Plan");
+        var plan =
+                new ObjectMapper()
+                        .readTree(
+                                jdbc.queryForObject(
+                                        "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.sql,
+                                        String.class,
+                                        capture.bindings))
+                        .get(0)
+                        .get("Plan");
         List<JsonNode> rightsScans = new ArrayList<>();
         collectRightsScans(plan, rightsScans);
         assertThat(rightsScans).hasSize(1);
         assertThat(rightsScans.getFirst().path("Actual Loops").asLong()).isEqualTo(1);
-        System.out.println("R07.01 scoped rights scan loops: "
-                + rightsScans.getFirst().path("Actual Loops").asLong());
+        System.out.println(
+                "R07.01 scoped rights scan loops: "
+                        + rightsScans.getFirst().path("Actual Loops").asLong());
     }
 
     private static void collectRightsScans(JsonNode node, List<JsonNode> result) {
@@ -341,9 +358,24 @@ VALUES (?,1,0,?,1,'xīng')
         member(jdbc, RELEASE_A, SHARED, 1);
         member(jdbc, RELEASE_A, STAR, 1);
         member(jdbc, RELEASE_A, MELON, 1);
-        jdbc.update("INSERT INTO topics(id,level_id,name,sort_order) VALUES (?,?,'Fixture topic',1)", TOPIC_A, LEVEL_A);
-        jdbc.update("INSERT INTO release_word_topics(release_id,level_id,word_id,topic_id) VALUES (?,?,?,?)", RELEASE_A, LEVEL_A, STAR, TOPIC_A);
-        jdbc.update("INSERT INTO published_topic_snapshots(release_id,level_id,topic_id,name,name_zh,description,sort_order) VALUES (?,?,?,'Fixture topic','','',1)", RELEASE_A, LEVEL_A, TOPIC_A);
+        jdbc.update(
+                "INSERT INTO topics(id,level_id,name,sort_order) VALUES (?,?,'Fixture topic',1)",
+                TOPIC_A,
+                LEVEL_A);
+        jdbc.update(
+                "INSERT INTO release_word_topics(release_id,level_id,word_id,topic_id) VALUES"
+                    + " (?,?,?,?)",
+                RELEASE_A,
+                LEVEL_A,
+                STAR,
+                TOPIC_A);
+        jdbc.update(
+                "INSERT INTO"
+                    + " published_topic_snapshots(release_id,level_id,topic_id,name,name_zh,description,sort_order)"
+                    + " VALUES (?,?,?,'Fixture topic','','',1)",
+                RELEASE_A,
+                LEVEL_A,
+                TOPIC_A);
         jdbc.update(
                 "INSERT INTO"
                     + " release_character_revisions(release_id,character_id,character_revision_no)"
