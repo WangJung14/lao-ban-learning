@@ -8,6 +8,7 @@ import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.domain.DictionaryRanking;
 import com.laoban.catalog.infrastructure.persistence.JdbcCatalogRepository;
+import com.laoban.catalog.infrastructure.persistence.JdbcDictionaryRepository;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -82,7 +83,7 @@ class DictionarySearchProjectionIntegrationTest {
                                     RELEASE_A))
                     .isEqualTo(1L);
 
-            var catalog = new JdbcCatalogRepository(jdbc);
+            var catalog = new JdbcDictionaryRepository(jdbc);
             assertThat(catalog.search(query("na3r"), "WORD").items())
                     .singleElement()
                     .satisfies(
@@ -117,7 +118,7 @@ class DictionarySearchProjectionIntegrationTest {
             assertThat(catalog.characters(query("synthetic reading")).items())
                     .singleElement()
                     .satisfies(item -> assertThat(item.id()).isEqualTo(CHARACTER));
-            assertThat(catalog.words(query("na3r")).items())
+            assertThat(new JdbcCatalogRepository(jdbc).words(query("na3r")).items())
                     .singleElement()
                     .satisfies(item -> assertThat(item.id()).isEqualTo(SHARED));
 
