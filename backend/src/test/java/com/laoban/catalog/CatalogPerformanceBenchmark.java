@@ -97,8 +97,23 @@ class CatalogPerformanceBenchmark {
         assertThat(warm).isBetween(0, 120);
         assertThat(seconds).isBetween(1, 120);
         jdbc.execute("CREATE EXTENSION pg_stat_statements");
+        // Diagnostic extension and policy override are confined to this disposable database.
+        jdbc.execute("CREATE EXTENSION pgstattuple");
+        boolean compareFastUpdate = Boolean.getBoolean("r07.ginFastUpdate");
+        if (compareFastUpdate) {
+            jdbc.execute("ALTER INDEX dictionary_search_grams_idx SET (fastupdate=on)");
+        }
         var fixture = seed(words, chars);
+        var ginAfterBuild = ginStats();
         jdbc.execute("ANALYZE");
+        var ginAfterAnalyze = ginStats();
+        if (!compareFastUpdate) {
+            assertThat(ginAfterBuild.get("pending_tuples")).isEqualTo(0L);
+            assertThat(ginAfterAnalyze.get("pending_tuples")).isEqualTo(0L);
+        }
+        System.out.println("R0703_GIN " + words + " " + json.writeValueAsString(Map.of(
+                "fastupdate", compareFastUpdate, "buildMs", fixture.projectionMillis(),
+                "afterBuild", ginAfterBuild, "afterAnalyze", ginAfterAnalyze)));
         var out = new LinkedHashMap<String, Object>();
         out.put("datasetWords", words);
         out.put("datasetCharacters", chars);
@@ -117,6 +132,9 @@ class CatalogPerformanceBenchmark {
         out.put("warmupSeconds", warm);
         out.put("steadySeconds", seconds);
         out.put("projectionBuildMs", fixture.projectionMillis());
+        out.put("ginFastUpdate", compareFastUpdate);
+        out.put("ginAfterBuild", ginAfterBuild);
+        out.put("ginAfterAnalyze", ginAfterAnalyze);
         out.put(
                 "databaseBytes",
                 jdbc.queryForObject("SELECT pg_database_size(current_database())", Long.class));
@@ -182,6 +200,7 @@ class CatalogPerformanceBenchmark {
         plans.put("deep", explain("common", words / 40));
         out.put("rankedQueryPlans", plans);
         out.put("rankedQueryPlanSummaries", summarizePlans(words, plans));
+        out.put("ginBeforeHttpLoad", ginStats());
         out.put("adminHistory", measureAdminHistory());
         var results = new ArrayList<Map<String, Object>>();
         for (Scenario scenario : scenarios) {
@@ -214,7 +233,9 @@ class CatalogPerformanceBenchmark {
             }
         }
         out.put("measurements", results);
-        Path output = Path.of("target", "r07", "catalog-" + words + ".json");
+        out.put("ginAfterHttpLoad", ginStats());
+        Path output = Path.of("target", "r07", "catalog-" + words
+                + (compareFastUpdate ? "-fastupdate-on" : "") + ".json");
         Files.createDirectories(output.getParent());
         json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), out);
         assertThat(results).hasSize(scenarios.size() * 2);
@@ -397,6 +418,9 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
             summary.put("sharedReadBlocks", root.path("Shared Read Blocks").asLong());
             summary.put("tempReadBlocks", root.path("Temp Read Blocks").asLong());
             summary.put("tempWrittenBlocks", root.path("Temp Written Blocks").asLong());
+            var indexAccess = new ArrayList<Map<String, Object>>();
+            collectIndexAccess(root, indexAccess);
+            summary.put("indexAccess", indexAccess);
             summaries.put(entry.getKey(), summary);
             System.out.println(
                     "R0701_PLAN "
@@ -409,6 +433,35 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
             assertThat(rightsScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
         }
         return summaries;
+    }
+
+    private Map<String, Long> ginStats() {
+        return jdbc.queryForObject("""
+SELECT pending_pages,pending_tuples,pg_relation_size('dictionary_search_grams_idx') AS index_bytes
+FROM pgstatginindex('dictionary_search_grams_idx')
+""", (r, i) -> Map.of("pending_pages", r.getLong("pending_pages"),
+                "pending_tuples", r.getLong("pending_tuples"),
+                "index_bytes", r.getLong("index_bytes")));
+    }
+
+    private static void collectIndexAccess(JsonNode node, List<Map<String, Object>> access) {
+        if (node.path("Index Name").asText().startsWith("dictionary_search")
+                || node.path("Relation Name").asText().equals("dictionary_search_keys")) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("node", node.path("Node Type").asText());
+            row.put("index", node.path("Index Name").asText());
+            row.put("actualRowsPerLoop", node.path("Actual Rows").asDouble());
+            row.put("loops", node.path("Actual Loops").asLong());
+            row.put("planRows", node.path("Plan Rows").asLong());
+            row.put("sharedHitBlocks", node.path("Shared Hit Blocks").asLong());
+            row.put("rowsRemovedByFilterPerLoop", node.path("Rows Removed by Filter").asDouble());
+            row.put("rowsRemovedByIndexRecheckPerLoop", node.path("Rows Removed by Index Recheck").asDouble());
+            row.put("lossyHeapBlocks", node.path("Lossy Heap Blocks").asLong());
+            access.add(row);
+        }
+        for (JsonNode child : node.path("Plans")) {
+            collectIndexAccess(child, access);
+        }
     }
 
     private static long rightsScanLoops(JsonNode node) {
