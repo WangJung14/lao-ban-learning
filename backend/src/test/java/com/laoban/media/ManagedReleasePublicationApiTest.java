@@ -83,14 +83,26 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
     }
 
     @Test
-    void managedPublishDictionaryMediaRollbackAndRevocation() throws Exception {
-        Fixture fixture = createFixture();
-        String etag = assertPublishedCatalogAndMedia(fixture);
+    void publicationExposesOnlyEligibleCatalogAndMedia() throws Exception {
+        assertPublishedCatalogAndMedia(createFixture("龦"));
+    }
+
+    @Test
+    void replacementRollbackAndRevocationPreserveReleaseHistory() throws Exception {
+        Fixture fixture = createFixture("龥");
+        publishFixture(fixture.admin(), fixture.user(), fixture.levelPath(), fixture.firstDraft(), null);
+        String etag =
+                mvc.perform(get(fixture.mediaPath()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
+        assertThat(etag).isNotBlank();
         String secondDraft = replaceAndRollback(fixture);
         assertRevokedRightsFailClosed(fixture, secondDraft, etag);
     }
 
-    private Fixture createFixture() throws Exception {
+    private Fixture createFixture(String hanzi) throws Exception {
         String admin = token("ADMIN");
         String user = token("USER");
         String prefix = "/api/v1/admin";
@@ -98,10 +110,10 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         byte[] strokeBytes =
                 "{\"strokes\":[\"M 0 0 L 1 1\"],\"medians\":[[[0,0],[1,1]]]}"
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        UUID audio = uploadFixture(admin, audioBytes, "MP3", "NATIVE", "release-audio");
+        UUID audio = uploadFixture(admin, audioBytes, "MP3", "NATIVE", "release-audio-" + hanzi);
         UUID stroke =
                 uploadFixture(
-                        admin, strokeBytes, "HANZI_WRITER_JSON", "MANUAL", "release-stroke", "龦");
+                        admin, strokeBytes, "HANZI_WRITER_JSON", "MANUAL", "release-stroke-" + hanzi, hanzi);
         approve(admin, audio);
         approve(admin, stroke);
         var curriculum =
@@ -113,7 +125,7 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
                                 "code",
                                 "R_" + UUID.randomUUID().toString().substring(0, 8),
                                 "name",
-                                "Release fixture",
+                                "Release fixture " + hanzi,
                                 "version",
                                 "1"),
                         201);
@@ -136,7 +148,6 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
                         201);
         String levelId = level.get("id").asText();
         String firstDraft = level.get("draftId").asText();
-        String levelPath = prefix + "/levels/" + levelId;
         var topic =
                 call(
                         admin,
@@ -168,7 +179,7 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
                                 "draftId",
                                 firstDraft,
                                 "hanzi",
-                                "龦龦",
+                                hanzi.repeat(2),
                                 "pinyin",
                                 "chángcháng",
                                 "meaningVi",
@@ -185,7 +196,7 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
                         prefix + "/characters",
                         Map.of(
                                 "hanzi",
-                                "龦",
+                                hanzi,
                                 "readings",
                                 java.util.List.of(
                                         Map.of(
@@ -258,7 +269,7 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
                 strokeBytes);
     }
 
-    private String assertPublishedCatalogAndMedia(Fixture fixture) throws Exception {
+    private void assertPublishedCatalogAndMedia(Fixture fixture) throws Exception {
         String admin = fixture.admin();
         String user = fixture.user();
         String levelId = fixture.levelId();
@@ -341,7 +352,6 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         mvc.perform(get("/api/v1/media/" + stroke + "/content"))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(strokeBytes));
-        return etag;
     }
 
     private String replaceAndRollback(Fixture fixture) throws Exception {
