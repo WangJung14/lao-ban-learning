@@ -53,7 +53,7 @@ class DatabaseMigrationCompatibilityTest {
             assertThat(catalog.topics(LEVEL_ID)).isEmpty();
             assertThat(catalog.words(new CatalogSearch("", LEVEL_ID, null, 0, 20)).items()).isEmpty();
             assertThat(catalog.detail(WORD_ID)).isEmpty();
-            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("22");
+            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("23");
         }
     }
 

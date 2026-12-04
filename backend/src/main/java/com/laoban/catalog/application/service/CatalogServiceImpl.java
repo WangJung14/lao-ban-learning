@@ -24,5 +24,5 @@ public class CatalogServiceImpl implements CatalogService {
     @Override public Optional<Level> level(UUID id) { return repository.level(id); }
     @Override public Optional<List<Topic>> topics(UUID levelId) { return repository.topics(levelId); }
     @Override public Page words(CatalogSearch search) { return repository.words(search); }
-    @Override public Optional<WordDetail> detail(UUID id) { return repository.detail(id); }
+    @Override public Optional<WordDetail> detail(UUID id,UUID releaseId) { return repository.detail(id,releaseId); }
 }

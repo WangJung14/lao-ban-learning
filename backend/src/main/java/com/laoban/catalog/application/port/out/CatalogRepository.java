@@ -11,5 +11,6 @@ public interface CatalogRepository {
     Optional<Level> level(UUID id);
     Optional<List<Topic>> topics(UUID levelId);
     Page words(CatalogSearch search);
-    Optional<WordDetail> detail(UUID id);
+    Optional<WordDetail> detail(UUID id,UUID releaseId);
+    default Optional<WordDetail> detail(UUID id){return detail(id,null);}
 }

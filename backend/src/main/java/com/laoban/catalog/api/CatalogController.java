@@ -23,13 +23,13 @@ public class CatalogController {
     }
     @GetMapping("/words") public Page words(@RequestParam(defaultValue="") String keyword,
         @RequestParam(required=false) UUID levelId,@RequestParam(required=false) UUID topicId,
-        @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){
+        @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size,@RequestParam(required=false) UUID releaseId){
         CatalogSearch search;
-        try { search = new CatalogSearch(keyword, levelId, topicId, page, size); }
+        try { search = new CatalogSearch(keyword, levelId, topicId, page, size, releaseId); }
         catch (IllegalArgumentException invalid) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage()); }
         return catalog.words(search);
     }
-    @GetMapping("/words/{id}") public WordDetail detail(@PathVariable UUID id){
-        return catalog.detail(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Word not found"));
+    @GetMapping("/words/{id}") public WordDetail detail(@PathVariable UUID id,@RequestParam(required=false) UUID releaseId){
+        return catalog.detail(id,releaseId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Word not found"));
     }
 }
