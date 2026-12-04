@@ -174,13 +174,7 @@ SELECT totals.total,details.* FROM totals LEFT JOIN details ON true ORDER BY det
 
     @Override
     public Optional<AdminRelease> get(UUID release) {
-        return jdbc
-                .query(
-                        ADMIN_GET,
-                        this::admin,
-                        release)
-                .stream()
-                .findFirst();
+        return jdbc.query(ADMIN_GET, this::admin, release).stream().findFirst();
     }
 
     @Override

@@ -560,19 +560,25 @@ FROM pgstatginindex('dictionary_search_grams_idx')
         // Preserve baseline fixture: one populated managed release, 99 empty legacy rows.
         for (int i = 0; i < 99; i++) {
             jdbc.update(
-                    "INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED')",
-                    UUID.randomUUID(), level, "history-" + i);
+                    "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
+                        + " (?,?,?,'RETIRED')",
+                    UUID.randomUUID(),
+                    level,
+                    "history-" + i);
         }
         var result = new LinkedHashMap<String, Object>();
         result.putAll(historyMeasurements("baseline-shape"));
         // Additional mixed history: 10 legacy releases with 10 real pinned members each.
         // No live rights/media fabricated; production-like mixed media covered by HTTP regression.
-        jdbc.update("""
+        jdbc.update(
+                """
 INSERT INTO release_words(release_id,word_id,revision_no)
 SELECT h.id,w.word_id,w.revision_no
 FROM (SELECT id FROM catalog_releases WHERE level_id=? AND status='RETIRED' ORDER BY id LIMIT 10) h
 CROSS JOIN (SELECT word_id,revision_no FROM release_words WHERE release_id=? ORDER BY word_id LIMIT 10) w
-""", level, release);
+""",
+                level,
+                release);
         jdbc.execute("ANALYZE");
         result.put("mixedHistory", historyMeasurements("mixed-history"));
         return result;
@@ -602,9 +608,12 @@ CROSS JOIN (SELECT word_id,revision_no FROM release_words WHERE release_id=? ORD
             assertThat(expected.items()).hasSize(size);
             assertThat(expected.totalElements()).isEqualTo(100);
             assertThat(capture.sql).contains("unsealed_members AS MATERIALIZED");
-            var plan = json.readTree(jdbc.queryForObject(
-                    "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.sql,
-                    String.class, capture.bindings));
+            var plan =
+                    json.readTree(
+                            jdbc.queryForObject(
+                                    "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.sql,
+                                    String.class,
+                                    capture.bindings));
             var times = new ArrayList<Long>();
             long calls = 0;
             for (int sample = 0; sample < 5; sample++) {

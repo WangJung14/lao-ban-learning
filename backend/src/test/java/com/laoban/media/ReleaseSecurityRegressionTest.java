@@ -7,8 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.laoban.release.infrastructure.persistence.JdbcReleaseCommandRepository;
 import com.laoban.release.domain.ReleaseValidation.Counts;
+import com.laoban.release.infrastructure.persistence.JdbcReleaseCommandRepository;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -65,33 +65,54 @@ class ReleaseSecurityRegressionTest extends ReleaseRegressionTestSupport {
         var third = replacement(second, "release-3");
         var level = UUID.fromString(first.fixture().levelId());
         var legacy = UUID.randomUUID();
-        jdbc.update("INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED')",
-                legacy, level, "r0705-legacy");
-        jdbc.update("""
+        jdbc.update(
+                "INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED')",
+                legacy,
+                level,
+                "r0705-legacy");
+        jdbc.update(
+                """
 INSERT INTO release_words(release_id,word_id,revision_no)
 SELECT ?,word_id,revision_no FROM release_words WHERE release_id=?
-""", legacy, UUID.fromString(first.draft()));
+""",
+                legacy,
+                UUID.fromString(first.draft()));
         for (int i = 0; i < 96; i++) {
-            jdbc.update("INSERT INTO catalog_releases(id,level_id,version,status) VALUES (?,?,?,'RETIRED')",
-                    UUID.randomUUID(), level, "r0705-empty-" + i);
+            jdbc.update(
+                    "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
+                        + " (?,?,?,'RETIRED')",
+                    UUID.randomUUID(),
+                    level,
+                    "r0705-empty-" + i);
         }
         var repository = new JdbcReleaseCommandRepository(jdbc);
         assertHistoryMatchesMembershipOracle(repository, level);
         assertThat(repository.get(UUID.fromString(first.draft())).orElseThrow().counts())
                 .isEqualTo(new Counts(1, 1, 2, 1, 1));
-        assertThat(repository.get(UUID.fromString(third.draft())).orElseThrow().draftVersion()).isNotNull();
+        assertThat(repository.get(UUID.fromString(third.draft())).orElseThrow().draftVersion())
+                .isNotNull();
         assertThat(repository.get(legacy).orElseThrow().kind()).isEqualTo("LEGACY");
         assertThat(repository.get(UUID.randomUUID())).isEmpty();
         assertThat(repository.list(UUID.randomUUID(), 0, 20).totalElements()).isZero();
 
         // Verify both detail and page HTTP representations, including the live draft's
         // service-side digest/rights enrichment which the repository alone does not compute.
-        var history = call(first.fixture().admin(), "GET",
-                first.fixture().levelPath() + "/releases?size=100", null, 200);
+        var history =
+                call(
+                        first.fixture().admin(),
+                        "GET",
+                        first.fixture().levelPath() + "/releases?size=100",
+                        null,
+                        200);
         assertThat(history.path("totalElements").asInt()).isEqualTo(100);
         for (var item : history.path("items")) {
-            var detail = call(first.fixture().admin(), "GET",
-                    "/api/v1/admin/releases/" + item.path("id").asText(), null, 200);
+            var detail =
+                    call(
+                            first.fixture().admin(),
+                            "GET",
+                            "/api/v1/admin/releases/" + item.path("id").asText(),
+                            null,
+                            200);
             assertThat(item).isEqualTo(detail);
         }
 
@@ -100,25 +121,34 @@ SELECT ?,word_id,revision_no FROM release_words WHERE release_id=?
         mediaDecision(first.fixture().admin(), first.fixture().audio(), "rights", "RESTRICTED");
         mediaDecision(first.fixture().admin(), first.fixture().stroke(), "review", "REJECTED");
         assertHistoryMatchesMembershipOracle(repository, level);
-        for (var id : List.of(UUID.fromString(first.draft()), UUID.fromString(second.draft()),
-                UUID.fromString(third.draft()), legacy)) {
-            assertThat(repository.get(id).orElseThrow().counts()).isEqualTo(new Counts(1, 1, 2, 0, 0));
+        for (var id :
+                List.of(
+                        UUID.fromString(first.draft()),
+                        UUID.fromString(second.draft()),
+                        UUID.fromString(third.draft()),
+                        legacy)) {
+            assertThat(repository.get(id).orElseThrow().counts())
+                    .isEqualTo(new Counts(1, 1, 2, 0, 0));
         }
         mediaDecision(first.fixture().admin(), first.fixture().audio(), "rights", "CLEARED");
         mediaDecision(first.fixture().admin(), first.fixture().stroke(), "review", "APPROVED");
         assertHistoryMatchesMembershipOracle(repository, level);
         jdbc.update("DELETE FROM release_words WHERE release_id=?", legacy);
-        assertThat(repository.get(legacy).orElseThrow().counts()).isEqualTo(new Counts(0, 0, 0, 0, 0));
+        assertThat(repository.get(legacy).orElseThrow().counts())
+                .isEqualTo(new Counts(0, 0, 0, 0, 0));
         assertHistoryMatchesMembershipOracle(repository, level);
     }
 
-    private void assertHistoryMatchesMembershipOracle(JdbcReleaseCommandRepository repository, UUID level) {
+    private void assertHistoryMatchesMembershipOracle(
+            JdbcReleaseCommandRepository repository, UUID level) {
         var all = repository.list(level, 0, 100);
         assertThat(all.totalElements()).isEqualTo(100);
         assertThat(all.items()).hasSize(100);
         for (var item : all.items()) {
             // Independent reference: original per-release count semantics, no seal shortcuts.
-            var counts = jdbc.queryForObject("""
+            var counts =
+                    jdbc.queryForObject(
+                            """
 SELECT
  (SELECT count(*) FROM release_words w WHERE w.release_id=?) AS words,
  (SELECT count(DISTINCT l.character_id) FROM release_words w JOIN word_character_links l USING(word_id,revision_no)
@@ -132,9 +162,19 @@ SELECT
     JOIN character_revision_media m ON m.character_id=l.character_id AND m.revision_no=l.character_revision_no
     JOIN media_assets a ON a.id=m.asset_id WHERE w.release_id=? AND m.media_type='STROKE_DATA'
     AND a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED') AS strokes
-""", (r, n) -> new Counts(r.getLong("words"), r.getLong("characters"), r.getLong("links"),
-                    r.getLong("audio"), r.getLong("strokes")),
-                    item.id(), item.id(), item.id(), item.id(), item.id());
+""",
+                            (r, n) ->
+                                    new Counts(
+                                            r.getLong("words"),
+                                            r.getLong("characters"),
+                                            r.getLong("links"),
+                                            r.getLong("audio"),
+                                            r.getLong("strokes")),
+                            item.id(),
+                            item.id(),
+                            item.id(),
+                            item.id(),
+                            item.id());
             assertThat(item.counts()).as("release %s", item.id()).isEqualTo(counts);
             assertThat(repository.get(item.id()).orElseThrow()).isEqualTo(item);
         }
