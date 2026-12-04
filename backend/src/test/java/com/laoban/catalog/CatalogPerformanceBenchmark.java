@@ -399,7 +399,11 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
             summary.put("tempWrittenBlocks", root.path("Temp Written Blocks").asLong());
             summaries.put(entry.getKey(), summary);
             System.out.println(
-                    "R0701_PLAN " + words + " " + entry.getKey() + " "
+                    "R0701_PLAN "
+                            + words
+                            + " "
+                            + entry.getKey()
+                            + " "
                             + json.writeValueAsString(summary));
             // One scoped release. Empty matches may allow PostgreSQL to skip scope execution.
             assertThat(rightsScanLoops(root)).as(entry.getKey()).isBetween(0L, 1L);
@@ -408,8 +412,10 @@ VALUES (?,?,?,'CLEARED','synthetic benchmark only','test',?)
     }
 
     private static long rightsScanLoops(JsonNode node) {
-        long loops = "release_distribution_decisions".equals(node.path("Relation Name").asText())
-                ? node.path("Actual Loops").asLong() : 0;
+        long loops =
+                "release_distribution_decisions".equals(node.path("Relation Name").asText())
+                        ? node.path("Actual Loops").asLong()
+                        : 0;
         for (JsonNode child : node.path("Plans")) {
             loops += rightsScanLoops(child);
         }

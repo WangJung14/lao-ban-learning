@@ -364,7 +364,7 @@ VALUES (?,1,0,?,1,'xīng')
                 LEVEL_A);
         jdbc.update(
                 "INSERT INTO release_word_topics(release_id,level_id,word_id,topic_id) VALUES"
-                    + " (?,?,?,?)",
+                        + " (?,?,?,?)",
                 RELEASE_A,
                 LEVEL_A,
                 STAR,
