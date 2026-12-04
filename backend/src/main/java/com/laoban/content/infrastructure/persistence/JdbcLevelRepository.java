@@ -13,12 +13,14 @@ public class JdbcLevelRepository implements LevelRepository,DraftRepository {
     public JdbcLevelRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}
     private static final String SELECT="""
         SELECT l.id,l.curriculum_id,l.code,l.archived,d.release_id,
-          coalesce(d.name,l.name) AS name,coalesce(d.description,l.description) AS description,
-          coalesce(d.sort_order,l.sort_order) AS sort_order,d.target_vocabulary_count,
+          coalesce(d.name,s.name,l.name) AS name,coalesce(d.description,s.description,l.description) AS description,
+          coalesce(d.sort_order,s.sort_order,l.sort_order) AS sort_order,coalesce(d.target_vocabulary_count,CASE WHEN d.release_id IS NULL THEN s.target_vocabulary_count END) AS target_vocabulary_count,
           coalesce(d.row_version,0) AS row_version,
           (SELECT count(*) FROM release_words rw WHERE rw.release_id=coalesce(d.release_id,
            (SELECT r.id FROM catalog_releases r WHERE r.level_id=l.id AND r.status='PUBLISHED'))) AS word_count
         FROM levels l LEFT JOIN content_level_drafts d ON d.level_id=l.id AND d.closed_at IS NULL
+        LEFT JOIN catalog_releases active ON active.level_id=l.id AND active.status='PUBLISHED'
+        LEFT JOIN published_level_snapshots s ON s.release_id=active.id
         """;
     private LevelDraft map(ResultSet r,int i)throws SQLException{
         return new LevelDraft(r.getObject("id",UUID.class),r.getObject("curriculum_id",UUID.class),r.getString("code"),
@@ -55,10 +57,16 @@ public class JdbcLevelRepository implements LevelRepository,DraftRepository {
                 WHERE r.level_id=? AND r.status='PUBLISHED'
                 """,draft,id);
             jdbc.update("""
-                INSERT INTO content_topic_drafts(release_id,level_id,topic_id,name,sort_order)
-                SELECT ?,t.level_id,t.id,t.name,t.sort_order FROM topics t
-                WHERE t.level_id=? AND EXISTS(SELECT 1 FROM release_word_topics m JOIN catalog_releases r ON r.id=m.release_id WHERE m.topic_id=t.id AND r.status='PUBLISHED')
-                """,draft,id);
+                INSERT INTO content_topic_drafts(release_id,level_id,topic_id,code,name,name_zh,description,sort_order)
+                SELECT ?,t.level_id,t.topic_id,t.code,t.name,t.name_zh,t.description,t.sort_order
+                FROM published_topic_snapshots t JOIN catalog_releases r ON r.id=t.release_id
+                WHERE r.level_id=? AND r.status='PUBLISHED'
+                UNION ALL
+                SELECT ?,t.level_id,t.id,NULL,t.name,'','',t.sort_order FROM topics t
+                WHERE t.level_id=? AND EXISTS(SELECT 1 FROM release_word_topics m JOIN catalog_releases r ON r.id=m.release_id
+                    WHERE m.topic_id=t.id AND r.status='PUBLISHED'
+                    AND NOT EXISTS(SELECT 1 FROM catalog_release_seals s WHERE s.release_id=r.id))
+                """,draft,id,draft,id);
             jdbc.update("""
                 INSERT INTO release_word_topics(release_id,level_id,word_id,topic_id)
                 SELECT ?,m.level_id,m.word_id,m.topic_id FROM release_word_topics m JOIN catalog_releases r ON r.id=m.release_id

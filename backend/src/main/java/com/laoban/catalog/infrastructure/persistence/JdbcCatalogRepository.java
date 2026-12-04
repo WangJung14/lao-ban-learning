@@ -14,9 +14,9 @@ public class JdbcCatalogRepository implements CatalogRepository {
     private final JdbcTemplate jdbc;
     public JdbcCatalogRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
     private static final String LEVELS = """
-        SELECT l.id,l.name,l.description,l.curriculum_id,r.version,
-               (SELECT count(*) FROM release_words w WHERE w.release_id=r.id) AS word_count
-        FROM levels l JOIN catalog_releases r ON r.level_id=l.id AND r.status='PUBLISHED'
+        SELECT l.level_id AS id,l.name,l.description,l.curriculum_id,l.version,
+               (SELECT count(*) FROM release_words w WHERE w.release_id=l.release_id) AS word_count
+        FROM visible_catalog_levels l
         """;
     private static UUID id(ResultSet r,String col) throws SQLException {return r.getObject(col,UUID.class);}
     private static Level level(ResultSet r,int i) throws SQLException {
@@ -26,17 +26,17 @@ public class JdbcCatalogRepository implements CatalogRepository {
         return new Word(id(r,"word_id"),r.getString("hanzi"),r.getString("pinyin"),r.getString("meaning_vi"),id(r,"level_id"),r.getString("level_name"));
     }
     public List<Level> levels() {
-        return jdbc.query(LEVELS+" ORDER BY l.sort_order,l.id",JdbcCatalogRepository::level);
+        return jdbc.query(LEVELS+" ORDER BY l.sort_order,l.level_id",JdbcCatalogRepository::level);
     }
     public Optional<Level> level(UUID id) {
-        return jdbc.query(LEVELS+" WHERE l.id=?",JdbcCatalogRepository::level,id).stream().findFirst();
+        return jdbc.query(LEVELS+" WHERE l.level_id=?",JdbcCatalogRepository::level,id).stream().findFirst();
     }
     public Optional<List<Topic>> topics(UUID levelId) {
         if (level(levelId).isEmpty()) return Optional.empty();
         return Optional.of(jdbc.query("""
             SELECT t.id,t.level_id,t.name,count(m.word_id) AS word_count
-            FROM topics t JOIN catalog_releases r ON r.level_id=t.level_id AND r.status='PUBLISHED'
-            JOIN release_word_topics m ON m.release_id=r.id AND m.topic_id=t.id
+            FROM visible_catalog_topics t
+            LEFT JOIN release_word_topics m ON m.release_id=t.release_id AND m.topic_id=t.id
             WHERE t.level_id=? GROUP BY t.id,t.level_id,t.name,t.sort_order ORDER BY t.sort_order,t.id
             """,(r,i)->new Topic(id(r,"id"),id(r,"level_id"),r.getString("name"),r.getLong("word_count")),levelId));
     }
@@ -51,7 +51,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
             where.append(" AND (strpos(p.search_hanzi,?)>0 OR strpos(p.search_pinyin,?)>0 OR strpos(p.search_meaning,?)>0)");
             args.add(search.normalizedKeyword()); args.add(search.normalizedPinyin()); args.add(search.normalizedKeyword());
         }
-        String source=" FROM published_catalog_words p"+where;
+        String source=" FROM visible_catalog_words p"+where;
         long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(DISTINCT p.word_id)"+source,Long.class,args.toArray()));
         args.add(size);args.add((long)page*size);
         List<Word> rows=jdbc.query("SELECT * FROM (SELECT DISTINCT ON (p.word_id) p.*"+source+
@@ -59,15 +59,15 @@ public class JdbcCatalogRepository implements CatalogRepository {
         return new Page(rows,page,size,total,(total+size-1)/size);
     }
     public Optional<WordDetail> detail(UUID wordId) {
-        var levels=jdbc.query("SELECT level_id,level_name FROM published_catalog_words WHERE word_id=? ORDER BY level_order,level_id",
+        var levels=jdbc.query("SELECT level_id,level_name FROM visible_catalog_words WHERE word_id=? ORDER BY level_order,level_id",
             (r,i)->new LevelRef(id(r,"level_id"),r.getString("level_name")),wordId);
         if(levels.isEmpty()) return Optional.empty();
         var topics=jdbc.query("""
-            SELECT DISTINCT t.id,t.name FROM published_catalog_words p
+            SELECT DISTINCT t.id,t.name FROM visible_catalog_words p
             JOIN release_word_topics m ON m.release_id=p.release_id AND m.word_id=p.word_id
-            JOIN topics t ON t.id=m.topic_id WHERE p.word_id=? ORDER BY t.name,t.id
+            JOIN visible_catalog_topics t ON t.id=m.topic_id AND t.release_id=p.release_id WHERE p.word_id=? ORDER BY t.name,t.id
             """,(r,i)->new TopicRef(id(r,"id"),r.getString("name")),wordId);
-        return jdbc.query("SELECT * FROM published_catalog_words WHERE word_id=? ORDER BY level_order,level_id LIMIT 1",
+        return jdbc.query("SELECT * FROM visible_catalog_words WHERE word_id=? ORDER BY level_order,level_id LIMIT 1",
             (r,i)->new WordDetail(wordId,r.getString("hanzi"),r.getString("pinyin"),r.getString("meaning_vi"),r.getString("meaning_en"),levels,topics),wordId).stream().findFirst();
     }
 }

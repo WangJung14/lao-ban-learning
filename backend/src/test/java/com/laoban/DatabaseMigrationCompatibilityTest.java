@@ -26,7 +26,7 @@ class DatabaseMigrationCompatibilityTest {
     private static final UUID RELEASE_ID = UUID.fromString("20000000-0000-4000-8000-000000000005");
 
     @Test
-    void upgradesExistingV7IdentityAndPublishedCatalogToV21WithoutChangingPublicBehavior() {
+    void upgradesExistingV7IdentityAndPublishedCatalogToV22PreservingDataButHidingUnverifiedLegacy() {
         try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")) {
             postgres.start();
             var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -34,16 +34,7 @@ class DatabaseMigrationCompatibilityTest {
             migrate(dataSource, "7");
             seedV7Data(jdbc);
 
-            var catalog = new CatalogServiceImpl(new JdbcCatalogRepository(jdbc));
-            var levelsBefore = catalog.levels();
-            var topicsBefore = catalog.topics(LEVEL_ID);
-            var wordsBefore = catalog.words(new CatalogSearch("", LEVEL_ID, null, 0, 20));
-            var detailBefore = catalog.detail(WORD_ID);
-            assertThat(levelsBefore).containsExactly(new Level(LEVEL_ID, "Published level", "Existing description", CURRICULUM_ID, 1, "release-1"));
-            assertThat(topicsBefore).hasValueSatisfying(topics ->
-                assertThat(topics).containsExactly(new Topic(TOPIC_ID, LEVEL_ID, "Existing topic", 1)));
-            assertThat(wordsBefore.items()).containsExactly(new Word(WORD_ID, "学习", "xué xí", "Học tập", LEVEL_ID, "Published level"));
-            assertThat(detailBefore).isPresent();
+            assertThat(jdbc.queryForObject("SELECT hanzi FROM published_catalog_words WHERE word_id=?",String.class,WORD_ID)).isEqualTo("学习");
 
             migrate(dataSource, null);
 
@@ -57,11 +48,12 @@ class DatabaseMigrationCompatibilityTest {
             assertThat(jdbc.queryForObject("SELECT code FROM curriculums WHERE id=?", String.class, CURRICULUM_ID)).isNull();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM content_audit_logs", Integer.class)).isZero();
 
-            assertThat(catalog.levels()).isEqualTo(levelsBefore);
-            assertThat(catalog.topics(LEVEL_ID)).isEqualTo(topicsBefore);
-            assertThat(catalog.words(new CatalogSearch("", LEVEL_ID, null, 0, 20))).isEqualTo(wordsBefore);
-            assertThat(catalog.detail(WORD_ID)).isEqualTo(detailBefore);
-            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("21");
+            var catalog=new CatalogServiceImpl(new JdbcCatalogRepository(jdbc));
+            assertThat(catalog.levels()).isEmpty();
+            assertThat(catalog.topics(LEVEL_ID)).isEmpty();
+            assertThat(catalog.words(new CatalogSearch("", LEVEL_ID, null, 0, 20)).items()).isEmpty();
+            assertThat(catalog.detail(WORD_ID)).isEmpty();
+            assertThat(Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().info().current().getVersion().getVersion()).isEqualTo("22");
         }
     }
 

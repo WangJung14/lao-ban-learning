@@ -1,0 +1,132 @@
+package com.laoban.release.application.service;
+
+import com.laoban.audit.application.port.in.AuditService;
+import com.laoban.release.application.port.in.ReleaseCommandService;
+import com.laoban.release.application.port.out.*;
+import com.laoban.release.domain.ReleaseCommands.*;
+import com.laoban.release.domain.ReleaseValidation;
+import com.laoban.release.domain.ReleaseValidation.*;
+import com.laoban.release.domain.ReleaseException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
+import java.util.*;
+
+@Service
+public class ReleaseCommandServiceImpl implements ReleaseCommandService {
+    private final AuditService audit;
+    private final ReleaseCommandRepository commands;
+    private final ReleaseValidationRepository validation;
+    private final ReleaseMediaIntegrity integrity;
+
+    public ReleaseCommandServiceImpl(AuditService audit,ReleaseCommandRepository commands,
+            ReleaseValidationRepository validation,ReleaseMediaIntegrity integrity) {
+        this.audit=audit;this.commands=commands;this.validation=validation;this.integrity=integrity;
+    }
+    private static ReleaseException error(ReleaseException.Kind kind,String message){return new ReleaseException(kind,message);}
+    private AdminRelease find(UUID id){return commands.get(id).orElseThrow(()->error(ReleaseException.Kind.NOT_FOUND,"Release not found"));}
+    private void lockLevel(UUID level){if(!commands.lockLevel(level))throw error(ReleaseException.Kind.NOT_FOUND,"Level not found");}
+    private void lockRelease(UUID release){if(!commands.lockRelease(release))throw error(ReleaseException.Kind.NOT_FOUND,"Release not found");}
+    private UUID expectedActive(UUID level,UUID expected){
+        UUID active=commands.active(level).orElse(null);
+        if(!Objects.equals(active,expected))throw error(ReleaseException.Kind.CONFLICT,"Active release changed");
+        return active;
+    }
+    private static String text(String value,int max){
+        if(value==null||value.isBlank()||value.length()>max||value.codePoints().anyMatch(Character::isISOControl))
+            throw error(ReleaseException.Kind.INVALID,"Invalid release decision text");
+        return value.strip();
+    }
+    private static void digest(String value){
+        if(value==null||!value.matches("[a-f0-9]{64}"))throw error(ReleaseException.Kind.INVALID,"Invalid digest");
+    }
+    private Report check(Draft draft){
+        commands.lockAssets(draft.id());
+        var candidate=validation.candidate(draft);
+        var rights=validation.rights(draft.id(),ReleaseValidation.digest(candidate.canonicalContent())).orElse(null);
+        Map<String,Boolean> checked=new HashMap<>();Set<UUID> invalid=new HashSet<>();
+        for(var asset:candidate.assets()){
+            String key=asset.format()+":"+asset.sha256()+":"+asset.sizeBytes();
+            if(!checked.computeIfAbsent(key,k->integrity.verify(asset)))invalid.add(asset.id());
+        }
+        return ReleaseValidation.evaluate(candidate,rights,invalid);
+    }
+    private Draft draft(UUID level,UUID id,long version){
+        var d=validation.draft(level,id).orElseThrow(()->error(ReleaseException.Kind.CONFLICT,"Managed draft changed or closed"));
+        if(d.version()!=version)throw error(ReleaseException.Kind.CONFLICT,"Draft version changed");
+        return d;
+    }
+    @Override @Transactional
+    public Decision rights(UUID actor,UUID release,TextRights request){
+        audit.requireAdmin(actor);digest(request.contentDigest());
+        String reason=text(request.reason(),500), evidence=text(request.evidenceReference(),2000);
+        if(!Set.of("CLEARED","RESTRICTED").contains(request.status())||
+                ("RESTRICTED".equals(request.status())&&request.offlineAllowed()))
+            throw error(ReleaseException.Kind.INVALID,"Invalid rights decision");
+        var before=find(release);lockLevel(before.levelId());lockRelease(release);before=find(release);
+        String actual;
+        if("DRAFT".equals(before.status())){
+            if(request.expectedDraftVersion()==null)throw error(ReleaseException.Kind.INVALID,"Draft version required");
+            var d=draft(before.levelId(),release,request.expectedDraftVersion());
+            actual=ReleaseValidation.digest(validation.candidate(d).canonicalContent());
+        }else{
+            if(!"MANAGED".equals(before.kind())||before.contentDigest()==null||request.expectedDraftVersion()!=null)
+                throw error(ReleaseException.Kind.CONFLICT,"Managed sealed release required");
+            actual=before.contentDigest();
+        }
+        if(!actual.equals(request.contentDigest()))throw error(ReleaseException.Kind.CONFLICT,"Content digest changed");
+        var last=validation.rights(release,actual).orElse(null);
+        if(!Objects.equals(last==null?null:last.id(),request.expectedDecisionId()))
+            throw error(ReleaseException.Kind.CONFLICT,"Rights decision changed");
+        var decision=commands.appendRights(actor,release,new TextRights(actual,request.expectedDraftVersion(),
+                request.expectedDecisionId(),request.status(),request.offlineAllowed(),evidence,reason));
+        audit.record(actor,"RELEASE_TEXT_RIGHTS_DECIDED","RELEASE",release,last,decision,reason);
+        return decision;
+    }
+    @Override @Transactional(timeout=120)
+    public Result publish(UUID actor,UUID level,Publish request){
+        audit.requireAdmin(actor);digest(request.validationDigest());String reason=text(request.reason(),500);
+        lockLevel(level);UUID prior=expectedActive(level,request.expectedActiveReleaseId());
+        if(prior!=null){lockRelease(prior);if(!"MANAGED".equals(find(prior).kind())||find(prior).contentDigest()==null)
+            throw error(ReleaseException.Kind.CONFLICT,"Legacy release requires explicit migration review");}
+        lockRelease(request.draftId());
+        var d=draft(level,request.draftId(),request.expectedDraftVersion());
+        var report=check(d);
+        if(!report.validationDigest().equals(request.validationDigest()))
+            throw error(ReleaseException.Kind.CONFLICT,"Validation evidence changed");
+        if(!report.valid())throw error(ReleaseException.Kind.BLOCKED,"Publication validation blocked");
+        commands.seal(actor,d.id(),report);
+        commands.switchActive(level,prior,d.id());
+        var result=result(find(d.id()),prior);
+        audit.record(actor,"RELEASE_PUBLISHED","RELEASE",d.id(),prior,result,reason);
+        return result;
+    }
+    @Override @Transactional(timeout=120)
+    public Result rollback(UUID actor,UUID level,Rollback request){
+        audit.requireAdmin(actor);String reason=text(request.reason(),500);lockLevel(level);
+        UUID prior=expectedActive(level,request.expectedActiveReleaseId());
+        if(prior==null||prior.equals(request.targetReleaseId()))throw error(ReleaseException.Kind.CONFLICT,"Invalid rollback target");
+        lockRelease(prior);lockRelease(request.targetReleaseId());
+        var target=find(request.targetReleaseId());
+        if(!level.equals(target.levelId())||!"RETIRED".equals(target.status())||!"MANAGED".equals(target.kind())||target.contentDigest()==null)
+            throw error(ReleaseException.Kind.CONFLICT,"Retired managed release required");
+        var d=commands.historic(level,target.id()).orElseThrow(()->error(ReleaseException.Kind.CONFLICT,"Historical draft unavailable"));
+        var report=check(d);
+        if(!report.valid()||!target.contentDigest().equals(report.contentDigest()))
+            throw error(ReleaseException.Kind.BLOCKED,"Rollback validation blocked");
+        commands.switchActive(level,prior,target.id());
+        var result=result(find(target.id()),prior);
+        audit.record(actor,"RELEASE_ROLLED_BACK","RELEASE",target.id(),prior,result,reason);
+        return result;
+    }
+    private static Result result(AdminRelease release,UUID prior){
+        return new Result(new PublicRelease(release.id(),release.levelId(),release.version(),release.contentDigest(),1,release.counts()),prior);
+    }
+    @Override @Transactional
+    public AdminRelease get(UUID actor,UUID release){audit.requireAdmin(actor);return find(release);}
+    @Override @Transactional(isolation=Isolation.REPEATABLE_READ)
+    public Page list(UUID actor,UUID level,int page,int size){
+        audit.requireAdmin(actor);
+        if(page<0||page>10000||size<1||size>100)throw error(ReleaseException.Kind.INVALID,"Invalid pagination");
+        return commands.list(level,page,size);
+    }
+}

@@ -233,11 +233,15 @@ class MediaUploadApiTest {
         assertThat(first.get("issues").get(0).get("code").asText()).isEqualTo("TEXT_RIGHTS_REQUIRED");
         var again=call(admin,"POST",validationPath,validationBody,200);
         assertThat(again.get("validationDigest").asText()).isEqualTo(first.get("validationDigest").asText());
-        // Synthetic authorization fixture, not an operator-facing rights bypass.
-        jdbc.update("""
-            INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,evidence_reference,reason,actor_id)
-            SELECT ?,?,?,'CLEARED','synthetic test content','test fixture',created_by FROM media_assets WHERE id=?
-            """,UUID.randomUUID(),UUID.fromString(draft),first.get("contentDigest").asText(),audio);
+        var rightsBody=new java.util.HashMap<String,Object>();
+        rightsBody.put("contentDigest",first.get("contentDigest").asText());
+        rightsBody.put("expectedDraftVersion",validationBody.get("expectedDraftVersion"));
+        rightsBody.put("expectedDecisionId",null);
+        rightsBody.put("status","CLEARED");rightsBody.put("offlineAllowed",false);
+        rightsBody.put("evidenceReference","Synthetic test content");rightsBody.put("reason","Fixture");
+        call(user,"POST",prefix+"/releases/"+draft+"/text-rights",rightsBody,403);
+        call(admin,"POST",prefix+"/releases/"+draft+"/text-rights",rightsBody,201);
+        call(admin,"POST",prefix+"/releases/"+draft+"/text-rights",rightsBody,409);
         var allowed=call(admin,"POST",validationPath,validationBody,200);
         assertThat(allowed.get("valid").asBoolean()).isTrue();
         assertThat(allowed.get("validationDigest").asText()).isNotEqualTo(first.get("validationDigest").asText());

@@ -7,3 +7,5 @@
 Next: 08.02C integration tests, text rights decision, atomic publish/rollback + public visibility and full draft copy, legacy fixture policy; then 08.03–08.08. Keep PR draft and no merge. Do not run V21 on operator database until reviewed.
 
 Regression evidence: CI run 191 applied V21 and ran 140 tests (one failure, one skipped); remaining failure was legacy MediaDatabaseAuditTest hardcoded expected version 20. Updated that assertion to 21, not skipped. Added end-to-end validation assertions to existing real-media integration flow and Postman request. New HEAD CI still required.
+
+08.02C/D candidate: V22 enables managed activation only after seal and explicit rights. Implemented ADMIN rights, publish, rollback, history; locking and revalidation; public catalog switches to visible snapshot projections; unknown legacy hidden without deleting data, demo metadata compatibility retained. Initial draft version remains existing draft-UUID (version label refinement deferred). Legacy active release adoption blocked pending explicit migration. Added rights API fixture assertions; full publish/rollback integration test and CI required. No real data published.

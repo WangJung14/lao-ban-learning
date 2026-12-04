@@ -45,7 +45,7 @@ public class LevelServiceImpl implements LevelService {
     }
     @Override @Transactional
     public void archive(UUID actor,UUID id,UUID draft,long expected){
-        audit.requireAdmin(actor);var before=lock(id,draft,expected);
+        audit.requireAdmin(actor);levels.lockLevel(id).orElseThrow(()->ContentException.missing("Level not found"));var before=lock(id,draft,expected);
         if(levels.hasReleaseHistory(id)||before.actualVocabularyCount()>0)throw ContentException.conflict("Level has released history or draft words");
         levels.archive(id);drafts.bump(draft);audit.record(actor,"LEVEL_ARCHIVED","LEVEL",id,before,get(id),null);
     }
