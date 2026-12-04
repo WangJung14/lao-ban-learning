@@ -70,21 +70,32 @@ public final class DictionaryRanking {
         return new Match(0,"NONE",false);
     }
     private static Match best(Match a,Match b){return b.score()>a.score()||(b.score()==a.score()&&b.simplified()&&!a.simplified())?b:a;}
+    public static Query prepare(String keyword){return new Query(keyword);}
     public static Match match(String keyword,String hanzi,String traditional,List<String> readings,List<String> meanings){
-        if(keyword.isBlank())return new Match(1,"BROWSE",false);
-        String q=nfc(keyword);
-        Match result=literal(q,nfc(hanzi),1000,800,600,"HANZI",true);
-        result=best(result,literal(q,traditional==null?null:nfc(traditional),1000,800,600,"HANZI",false));
-        Pinyin query=pinyin(q);
-        for(String reading:readings){
-            Pinyin target=pinyin(reading);
-            if(query.explicit())result=best(result,literal(query.marked(),target.marked(),950,750,0,"PINYIN_TONE",false));
-            Match plain=literal(query.plain(),target.plain(),900,700,550,"PINYIN_PLAIN",false);
-            if(plain.type().equals("PINYIN_PLAIN_CONTAINS"))plain=new Match(plain.score(),"PINYIN_CONTAINS",false);
-            result=best(result,plain);
+        return prepare(keyword).match(hanzi,traditional,readings,meanings);
+    }
+    /** Request-local normalized keys; no shared cache of mutable public authorization. */
+    public static final class Query {
+        private final String han,vi;
+        private final Pinyin py;
+        private final boolean browse;
+        private Query(String keyword){
+            browse=keyword.isBlank();han=nfc(keyword);vi=vietnamese(han);py=pinyin(han);
         }
-        String vi=vietnamese(q);
-        for(String meaning:meanings)result=best(result,literal(vi,vietnamese(meaning),850,650,500,"VI",false));
-        return result;
+        public Match match(String hanzi,String traditional,List<String> readings,List<String> meanings){
+            if(browse)return new Match(1,"BROWSE",false);
+            Match result=literal(han,nfc(hanzi),1000,800,600,"HANZI",true);
+            result=best(result,literal(han,traditional==null?null:nfc(traditional),1000,800,600,"HANZI",false));
+            if(result.score()==1000)return result;
+            for(String reading:readings){
+                Pinyin target=pinyin(reading);
+                if(py.explicit())result=best(result,literal(py.marked(),target.marked(),950,750,0,"PINYIN_TONE",false));
+                Match plain=literal(py.plain(),target.plain(),900,700,550,"PINYIN_PLAIN",false);
+                if(plain.type().equals("PINYIN_PLAIN_CONTAINS"))plain=new Match(plain.score(),"PINYIN_CONTAINS",false);
+                result=best(result,plain);
+            }
+            for(String meaning:meanings)result=best(result,literal(vi,vietnamese(meaning),850,650,500,"VI",false));
+            return result;
+        }
     }
 }

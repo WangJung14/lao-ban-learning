@@ -83,7 +83,11 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
     private static final Comparator<Hit> BROWSE=Comparator.<Hit,UUID>comparing(h->h.item().id())
         .thenComparingInt(Hit::order).thenComparing(h->h.item().levelId());
     private List<WordRow> wordRows(CatalogSearch q){
-        var f=filter(q,false);var rows=jdbc.query(WORDS+f.sql()+" LIMIT "+(MAX_CANDIDATES+1),
+        var f=filter(q,false);var rows=jdbc.query("""
+            SELECT p.*,v.version AS release_version,w.traditional
+            FROM visible_catalog_words p JOIN visible_catalog_levels v ON v.release_id=p.release_id
+            JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no
+            """+f.sql()+" LIMIT "+(MAX_CANDIDATES+1),
             (r,i)->new WordRow(word(r),optional(r.getString("traditional")),r.getInt("level_order")),f.args().toArray());
         bound(rows.size());return rows;
     }
@@ -104,22 +108,23 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
     private static void bound(int count){
         if(count>MAX_CANDIDATES)throw new ReleaseException(ReleaseException.Kind.UNAVAILABLE,"Search scope exceeds current capacity; filter by level");
     }
-    private static Hit hit(WordRow row,String keyword){
-        var w=row.word();var match=DictionaryRanking.match(keyword,w.hanzi(),row.traditional(),List.of(w.pinyin()),List.of(w.meaningVi()));
+    private static Hit hit(WordRow row,DictionaryRanking.Query query){
+        var w=row.word();var match=query.match(w.hanzi(),row.traditional(),List.of(w.pinyin()),List.of(w.meaningVi()));
         return new Hit(new SearchItem("WORD",w.id(),w.releaseId(),w.releaseVersion(),w.revisionNo(),w.levelId(),
             w.hanzi(),row.traditional(),List.of(w.pinyin()),w.meaningVi(),match.type()),match,row.order(),w,null);
     }
-    private static Hit hit(CharacterRow row,String keyword){
+    private static Hit hit(CharacterRow row,DictionaryRanking.Query query){
         var c=row.character();var p=c.readings().stream().map(Reading::pinyin).toList();
         List<String> meanings=new ArrayList<>();meanings.add(c.meaningVi());c.readings().forEach(r->meanings.add(r.meaningVi()));
-        var match=DictionaryRanking.match(keyword,c.hanzi(),c.traditional(),p,meanings);
+        var match=query.match(c.hanzi(),c.traditional(),p,meanings);
         return new Hit(new SearchItem("CHARACTER",c.id(),c.releaseId(),c.releaseVersion(),c.revisionNo(),c.levelId(),
             c.hanzi(),c.traditional(),p,c.meaningVi(),match.type()),match,row.order(),null,c);
     }
     private List<Hit> hits(CatalogSearch q,String type){
         requireScope(q.releaseId());List<Hit> all=new ArrayList<>();
-        if(!type.equals("CHARACTER"))wordRows(q).forEach(row->all.add(hit(row,q.keyword())));
-        if(!type.equals("WORD"))characterRows(q).forEach(row->all.add(hit(row,q.keyword())));
+        var query=DictionaryRanking.prepare(q.keyword());
+        if(!type.equals("CHARACTER"))wordRows(q).forEach(row->{var h=hit(row,query);if(h.match().score()>0)all.add(h);});
+        if(!type.equals("WORD"))characterRows(q).forEach(row->{var h=hit(row,query);if(h.match().score()>0)all.add(h);});
         Set<String> seen=new HashSet<>();
         return all.stream().filter(h->h.match().score()>0).sorted(q.keyword().isBlank()?BROWSE:RANK)
             .filter(h->seen.add(h.item().type()+":"+h.item().id())).toList();
@@ -129,6 +134,16 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
         return rows.subList(start,Math.min(start+q.size(),rows.size()));
     }
     public Page words(CatalogSearch q){
+        if(q.keyword().isBlank()){
+            requireScope(q.releaseId());var f=filter(q,false);
+            long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(DISTINCT p.word_id) FROM visible_catalog_words p"+f.sql(),
+                Long.class,f.args().toArray()));
+            var rows=jdbc.query("SELECT DISTINCT ON (p.word_id) p.*,v.version AS release_version FROM visible_catalog_words p "+
+                "JOIN visible_catalog_levels v ON v.release_id=p.release_id"+f.sql()+
+                " ORDER BY p.word_id,p.level_order,p.level_id LIMIT ? OFFSET ?",(r,i)->word(r),
+                append(new ArrayList<>(f.args()),q.size(),(long)q.page()*q.size()));
+            return new Page(rows,q.page(),q.size(),total,(total+q.size()-1)/q.size());
+        }
         var rows=hits(q,"WORD");return new Page(slice(rows,q).stream().map(Hit::word).toList(),
             q.page(),q.size(),rows.size(),(rows.size()+q.size()-1L)/q.size());
     }
@@ -136,6 +151,15 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
         var rows=hits(q,type);return ResultPage.of(slice(rows,q).stream().map(Hit::item).toList(),q.page(),q.size(),rows.size());
     }
     public ResultPage<CharacterSummary> characters(CatalogSearch q){
+        if(q.keyword().isBlank()){
+            requireScope(q.releaseId());var f=filter(q,true);
+            String from=" FROM visible_catalog_characters p"+f.sql();
+            long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(DISTINCT p.character_id)"+from,Long.class,f.args().toArray()));
+            var rows=jdbc.query("SELECT DISTINCT ON (p.character_id) p.*"+from+
+                " ORDER BY p.character_id,p.level_order,p.level_id LIMIT ? OFFSET ?",(r,i)->character(r),
+                append(new ArrayList<>(f.args()),q.size(),(long)q.page()*q.size()));
+            return ResultPage.of(rows,q.page(),q.size(),total);
+        }
         var rows=hits(q,"CHARACTER");return ResultPage.of(slice(rows,q).stream().map(Hit::character).toList(),q.page(),q.size(),rows.size());
     }
     private record WordBase(Word word,String traditional,String meaningEn,String notes,List<String> pos){}
@@ -201,18 +225,21 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
     public ResultPage<RelatedWord> related(UUID id,CatalogSearch q){
         var chosen=characterBase(id,q.releaseId()).orElseThrow(()->new ReleaseException(ReleaseException.Kind.NOT_FOUND,"Published character not found")).character();
         var f=filter(q,false);var args=new ArrayList<>(f.args());args.add(id);args.add(chosen.revisionNo());
-        // One batch query returns positions for all matching words; dedup before paging.
-        var rows=jdbc.query(WORDS+f.sql()+"""
+        // Count and paginate in PostgreSQL; only fetch occurrences for the selected page.
+        String condition=f.sql()+"""
             AND EXISTS(SELECT 1 FROM word_character_links l WHERE l.word_id=p.word_id AND l.revision_no=p.revision_no
                 AND l.character_id=? AND l.character_revision_no=?)
             AND EXISTS(SELECT 1 FROM visible_catalog_characters c WHERE c.release_id=p.release_id AND c.character_id=?
                 AND c.revision_no=?)
-            ORDER BY p.word_id,p.level_order,p.level_id
-            LIMIT
-            """+" "+(MAX_CANDIDATES+1),(r,i)->word(r),append(args,id,chosen.revisionNo()));
-        bound(rows.size());Map<UUID,Word> unique=new LinkedHashMap<>();rows.forEach(w->unique.putIfAbsent(w.id(),w));
-        List<Word> page=slice(new ArrayList<>(unique.values()),q);
-        if(page.isEmpty())return ResultPage.of(List.of(),q.page(),q.size(),unique.size());
+            """;
+        Object[] filtered=append(args,id,chosen.revisionNo());
+        long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(DISTINCT p.word_id) FROM visible_catalog_words p"+condition,
+            Long.class,filtered));
+        List<Word> page=jdbc.query("SELECT DISTINCT ON (p.word_id) p.*,v.version AS release_version FROM visible_catalog_words p "+
+            "JOIN visible_catalog_levels v ON v.release_id=p.release_id"+condition+
+            " ORDER BY p.word_id,p.level_order,p.level_id LIMIT ? OFFSET ?",(r,i)->word(r),
+            append(new ArrayList<>(Arrays.asList(filtered)),q.size(),(long)q.page()*q.size()));
+        if(page.isEmpty())return ResultPage.of(List.of(),q.page(),q.size(),total);
         var ids=page.stream().map(Word::id).toList();List<Object> params=new ArrayList<>(ids);params.add(id);params.add(chosen.revisionNo());
         record Key(UUID word,int rev){}
         record Positioned(Key key,Occurrence occurrence){}
@@ -224,7 +251,7 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
         positions.forEach(p->occurrences.computeIfAbsent(p.key(),k->new ArrayList<>()).add(p.occurrence()));
         return ResultPage.of(page.stream().map(w->new RelatedWord(w.id(),w.hanzi(),w.pinyin(),w.meaningVi(),w.levelId(),w.levelName(),
             w.releaseId(),w.releaseVersion(),w.revisionNo(),occurrences.getOrDefault(new Key(w.id(),w.revisionNo()),List.of()))).toList(),
-            q.page(),q.size(),unique.size());
+            q.page(),q.size(),total);
     }
     private static Object[] append(List<Object> args,Object... more){args.addAll(Arrays.asList(more));return args.toArray();}
     public Optional<PublicRelease> release(UUID level){
