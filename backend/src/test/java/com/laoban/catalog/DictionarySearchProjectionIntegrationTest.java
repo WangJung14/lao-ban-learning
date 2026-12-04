@@ -484,7 +484,8 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
         assertThat(capture.sql)
                 .contains("eligible_releases AS MATERIALIZED")
                 .doesNotContain("visible_catalog_words", "visible_catalog_characters");
-        assertThat(capture.sql).contains("max(2 * CASE", "GROUP BY k.release_id")
+        assertThat(capture.sql)
+                .contains("max(2 * CASE", "GROUP BY k.release_id")
                 .doesNotContain("DISTINCT ON (entity_type,entity_id)");
         var plan =
                 new ObjectMapper()
