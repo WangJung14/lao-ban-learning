@@ -54,6 +54,7 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
         if(query.releaseId()!=null){sql.append(" AND p.release_id=?");args.add(query.releaseId());}
         if(query.levelId()!=null){sql.append(" AND p.level_id=?");args.add(query.levelId());}
         if(query.topicId()!=null){
+            sql.append(" ");
             sql.append(character?"""
                 AND EXISTS(SELECT 1 FROM release_word_topics m JOIN release_words w
                     ON w.release_id=m.release_id AND w.word_id=m.word_id
@@ -226,7 +227,7 @@ public class JdbcCatalogRepository implements CatalogRepository,DictionaryReposi
         var chosen=characterBase(id,q.releaseId()).orElseThrow(()->new ReleaseException(ReleaseException.Kind.NOT_FOUND,"Published character not found")).character();
         var f=filter(q,false);var args=new ArrayList<>(f.args());args.add(id);args.add(chosen.revisionNo());
         // Count and paginate in PostgreSQL; only fetch occurrences for the selected page.
-        String condition=f.sql()+"""
+        String condition=f.sql()+" "+"""
             AND EXISTS(SELECT 1 FROM word_character_links l WHERE l.word_id=p.word_id AND l.revision_no=p.revision_no
                 AND l.character_id=? AND l.character_revision_no=?)
             AND EXISTS(SELECT 1 FROM visible_catalog_characters c WHERE c.release_id=p.release_id AND c.character_id=?

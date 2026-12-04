@@ -318,6 +318,10 @@ class MediaUploadApiTest {
             .andExpect(jsonPath("$.strokeData[0].assetId").value(stroke.toString()));
         mvc.perform(get("/api/v1/characters/"+charId+"/words").param("releaseId",firstDraft))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].occurrences.length()").value(2));
+        mvc.perform(get("/api/v1/characters").param("releaseId",firstDraft).param("levelId",levelId).param("topicId",topicId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(charId));
+        mvc.perform(get("/api/v1/characters/"+charId+"/words").param("releaseId",firstDraft).param("topicId",topicId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get("/api/v1/search").param("keyword","chang2chang2").param("releaseId",firstDraft))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(wordId));
         String etag=mvc.perform(get(mediaPath)).andExpect(status().isOk()).andExpect(content().bytes(audioBytes))
