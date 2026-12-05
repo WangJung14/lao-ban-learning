@@ -47,6 +47,7 @@ public class ElasticsearchRankedSearch {
     private final URI endpoint;
     private final String apiKey;
     private final HttpClient client;
+    private final SearchResilience resilience = new SearchResilience(8, 3, Duration.ofSeconds(30), System::nanoTime);
 
     public ElasticsearchRankedSearch(
             JdbcTemplate jdbc, ObjectMapper json,
@@ -69,13 +70,17 @@ public class ElasticsearchRankedSearch {
                 .followRedirects(HttpClient.Redirect.NEVER).build();
     }
 
-    record Manifest(UUID release, UUID level, String digest, String index, long words, long characters) {}
+    record Manifest(UUID release, UUID level, String digest, String index, long words, long characters, String checksum) {
+        Manifest(UUID release, UUID level, String digest, String index, long words, long characters) {
+            this(release,level,digest,index,words,characters,"");
+        }
+    }
     record Candidate(String type, UUID id, int revision, int rank) {}
     record Candidates(List<Candidate> hits, long total) {}
 
     private Optional<Manifest> manifest(CatalogSearch q) {
         return jdbc.query("""
-SELECT v.release_id,v.level_id,o.content_digest,o.index_name,p.word_count,p.character_count
+SELECT v.release_id,v.level_id,o.content_digest,o.index_name,p.word_count,p.character_count,o.manifest_sha256
 FROM visible_catalog_levels v
 JOIN catalog_release_seals s ON s.release_id=v.release_id AND s.kind='MANAGED'
 JOIN dictionary_search_projections p ON p.release_id=v.release_id AND p.normalizer_version=2
@@ -86,7 +91,7 @@ JOIN dictionary_index_outbox o ON o.release_id=v.release_id AND o.content_digest
 WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
 """,(r,i)->new Manifest(r.getObject("release_id",UUID.class),r.getObject("level_id",UUID.class),
                 r.getString("content_digest"),r.getString("index_name"),r.getLong("word_count"),
-                r.getLong("character_count")),q.releaseId(),q.levelId(),q.levelId())
+                r.getLong("character_count"),r.getString("manifest_sha256")),q.releaseId(),q.levelId(),q.levelId())
                 .stream().findFirst();
     }
 
@@ -98,25 +103,69 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
 
     /** Empty Optional means use the existing complete SQL implementation. */
     Optional<RankedPage> trySearch(CatalogSearch q,String type) {
-        if (!supported(q,type)) return Optional.empty();
+        if (!supported(q,type) || org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            metric("unsupported");
+            return Optional.empty();
+        }
         var ready=manifest(q);
-        if (ready.isEmpty()) return Optional.empty();
+        if (ready.isEmpty()) {
+            metric("not_ready");
+            return Optional.empty();
+        }
         Manifest m=ready.get();
+        var permit=resilience.acquire();
+        if (permit==null) {
+            metric("circuit_or_busy");
+            return Optional.empty();
+        }
+        Boolean healthy=null;
         try {
             require(m.index().matches("laoban-dict-v1-"+m.release()+"-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
             var response=request(m,queryBody(q,type,m));
             var candidates=parse(response,q,type,m);
+            // Fresh autocommit visibility check after remote I/O, before content hydration.
+            if (manifest(q).filter(m::equals).isEmpty()) {
+                healthy=true;
+                metric("visibility_changed");
+                return Optional.empty();
+            }
             var hydrated=hydrate(q,candidates.hits());
-            require(manifest(q).filter(m::equals).isPresent());
+            // Final fresh check catches revocation/rebuild during hydration.
+            if (manifest(q).filter(m::equals).isEmpty()) {
+                healthy=true;
+                metric("visibility_changed");
+                return Optional.empty();
+            }
+            healthy=true;
+            metric("es_success");
             return Optional.of(new RankedPage(hydrated,candidates.total()));
+        } catch (MissingIndex e) {
+            // Only definitive missing-index response for this concrete generation triggers repair.
+            // A stale reader cannot withdraw a newer READY generation.
+            jdbc.update("""
+UPDATE dictionary_index_outbox SET state='PENDING',attempts=0,available_at=clock_timestamp(),
+ index_name=NULL,document_count=NULL,manifest_sha256=NULL,last_error='INDEX_MISSING'
+WHERE release_id=? AND content_digest=? AND state='READY' AND index_name=? AND manifest_sha256=?
+""",m.release(),m.digest(),m.index(),m.checksum());
+            healthy=false;
+            metric("missing_index");
+            return Optional.empty();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            metric("interrupted");
             throw new com.laoban.catalog.domain.CatalogException(
                     com.laoban.catalog.domain.CatalogException.Kind.UNAVAILABLE,"Search interrupted");
         } catch (java.io.IOException | InvalidSearch | IllegalArgumentException e) {
-            // Never expose a partial ES page or its raw response. The SQL path repeats the full query.
+            healthy=false;
+            metric("remote_or_integrity_failure");
             return Optional.empty();
+        } finally {
+            resilience.finish(permit,healthy);
         }
+    }
+
+    private static void metric(String outcome) {
+        io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.search.route","outcome",outcome).increment();
     }
 
     private JsonNode request(Manifest m,Map<String,Object> body) throws java.io.IOException,InterruptedException {
@@ -125,7 +174,13 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
         if (!apiKey.isBlank()) builder.header("Authorization","ApiKey "+apiKey);
         var response=client.send(builder.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                 HttpResponse.BodyHandlers.ofString());
-        require(response.statusCode()==200 && response.body().length()<=1_000_000);
+        require(response.body().length()<=1_000_000);
+        if(response.statusCode()==404) {
+            var error=json.readTree(response.body()).path("error");
+            if("index_not_found_exception".equals(error.path("type").asText())
+                    && m.index().equals(error.path("index").asText())) throw new MissingIndex();
+        }
+        require(response.statusCode()==200);
         return json.readTree(response.body());
     }
 
@@ -270,4 +325,5 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
     }
 
     private static final class InvalidSearch extends RuntimeException {}
+    private static final class MissingIndex extends RuntimeException {}
 }
