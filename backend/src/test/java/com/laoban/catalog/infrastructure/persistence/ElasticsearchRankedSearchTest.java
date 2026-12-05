@@ -91,6 +91,61 @@ public class ElasticsearchRankedSearchTest {
         } finally {
             jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?",releaseA);
         }
+        // Retire during the network call, after initial READY lookup. A valid empty ES page
+        // must still be discarded; the response cannot revive the old SQL snapshot.
+        com.sun.net.httpserver.HttpServer server;
+        try {
+            server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        } catch(java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        server.createContext("/", exchange -> {
+            try {
+                jdbc.update("UPDATE catalog_releases SET status='RETIRED' WHERE id=?",releaseA);
+                byte[] payload=("""
+{"timed_out":false,"_shards":{"failed":0,"total":1,"successful":1},"hits":{"total":{"relation":"eq","value":0},"hits":[]}}
+""").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getRequestBody().readAllBytes();
+                exchange.sendResponseHeaders(200,payload.length);
+                exchange.getResponseBody().write(payload);
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        try {
+            var racing=new ElasticsearchRankedSearch(jdbc,json,"http://127.0.0.1:"+server.getAddress().getPort(),"");
+            assertThat(racing.trySearch(new CatalogSearch("zznotfound",null,null,0,20,releaseA),"ALL")).isEmpty();
+            assertThat(jdbc.queryForObject("SELECT status FROM catalog_releases WHERE id=?",String.class,releaseA))
+                    .isEqualTo("RETIRED");
+        } finally {
+            server.stop(0);
+            jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?",releaseA);
+        }
+        // Delete exactly the disposable generation and verify CAS withdrawal, SQL fallback,
+        // then worker recovery with a new generation.
+        String missing=jdbc.queryForObject("SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",String.class,releaseA);
+        try {
+            var response=java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:19210/"+missing))
+                            .DELETE().build(),java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+        } catch(Exception e) {
+            throw new IllegalStateException(e);
+        }
+        assertThat(es.trySearch(scoped,"ALL")).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,releaseA))
+                .isEqualTo("PENDING");
+        assertThat(routed.search(scoped,"ALL")).isEqualTo(sql.search(scoped,"ALL"));
+        var worker=new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
+                new com.laoban.catalog.infrastructure.search.DictionaryIndexOutbox(jdbc,json),json,"http://127.0.0.1:19210","");
+        worker.poll();
+        assertThat(es.trySearch(scoped,"ALL")).isPresent();
+        assertThat(jdbc.queryForObject("SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",String.class,releaseA))
+                .isNotEqualTo(missing);
+        worker.reconcile();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dictionary_index_outbox WHERE state='READY'",Long.class)).isEqualTo(2L);
+        System.out.println("R0715_LIVE fresh visibility, missing index fallback, rebuild and reconciliation");
         System.out.println("R0713_LIVE direct adapter parity, topic, fallback, exact empty pages and retired isolation");
     }
 }
