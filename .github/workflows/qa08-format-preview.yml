@@ -1,0 +1,55 @@
+name: QA08 format preview
+on:
+  push:
+    branches: [feature/offline-content-package]
+    paths: ['.github/workflows/qa08-format-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Produce pinned formatter patch without writing repository
+        run: |
+          set -euo pipefail
+          jar="$RUNNER_TEMP/google-java-format-1.25.2.jar"
+          curl --fail --silent --show-error --location --retry 3 https://repo.maven.apache.org/maven2/com/google/googlejavaformat/google-java-format/1.25.2/google-java-format-1.25.2-all-deps.jar -o "$jar"
+          python -m pip install ruff==0.11.13
+          { cat scripts/task08-java-format-files.txt; git diff --name-only --diff-filter=ACMR origin/develop...HEAD -- 'backend/src/**/*.java'; } | sort -u | while IFS= read -r f; do
+            if [ -f "$f" ]; then printf '%s\0' "$f"; fi
+          done | xargs -0 -r java -jar "$jar" --aosp --replace
+          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff check --fix --no-respect-gitignore --config data-pipeline/pyproject.toml
+          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff format --no-respect-gitignore --config data-pipeline/pyproject.toml
+          git diff --check
+          mkdir -p "$RUNNER_TEMP/qa08-format"
+          git diff > "$RUNNER_TEMP/qa08-format/format.patch"
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          paths = subprocess.check_output(["git","diff","--name-only","-z"]).decode().split("\0")
+          for path in filter(None, paths):
+              assert path.endswith((".java",".py"))
+              original = subprocess.check_output(["git","rev-parse",f"HEAD:{path}"]).decode().strip()
+              content = Path(path).read_text(encoding="utf-8")
+              chunks = [content[i:i+4000] for i in range(0,len(content),4000)]
+              for i, chunk in enumerate(chunks):
+                  print("QA08_FORMAT_CHUNK "+json.dumps(dict(path=path,base=original,i=i,n=len(chunks),content=chunk),ensure_ascii=True))
+          print("QA08_FORMAT_DONE",len(list(filter(None,paths))))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa08-format-patch
+          path: ${{ runner.temp }}/qa08-format/format.patch
+          retention-days: 7
