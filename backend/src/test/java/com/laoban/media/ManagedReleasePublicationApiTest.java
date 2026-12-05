@@ -126,7 +126,20 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         call(admin,"POST",build,null,404);
         var audio=offlineDecision(fixture,fixture.audio(),null,true,201);
         call(admin,"POST",build,null,404);
-        var stroke=offlineDecision(fixture,fixture.stroke(),null,true,201);
+        offlineDecision(fixture,fixture.stroke(),null,true,201);
+        var rightsPath="/api/v1/admin/media/"+fixture.audio()+"/offline-rights";
+        call(user,"GET",rightsPath,null,403);
+        assertThat(call(admin,"GET",rightsPath,null,200).path("eligible").asBoolean()).isTrue();
+        Path stored=ROOT.resolve(new StorageKey(MediaFormat.MP3,sha(fixture.audioBytes())).relativePath());
+        Path backup=Files.createTempFile(ROOT,"qa08b-audio-",".bak");
+        Files.move(stored,backup,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        try {
+            call(admin,"POST",build,null,503);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM offline_content_packages WHERE release_id=?",
+                    Long.class,UUID.fromString(release))).isZero();
+        } finally {
+            Files.move(backup,stored,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
         var metadata=call(admin,"POST",build,null,200);
         var again=call(admin,"POST",build,null,200);
         assertThat(again.path("packageId")).isEqualTo(metadata.path("packageId"));
@@ -140,6 +153,10 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         assertThat(bytes.length).isEqualTo(metadata.path("sizeBytes").asInt());
         assertThat(hash(bytes)).isEqualTo(metadata.path("archiveSha256").asText());
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
+        Path evidence=Path.of("target","offline-evidence");
+        Files.createDirectories(evidence);
+        Files.write(evidence.resolve("synthetic-package.zip"),bytes);
+        Files.writeString(evidence.resolve("sha256.txt"),metadata.path("archiveSha256").asText());
         var entries=new java.util.TreeMap<String,byte[]>();
         try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
             for(var entry=zip.getNextEntry();entry!=null;entry=zip.getNextEntry()) {
