@@ -1,6 +1,11 @@
 """Independent local/test offline package verifier. Never extracts untrusted ZIP paths."""
 import argparse
 import hashlib
+import io
+import struct
+import unicodedata
+import zlib
+from datetime import datetime
 import json
 import re
 import stat
@@ -43,12 +48,63 @@ def positive(value):
     return value
 
 
+def validate_created_at(value):
+    require(isinstance(value, str) and re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value
+    ), "invalid createdAt")
+    require(datetime.fromisoformat(value.replace("Z", "+00:00")).utcoffset() is not None,
+            "createdAt requires timezone")
+
+
+def bounded_entry(raw, info, remaining):
+    """Read raw compressed bytes, not ZipExtFile's declared-size-truncating stream."""
+    require(0 < info.file_size <= remaining, "entry exceeds expanded budget")
+    require(info.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED),
+            "unsupported compression")
+    # Standard local header; data-descriptor ZIPs use the central directory sizes.
+    offset = info.header_offset
+    require(0 <= offset <= len(raw) - 30, "invalid local header")
+    header = struct.unpack_from("<4s5H3I2H", raw, offset)
+    require(header[0] == b"PK\x03\x04" and header[2] == info.flag_bits
+            and header[3] == info.compress_type, "local header mismatch")
+    start = offset + 30 + header[-2] + header[-1]
+    end = start + info.compress_size
+    require(start <= end <= len(raw), "invalid compressed bounds")
+    encoding = "utf-8" if info.flag_bits & 0x800 else "cp437"
+    name = raw[offset+30:offset+30+header[-2]].decode(encoding)
+    require(name == info.orig_filename, "local filename mismatch")
+    if not info.flag_bits & 8:
+        require(header[6] == info.CRC and header[7] == info.compress_size
+                and header[8] == info.file_size, "local size/CRC mismatch")
+    # Reject ZIP64 and unsupported flags in this bounded v1 format.
+    require(not info.flag_bits & ~0x80e, "unsupported ZIP flags")
+    limit = min(remaining, info.file_size)
+    out = bytearray()
+    if info.compress_type == zipfile.ZIP_STORED:
+        require(info.compress_size == info.file_size, "stored size mismatch")
+        out.extend(memoryview(raw)[start:end])
+    else:
+        decoder = zlib.decompressobj(-15)
+        for cursor in range(start, end, 65536):
+            block = raw[cursor:min(cursor+65536,end)]
+            while block:
+                decoded = decoder.decompress(block, min(65536, limit-len(out)+1))
+                require(len(out)+len(decoded) <= limit, "expanded size exceeds declared budget")
+                out.extend(decoded)
+                require(not decoder.unused_data, "trailing compressed bytes")
+                block = decoder.unconsumed_tail
+        # No unbounded flush: EOF is required and all output is drained via bounded calls.
+        require(decoder.eof and not decoder.unconsumed_tail, "incomplete deflate stream")
+    require(len(out) == info.file_size and zlib.crc32(out) == info.CRC, "entry size or CRC mismatch")
+    return bytes(out)
+
+
 def verify(path, expected):
     require(SHA.fullmatch(expected), "invalid expected archive checksum")
     require(0 < path.stat().st_size <= LIMIT, "archive size limit")
-    raw = path.read_bytes()
+    with path.open('rb') as stream:
+        raw = stream.read(LIMIT + 1)
     require(len(raw) <= LIMIT and digest(raw) == expected, "archive checksum mismatch")
-    import io
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         infos = archive.infolist()
         names = [i.filename for i in infos]
@@ -61,7 +117,15 @@ def verify(path, expected):
                     re.fullmatch(r"media/[0-9a-f]{64}\.(mp3|png|jpg|webp|json)", i.filename),
                     "unexpected path")
         require(REQUIRED | {"manifest.json"} <= set(names), "missing required entries")
-        manifest = unique_json(archive.read("manifest.json"))
+        remaining = LIMIT
+
+        def read(name):
+            nonlocal remaining
+            data = bounded_entry(raw, archive.getinfo(name), remaining)
+            remaining -= len(data)
+            return data
+
+        manifest = unique_json(read("manifest.json"))
         require(set(manifest) == {"schemaVersion","packageId","levelId","releaseId","contentVersion",
                 "contentDigest","createdAt","counts","entries"}, "invalid manifest fields")
         require(type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 1, "unknown schema")
@@ -70,6 +134,7 @@ def verify(path, expected):
         require(SHA.fullmatch(manifest["contentDigest"]), "invalid content digest")
         require(isinstance(manifest["contentVersion"],str) and 1 <= len(manifest["contentVersion"]) <= 80,
                 "invalid content version")
+        validate_created_at(manifest["createdAt"])
         entries = manifest["entries"]
         paths = [e["path"] for e in entries]
         require(paths == sorted(set(paths)) and set(paths) == set(names)-{"manifest.json"},
@@ -81,7 +146,7 @@ def verify(path, expected):
             name = e["path"]
             size = positive(e["sizeBytes"])
             require(SHA.fullmatch(e["sha256"]) and archive.getinfo(name).file_size == size, "entry metadata mismatch")
-            data = archive.read(name)
+            data = read(name)
             require(len(data) == size and digest(data) == e["sha256"], "entry checksum mismatch")
             if name in REQUIRED:
                 require(e["format"] == "JSON", "invalid data format")
@@ -118,7 +183,6 @@ def verify(path, expected):
             links.add((w,pos))
             positions.setdefault(w,[]).append(pos)
         # Java publication validates UnicodeScript.HAN. Non-Han punctuation/spaces may have no link.
-        import unicodedata
         for w, text in word_text.items():
             known_han = {i for i,c in enumerate(text) if c == "〇" or
                          unicodedata.name(c,"").startswith(("CJK UNIFIED IDEOGRAPH","CJK COMPATIBILITY IDEOGRAPH"))}
@@ -157,7 +221,7 @@ def main():
     args=parser.parse_args()
     try:
         print(json.dumps(verify(args.archive,args.sha256),ensure_ascii=False))
-    except (ValueError,TypeError,KeyError,IndexError,OSError,zipfile.BadZipFile) as exc:
+    except (ValueError,TypeError,KeyError,IndexError,OSError,zipfile.BadZipFile,zlib.error,RuntimeError,struct.error,OverflowError) as exc:
         print(json.dumps({"verified":False,"error":str(exc)}))
         return 2
     return 0
