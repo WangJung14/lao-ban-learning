@@ -5,8 +5,8 @@ import math
 from pathlib import Path
 
 DATASETS = {504: (300, 828), 10000: (1000, 19000), 50000: (5000, 95000)}
-PAIRED = {"searchSelective", "searchBroad", "searchSingleLetter", "searchMissing", "searchDeep"}
-CONTROLS = {"globalSearch", "browse", "wordDetail", "characterDetail", "reverse"}
+PAIRED = {"searchSelective", "searchBroad", "searchSingleLetter", "searchMissing", "searchDeep", "globalSearch", "wordsBroad"}
+CONTROLS = {"browse", "wordDetail", "characterDetail", "reverse"}
 
 
 def require(condition, message):
