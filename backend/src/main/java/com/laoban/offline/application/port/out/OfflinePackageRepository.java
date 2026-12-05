@@ -3,6 +3,7 @@ package com.laoban.offline.application.port.out;
 import com.laoban.offline.application.port.in.OfflinePackageService.Artifact;
 import com.laoban.offline.application.port.in.OfflinePackageService.Metadata;
 import com.laoban.offline.application.port.in.OfflinePackageService.Rights;
+import com.laoban.offline.application.port.in.OfflinePackageService.RightsStatus;
 
 import java.time.Instant;
 import java.util.List;
@@ -18,6 +19,7 @@ public interface OfflinePackageRepository {
     record Snapshot(Policy policy,Map<String,byte[]> entries) {}
 
     boolean activeUser(UUID actor);
+    RightsStatus rights(UUID asset);
     Rights decide(UUID actor,UUID asset,long expectedVersion,UUID expectedDecision,boolean allowed,String evidence);
     Optional<UUID> activeRelease(UUID level);
     Optional<Policy> policy(UUID release);
