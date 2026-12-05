@@ -3,9 +3,12 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import']
+    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import', 'feature/offline-content-package']
 permissions:
   contents: read
+concurrency:
+  group: project-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -25,7 +28,7 @@ jobs:
       - name: Check Java formatting (no automatic fixes)
         working-directory: .
         env:
-          FORMAT_BASE: ${{ github.event.pull_request.base.sha }}
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/feature/offline-content-package' && 'origin/develop') || '' }}
         run: bash scripts/check-java-format.sh
       - name: Ensure FFmpeg for media QA
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
@@ -90,7 +93,8 @@ jobs:
       - run: python -m ruff check .
       - run: python -m ruff format --diff .
       - name: Check every tracked Python file (including ignored-path mistakes)
+        working-directory: .
         run: |
-          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff check --no-respect-gitignore
-          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff format --check --no-respect-gitignore
+          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff check --no-respect-gitignore --config data-pipeline/pyproject.toml
+          git ls-files -z -- '*.py' | xargs -0 -r python -m ruff format --check --no-respect-gitignore --config data-pipeline/pyproject.toml
       - run: python -m unittest discover -s tests -v
