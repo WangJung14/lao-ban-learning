@@ -47,3 +47,7 @@ search:
       url: ${SEARCH_INDEX_WORKER_URL:http://127.0.0.1:19210}
       api-key: ${SEARCH_INDEX_WORKER_API_KEY:}
       interval-ms: ${SEARCH_INDEX_WORKER_INTERVAL_MS:30000}
+    reader:
+      enabled: ${SEARCH_INDEX_READER_ENABLED:false}
+      url: ${SEARCH_INDEX_READER_URL:http://127.0.0.1:19210}
+      api-key: ${SEARCH_INDEX_READER_API_KEY:}
