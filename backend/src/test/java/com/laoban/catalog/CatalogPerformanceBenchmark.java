@@ -546,7 +546,7 @@ class CatalogPerformanceBenchmark {
         row.put("dbMemoryAfterBytes",dbAfter.memoryBytes());
         row.put("esSuccesses",route("es_success")-esBefore);
         row.put("parityErrors",samples.stream().filter(s->"PARITY_MISMATCH".equals(s.failure())).count());
-        System.out.println("R0716_RESULT "+words+" "+json.writeValueAsString(row));
+        System.out.println("R0716_RESULT "+Integer.getInteger("r07.words",0)+" "+json.writeValueAsString(row));
         return row;
     }
 
