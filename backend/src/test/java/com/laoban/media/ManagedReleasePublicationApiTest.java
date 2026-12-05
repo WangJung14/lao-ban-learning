@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
         properties = {
             "identity.enabled=true",
             "media.storage.enabled=true",
+            "offline.package.enabled=true",
             "identity.otp-secret=synthetic-test-key-not-for-production-123",
             "identity.jwt-secret=synthetic-jwt-key-distinct-from-otp-456"
         })
@@ -101,6 +102,93 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         assertThat(etag).isNotBlank();
         String secondDraft = replaceAndRollback(fixture);
         assertRevokedRightsFailClosed(fixture, secondDraft, etag);
+    }
+
+    @Test
+    void offlinePackageRequiresSeparateRightsAndRecoversWithoutStaleDownloads() throws Exception {
+        Fixture fixture=createFixture("龨");
+        String admin=fixture.admin(),user=fixture.user(),release=fixture.firstDraft();
+        publishFixture(admin,user,fixture.levelPath(),release,null);
+        String build="/api/v1/admin/releases/"+release+"/offline-package";
+        String current="/api/v1/offline/levels/"+fixture.levelId()+"/package";
+        call(user,"POST",build,null,403);
+        call(admin,"POST",build,null,404);
+        var state=call(admin,"GET","/api/v1/admin/releases/"+release,null,200);
+        var text=new java.util.HashMap<String,Object>();
+        text.put("contentDigest",state.path("contentDigest").asText());
+        text.put("expectedDraftVersion",null);
+        text.put("expectedDecisionId",state.path("textRightsDecisionId").asText());
+        text.put("status","CLEARED");
+        text.put("offlineAllowed",true);
+        text.put("evidenceReference","Synthetic offline fixture only");
+        text.put("reason","Test offline rights");
+        var textDecision=call(admin,"POST","/api/v1/admin/releases/"+release+"/text-rights",text,201);
+        call(admin,"POST",build,null,404);
+        var audio=offlineDecision(fixture,fixture.audio(),null,true,201);
+        call(admin,"POST",build,null,404);
+        var stroke=offlineDecision(fixture,fixture.stroke(),null,true,201);
+        var metadata=call(admin,"POST",build,null,200);
+        var again=call(admin,"POST",build,null,200);
+        assertThat(again.path("packageId")).isEqualTo(metadata.path("packageId"));
+        assertThat(call(user,"GET",current,null,200).path("packageId")).isEqualTo(metadata.path("packageId"));
+        String download=metadata.path("downloadPath").asText();
+        mvc.perform(get(download)).andExpect(status().isUnauthorized());
+        var response=mvc.perform(get(download).header("Authorization","Bearer "+user))
+                .andExpect(status().isOk()).andExpect(content().contentType("application/zip"))
+                .andReturn().getResponse();
+        byte[] bytes=response.getContentAsByteArray();
+        assertThat(bytes.length).isEqualTo(metadata.path("sizeBytes").asInt());
+        assertThat(hash(bytes)).isEqualTo(metadata.path("archiveSha256").asText());
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+        var entries=new java.util.TreeMap<String,byte[]>();
+        try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
+            for(var entry=zip.getNextEntry();entry!=null;entry=zip.getNextEntry()) {
+                assertThat(entries.put(entry.getName(),zip.readAllBytes())).isNull();
+            }
+        }
+        var manifest=json.readTree(entries.remove("manifest.json"));
+        assertThat(manifest).isEqualTo(metadata.path("manifest"));
+        assertThat(manifest.path("counts").path("links").asInt()).isEqualTo(2);
+        assertThat(json.readTree(entries.get("words.json")).size()).isEqualTo(1);
+        assertThat(json.readTree(entries.get("characters.json")).size()).isEqualTo(1);
+        assertThat(json.readTree(entries.get("links.json")).size()).isEqualTo(2);
+        assertThat(entries).hasSize(7);
+        for(var entry:manifest.path("entries")) {
+            byte[] file=entries.get(entry.path("path").asText());
+            assertThat(file).isNotNull();
+            assertThat(file.length).isEqualTo(entry.path("sizeBytes").asInt());
+            assertThat(hash(file)).isEqualTo(entry.path("sha256").asText());
+        }
+        assertThat(entries.get("media/"+hash(fixture.audioBytes())+".mp3")).isEqualTo(fixture.audioBytes());
+        assertThat(entries.get("media/"+hash(fixture.strokeBytes())+".json")).isEqualTo(fixture.strokeBytes());
+        var revoked=offlineDecision(fixture,fixture.audio(),audio.path("decisionId").asText(),false,201);
+        call(user,"GET",current,null,404);
+        mvc.perform(get(download).header("Authorization","Bearer "+user)
+                .header("If-None-Match","*")).andExpect(status().isNotFound());
+        offlineDecision(fixture,fixture.audio(),audio.path("decisionId").asText(),true,409);
+        offlineDecision(fixture,fixture.audio(),revoked.path("decisionId").asText(),true,201);
+        var recovered=call(admin,"POST",build,null,200);
+        assertThat(recovered.path("packageId")).isNotEqualTo(metadata.path("packageId"));
+        mvc.perform(get(download).header("Authorization","Bearer "+user)).andExpect(status().isNotFound());
+        text.put("expectedDecisionId",textDecision.path("id").asText());
+        text.put("offlineAllowed",false);
+        call(admin,"POST","/api/v1/admin/releases/"+release+"/text-rights",text,201);
+        call(user,"GET",current,null,404);
+        mvc.perform(get(recovered.path("downloadPath").asText()).header("Authorization","Bearer "+user))
+                .andExpect(status().isNotFound());
+    }
+
+    private JsonNode offlineDecision(Fixture f,UUID asset,String expected,boolean allowed,int status) throws Exception {
+        var body=new java.util.HashMap<String,Object>();
+        body.put("expectedAssetRowVersion",jdbc.queryForObject("SELECT row_version FROM media_assets WHERE id=?",Long.class,asset));
+        body.put("expectedDecisionId",expected);
+        body.put("allowed",allowed);
+        body.put("evidenceReference","Synthetic offline fixture only");
+        return call(f.admin(),"POST","/api/v1/admin/media/"+asset+"/offline-rights",body,status);
+    }
+
+    private static String hash(byte[] bytes) throws Exception {
+        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 
     private Fixture createFixture(String hanzi) throws Exception {
