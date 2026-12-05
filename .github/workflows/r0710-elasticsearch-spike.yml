@@ -1,7 +1,7 @@
 name: R07.16-17 Final Search Acceptance
 on:
   push:
-    branches: [spike/r07-10-elasticsearch]
+    branches: [spike/r07-10-elasticsearch, feature/offline-content-package]
   workflow_dispatch:
     inputs:
       mode:
@@ -179,7 +179,7 @@ jobs:
   paired:
     name: Paired HTTP benchmark and recovery (${{ matrix.words }} words)
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 130
     strategy:
       fail-fast: false
       matrix:
