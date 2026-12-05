@@ -9,6 +9,10 @@ public interface OfflinePackageService {
     record Artifact(Metadata metadata, byte[] bytes) {}
     record Rights(UUID decisionId, UUID assetId, long assetRowVersion, boolean allowed) {}
 
+    record RightsStatus(UUID assetId,long assetRowVersion,UUID decisionId,Long decisionAssetRowVersion,
+            boolean allowed,boolean eligible) {}
+    RightsStatus rights(UUID actor,UUID asset);
+
     Rights decide(UUID actor, UUID asset, long expectedVersion, UUID expectedDecision,
             boolean allowed, String evidence);
     Metadata build(UUID actor, UUID release);
