@@ -71,6 +71,7 @@ public class SecurityConfiguration {
         "/api/v1/admin/media/*",
         "/api/v1/admin/media/*/preview",
         "/api/v1/admin/media/*/references",
+        "/api/v1/admin/media/*/offline-rights",
         "/api/v1/admin/levels/*/media-coverage",
         "/api/v1/admin/levels/*/releases",
         "/api/v1/admin/releases/*",
