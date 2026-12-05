@@ -69,9 +69,9 @@ def body(case, offset, size):
     return b
 
 
-def check(index, case, offset, size, conn=None):
+def check(index, case, offset, size, conn=None, body_builder=body):
     r = request("POST", "/" + index + "/_search?allow_partial_search_results=false",
-                body(case, offset, size), conn)
+                body_builder(case, offset, size), conn)
     require(not r["timed_out"] and r["_shards"]["failed"] == 0, "Partial result")
     hits = r["hits"]
     require(hits["total"] == {"value": len(case["hits"]), "relation": "eq"}, "Exact total mismatch")
@@ -87,9 +87,10 @@ def check(index, case, offset, size, conn=None):
     require(actual == case["hits"][offset:offset + size], "Java oracle mismatch")
 
 
-def build(index, docs):
+def build(index, docs, index_mapping=None):
     start = time.monotonic()
-    request("PUT", "/" + index, json.loads(MAPPING.read_text(encoding="utf-8")))
+    request("PUT", "/" + index, index_mapping if index_mapping is not None else
+            json.loads(MAPPING.read_text(encoding="utf-8")))
     # Deliberately inconsistent documents must be excluded even if physically present.
     for k, v in (("schema", 99), ("rank_version", 99), ("normalizer", 99),
                  ("level", "00000000-0000-4000-8000-000000000999")):
@@ -111,7 +112,7 @@ def build(index, docs):
     return time.monotonic() - start
 
 
-def analyzer_checks(index, sample):
+def analyzer_checks(index, sample, cjk_fields=True):
     for field, text, expected in [
         ("HANZI_SIMPLIFIED.cjk_aux", "学习汉语", ["学习", "习汉", "汉语"]),
         ("HANZI_TRADITIONAL.cjk_aux", "學習漢語", ["學習", "習漢", "漢語"]),
@@ -121,7 +122,10 @@ def analyzer_checks(index, sample):
         ("PINYIN_PLAIN", "lü", ["lü"]),
         ("VI", "hoc tap", ["hoc tap"]),
     ]:
-        tokens = request("POST", "/" + index + "/_analyze", {"field": field, "text": text})["tokens"]
+        analysis = {"field": field, "text": text}
+        if field.endswith(".cjk_aux") and not cjk_fields:
+            analysis = {"analyzer": "cjk", "text": text}
+        tokens = request("POST", "/" + index + "/_analyze", analysis)["tokens"]
         require([t["token"] for t in tokens] == expected, "Analyzer drift: " + field)
     # Strict dynamic mapping must reject unmodeled fields, not silently map them.
     bad = dict(sample["source"], unexpected="must be rejected")
