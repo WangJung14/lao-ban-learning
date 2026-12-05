@@ -52,6 +52,8 @@ def validate_created_at(value):
     require(isinstance(value, str) and re.fullmatch(
         r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value
     ), "invalid createdAt")
+    if not value.endswith("Z"):
+        require(int(value[-5:-3]) < 24 and int(value[-2:]) < 60, "invalid timezone offset")
     require(datetime.fromisoformat(value.replace("Z", "+00:00")).utcoffset() is not None,
             "createdAt requires timezone")
 
@@ -76,6 +78,10 @@ def bounded_entry(raw, info, remaining):
     if not info.flag_bits & 8:
         require(header[6] == info.CRC and header[7] == info.compress_size
                 and header[8] == info.file_size, "local size/CRC mismatch")
+    else:
+        descriptor = end + (4 if raw[end:end+4] == b"PK\\x07\\x08" else 0)
+        require(descriptor + 12 <= len(raw) and struct.unpack_from("<3I", raw, descriptor)
+                == (info.CRC, info.compress_size, info.file_size), "data descriptor mismatch")
     # Reject ZIP64 and unsupported flags in this bounded v1 format.
     require(not info.flag_bits & ~0x80e, "unsupported ZIP flags")
     limit = min(remaining, info.file_size)
@@ -111,11 +117,13 @@ def verify(path, expected):
         require(len(names) == len(set(names)) and 6 <= len(names) <= 20006, "duplicate/invalid ZIP entries")
         require(sum(i.file_size for i in infos) <= LIMIT, "expanded size limit")
         for i in infos:
-            require(not i.is_dir() and not i.flag_bits & 1 and
+            require(i.orig_filename == i.filename and not i.is_dir() and not i.flag_bits & 1 and
                     not stat.S_ISLNK(i.external_attr >> 16), "unsafe ZIP entry")
             require(i.filename in REQUIRED | {"manifest.json"} or
                     re.fullmatch(r"media/[0-9a-f]{64}\.(mp3|png|jpg|webp|json)", i.filename),
                     "unexpected path")
+            # stdlib checks local filename and overlapping compressed intervals without reading payload.
+            archive.open(i).close()
         require(REQUIRED | {"manifest.json"} <= set(names), "missing required entries")
         remaining = LIMIT
 
