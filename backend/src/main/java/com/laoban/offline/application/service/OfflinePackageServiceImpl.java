@@ -46,6 +46,13 @@ public class OfflinePackageServiceImpl implements OfflinePackageService {
 
     @Override
     @Transactional
+    public RightsStatus rights(UUID actor,UUID asset) {
+        audit.requireAdmin(actor);
+        return repository.rights(asset);
+    }
+
+    @Override
+    @Transactional
     public Rights decide(UUID actor,UUID asset,long version,UUID expected,boolean allowed,String evidence) {
         audit.requireAdmin(actor);
         if(version<1||evidence==null||evidence.isBlank()||evidence.length()>2000
