@@ -112,7 +112,8 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
 
     /** Empty Optional means use the existing complete SQL implementation. */
     Optional<RankedPage> trySearch(CatalogSearch q,String type) {
-        if (!supported(q,type) || org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+        if (!supported(q,type) || (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+                || org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())) {
             metric("unsupported");
             return Optional.empty();
         }
