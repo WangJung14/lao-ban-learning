@@ -688,7 +688,7 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
                             assertThat(
                                             jdbc.queryForObject(
                                                     "SELECT count(*) FROM dictionary_index_outbox"
-                                                        + " WHERE release_id=?",
+                                                            + " WHERE release_id=?",
                                                     Long.class,
                                                     RELEASE_A))
                                     .isEqualTo(1L);
@@ -703,7 +703,7 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
         assertThat(outbox.page(first, null)).hasSize((int) (first.words() + first.characters()));
         jdbc.update(
                 "UPDATE dictionary_index_outbox SET lease_until=now()-interval '1 second' WHERE"
-                    + " release_id=?",
+                        + " release_id=?",
                 first.release());
         var retry = outbox.claim().orElseThrow();
         assertThat(retry.release()).isEqualTo(first.release());
@@ -752,7 +752,7 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT count(*) FROM dictionary_index_outbox WHERE"
-                                        + " state='READY' AND manifest_sha256 IS NOT NULL",
+                                            + " state='READY' AND manifest_sha256 IS NOT NULL",
                                     Long.class))
                     .isEqualTo(2L);
             assertThat(
@@ -779,7 +779,7 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT index_name FROM dictionary_index_outbox WHERE"
-                                        + " release_id=? AND state='READY'",
+                                            + " release_id=? AND state='READY'",
                                     String.class,
                                     RELEASE_A))
                     .isNotEqualTo(previous);

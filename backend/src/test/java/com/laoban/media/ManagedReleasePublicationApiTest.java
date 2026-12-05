@@ -161,7 +161,7 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT count(*) FROM offline_content_packages WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     Long.class,
                                     UUID.fromString(release)))
                     .isZero();
@@ -229,18 +229,18 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         UUID damaged = UUID.fromString(recovered.path("packageId").asText());
         jdbc.execute(
                 "ALTER TABLE offline_content_packages DISABLE TRIGGER"
-                    + " offline_content_package_immutable");
+                        + " offline_content_package_immutable");
         try {
             assertThat(
                             jdbc.update(
                                     "UPDATE offline_content_packages SET"
-                                        + " archive=set_byte(archive,0,0) WHERE id=?",
+                                            + " archive=set_byte(archive,0,0) WHERE id=?",
                                     damaged))
                     .isEqualTo(1);
         } finally {
             jdbc.execute(
                     "ALTER TABLE offline_content_packages ENABLE TRIGGER"
-                        + " offline_content_package_immutable");
+                            + " offline_content_package_immutable");
         }
         mvc.perform(
                         get(recovered.path("downloadPath").asText())

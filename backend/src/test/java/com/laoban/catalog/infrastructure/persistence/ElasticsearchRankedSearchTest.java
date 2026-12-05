@@ -7,6 +7,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
 
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -112,21 +115,22 @@ public class ElasticsearchRankedSearchTest {
         assertThat(routed.characters(scoped)).isEqualTo(sql.characters(scoped));
         var catalog = new JdbcCatalogRepository(jdbc, json, routed);
         var catalogSql = new JdbcCatalogRepository(jdbc, json, sql);
-        long before =
-                (long)
-                        io.micrometer.core.instrument.Metrics.counter(
-                                        "laoban.dictionary.search.route", "outcome", "es_success")
-                                .count();
-        assertThat(catalog.words(scoped)).isEqualTo(catalogSql.words(scoped));
-        assertThat(
-                        (long)
-                                        io.micrometer.core.instrument.Metrics.counter(
-                                                        "laoban.dictionary.search.route",
-                                                        "outcome",
-                                                        "es_success")
-                                                .count()
-                                - before)
-                .isEqualTo(1);
+        // This fixture is not a Spring Boot context. Attach a real test registry so that
+        // the composite counter cannot silently become a no-op.
+        var registry = new SimpleMeterRegistry();
+        Metrics.addRegistry(registry);
+        try {
+            var counter =
+                    registry.counter("laoban.dictionary.search.route", "outcome", "es_success");
+            double before = counter.count();
+            var expectedWords = catalogSql.words(scoped);
+            assertThat(counter.count()).isEqualTo(before);
+            assertThat(catalog.words(scoped)).isEqualTo(expectedWords);
+            assertThat(counter.count() - before).isEqualTo(1.0);
+        } finally {
+            Metrics.removeRegistry(registry);
+            registry.close();
+        }
         UUID level =
                 jdbc.queryForObject(
                         "SELECT level_id FROM catalog_releases WHERE id=?", UUID.class, releaseA);
@@ -300,6 +304,6 @@ public class ElasticsearchRankedSearchTest {
                 "R0715_LIVE fresh visibility, missing index fallback, rebuild and reconciliation");
         System.out.println(
                 "R0713_LIVE direct adapter parity, topic, fallback, exact empty pages and retired"
-                    + " isolation");
+                        + " isolation");
     }
 }

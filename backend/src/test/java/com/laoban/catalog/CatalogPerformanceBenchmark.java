@@ -530,7 +530,7 @@ class CatalogPerformanceBenchmark {
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT document_count FROM dictionary_index_outbox WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     Long.class,
                                     release))
                     .isEqualTo((long) words + chars);
@@ -609,7 +609,7 @@ class CatalogPerformanceBenchmark {
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT index_name FROM dictionary_index_outbox WHERE"
-                                        + " release_id=? AND state='READY'",
+                                            + " release_id=? AND state='READY'",
                                     String.class,
                                     release))
                     .isNotEqualTo(index);

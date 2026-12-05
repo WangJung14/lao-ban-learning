@@ -480,8 +480,8 @@ WHERE release_id=? AND content_digest=? AND state='READY' AND index_name=? AND m
                             + (character
                                     ? ""
                                     : " JOIN visible_catalog_levels v ON v.release_id=p.release_id"
-                                          + " JOIN word_revisions w ON w.word_id=p.word_id AND"
-                                          + " w.revision_no=p.revision_no")
+                                            + " JOIN word_revisions w ON w.word_id=p.word_id AND"
+                                            + " w.revision_no=p.revision_no")
                             + filter.sql()
                             + " AND p."
                             + id
