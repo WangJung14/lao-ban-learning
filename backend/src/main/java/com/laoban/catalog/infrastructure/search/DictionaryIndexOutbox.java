@@ -27,6 +27,26 @@ public class DictionaryIndexOutbox {
             UUID release, String digest, UUID token, int attempts, UUID level,
             long words, long characters, long keys) {}
 
+    public record Ready(UUID release, String digest, String index, long count, String checksum) {}
+
+    public List<Ready> readyBatch(UUID after) {
+        return jdbc.query("""
+SELECT o.release_id,o.content_digest,o.index_name,o.document_count,o.manifest_sha256
+FROM dictionary_index_outbox o JOIN visible_catalog_levels v ON v.release_id=o.release_id
+WHERE o.state='READY' AND (?::uuid IS NULL OR o.release_id>?)
+ORDER BY o.release_id LIMIT 10
+""",(r,i)->new Ready(r.getObject("release_id",UUID.class),r.getString("content_digest"),
+                r.getString("index_name"),r.getLong("document_count"),r.getString("manifest_sha256")),after,after);
+    }
+
+    public boolean invalidate(Ready ready,String reason) {
+        return jdbc.update("""
+UPDATE dictionary_index_outbox SET state='PENDING',attempts=0,available_at=clock_timestamp(),
+ index_name=NULL,document_count=NULL,manifest_sha256=NULL,last_error=?
+WHERE release_id=? AND content_digest=? AND state='READY' AND index_name=? AND manifest_sha256=?
+""",reason,ready.release(),ready.digest(),ready.index(),ready.checksum())==1;
+    }
+
     public record Cursor(String type, UUID entity) {}
 
     public record Row(Document document, Cursor cursor, int keyCount) {}
