@@ -29,4 +29,5 @@ public interface OfflinePackageRepository {
     Optional<Artifact> artifact(UUID packageId);
     Metadata save(Policy policy,Metadata metadata,Instant created,byte[] archive);
     Optional<String> storedRights(UUID packageId);
+    boolean discardCorrupt(UUID packageId,String rightsDigest,String archiveSha256);
 }
