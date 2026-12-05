@@ -49,3 +49,14 @@ BEGIN
     RETURN FOUND;
 END;
 $$;
+
+-- Explicit rebuild after operator verifies missing/corrupt index. Readiness is withdrawn first.
+-- Old generation remains quarantined; cleanup is separate from transaction/uncertain commit.
+CREATE FUNCTION rebuild_dictionary_index(target uuid) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE dictionary_index_outbox SET state='PENDING',attempts=0,available_at=clock_timestamp(),
+        last_error=NULL,index_name=NULL,document_count=NULL,manifest_sha256=NULL
+    WHERE release_id=target AND state='READY';
+    RETURN FOUND;
+END;
+$$;
