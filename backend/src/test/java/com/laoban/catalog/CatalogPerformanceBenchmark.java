@@ -386,6 +386,9 @@ class CatalogPerformanceBenchmark {
             throws Exception {
         var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
                 .version(HttpClient.Version.HTTP_1_1).build();
+        var cluster=esRequest(client,"GET","/");
+        assertThat(cluster.path("cluster_name").asText()).isEqualTo("laoban-r0710-spike");
+        assertThat(cluster.path("version").path("number").asText()).isEqualTo("8.19.26");
         String scope="releaseId="+release+"&size=20";
         String broad="/api/v1/search?keyword=common&"+scope;
         String single="/api/v1/search?keyword=a&"+scope;
@@ -411,6 +414,7 @@ class CatalogPerformanceBenchmark {
         report.put("warmupSeconds",warm);
         report.put("steadySeconds",seconds);
         report.put("mode",warm==30&&seconds==120?"FULL":"SCREENING");
+        report.put("esVersion",cluster.path("version").path("number").asText());
         report.put("availableProcessors",Runtime.getRuntime().availableProcessors());
         report.put("maxJvmHeapBytes",Runtime.getRuntime().maxMemory());
         report.put("projectionBuildMs",fixture.projectionMillis());
@@ -472,6 +476,7 @@ class CatalogPerformanceBenchmark {
                 rows.add(pairedRow(client,scenario,20,warm,seconds,pool,"CONTROL",expected.body()));
             }
             // Fault injection is confined to the specific test generation and disposable cluster.
+            assertThat(index).matches("laoban-dict-v1-"+release+"-[0-9a-f-]{36}");
             esRequest(client,"DELETE","/"+index);
             var fallback=send(client,broad);
             assertThat(fallback.statusCode()).isEqualTo(200);
