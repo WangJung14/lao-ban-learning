@@ -1,8 +1,23 @@
-name: R07.15 Consolidated Search Recovery
+name: R07.16-17 Final Search Acceptance
 on:
   push:
     branches: [spike/r07-10-elasticsearch]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Full acceptance duration or quick screening
+        type: choice
+        options: [full, screening]
+        default: full
+      pool:
+        description: Same pool size for both engines
+        type: choice
+        options: ['5', '10', '15', '20']
+        default: '5'
+      historical_comparison:
+        description: Repeat historical mapping comparison (optional)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -26,6 +41,13 @@ jobs:
       - name: Run full backend regression
         working-directory: backend
         run: mvn -B verify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0717-backend-junit
+          path: backend/target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 14
   spike:
     name: Versioned mapping and analyzer (${{ matrix.words }} words)
     runs-on: ubuntu-latest
@@ -72,7 +94,7 @@ jobs:
           retention-days: 14
 
   controlled-comparison:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.historical_comparison
     name: Same-runner 50K mapping regression (two rounds)
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -151,5 +173,91 @@ jobs:
           path: |
             target/r0712/
             backend/target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+  paired:
+    name: Paired HTTP benchmark and recovery (${{ matrix.words }} words)
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        words: [504, 10000, 50000]
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "R07_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Start disposable loopback Elasticsearch
+        run: |
+          sudo sysctl -w vm.max_map_count=1048576
+          docker run --rm -d --name laoban-r0710 --memory=2g -p 127.0.0.1:19210:9200 -e discovery.type=single-node -e cluster.name=laoban-r0710-spike -e xpack.security.enabled=false -e "ES_JAVA_OPTS=-Xms1g -Xmx1g" docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:19210/_cluster/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs laoban-r0710
+          exit 1
+      - name: Matched real HTTP API benchmark
+        working-directory: backend
+        env:
+          MODE: ${{ inputs.mode || 'full' }}
+          POOL: ${{ inputs.pool || '5' }}
+          WORDS: ${{ matrix.words }}
+        run: |
+          set -euo pipefail
+          warm=30; seconds=120
+          if [ "$MODE" = screening ]; then warm=2; seconds=5; fi
+          mvn -B -Dtest=CatalogPerformanceBenchmark -Dr0716.paired=true -Dr07.words="$WORDS" -Dr07.poolSize="$POOL" -Dr07.warm="$warm" -Dr07.seconds="$seconds" test
+      - name: Capture resource and Elasticsearch evidence
+        if: always()
+        run: |
+          mkdir -p backend/target/r0716
+          docker stats --no-stream laoban-r0710 > backend/target/r0716/es-resources.txt 2>&1 || true
+          docker logs laoban-r0710 > backend/target/r0716/elasticsearch.log 2>&1 || true
+          docker stop laoban-r0710 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0716-${{ matrix.words }}-evidence
+          path: |
+            backend/target/r0716/
+            backend/target/surefire-reports/*CatalogPerformanceBenchmark*
+          if-no-files-found: error
+          retention-days: 14
+  final-acceptance:
+    name: R07.17 exact-head release evidence gate
+    needs: [architecture, spike, live-outbox, paired]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate release gate logic
+        run: python -m unittest discover -s scripts/r0716 -p test_evaluate.py -v
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: r0716-*-evidence
+          path: final-input
+      - name: Evaluate evidence without automatic merge
+        env:
+          MODE: ${{ inputs.mode || 'full' }}
+          POOL: ${{ inputs.pool || '5' }}
+          REQUIRED_JOBS: ${{ needs.architecture.result == 'success' && needs.spike.result == 'success' && needs.live-outbox.result == 'success' && needs.paired.result == 'success' }}
+        run: python scripts/r0716/evaluate.py --root final-input --sha "$(git rev-parse HEAD)" --mode "${MODE^^}" --pool "$POOL" --required-jobs "$REQUIRED_JOBS" --output final-result/release-verdict.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r0717-release-verdict
+          path: final-result/
           if-no-files-found: warn
           retention-days: 14
