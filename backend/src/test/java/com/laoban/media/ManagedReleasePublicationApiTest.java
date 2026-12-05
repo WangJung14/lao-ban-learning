@@ -192,12 +192,29 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         offlineDecision(fixture,fixture.audio(),revoked.path("decisionId").asText(),true,201);
         var recovered=call(admin,"POST",build,null,200);
         assertThat(recovered.path("packageId")).isNotEqualTo(metadata.path("packageId"));
+        // Simulate DBA-level corruption only in this disposable test database.
+        UUID damaged=UUID.fromString(recovered.path("packageId").asText());
+        jdbc.execute("ALTER TABLE offline_content_packages DISABLE TRIGGER offline_content_package_immutable");
+        try {
+            assertThat(jdbc.update("UPDATE offline_content_packages SET archive=set_byte(archive,0,0) WHERE id=?",damaged))
+                    .isEqualTo(1);
+        } finally {
+            jdbc.execute("ALTER TABLE offline_content_packages ENABLE TRIGGER offline_content_package_immutable");
+        }
+        mvc.perform(get(recovered.path("downloadPath").asText()).header("Authorization","Bearer "+user))
+                .andExpect(status().isServiceUnavailable());
+        var repaired=call(admin,"POST",build,null,200);
+        assertThat(repaired.path("packageId")).isNotEqualTo(recovered.path("packageId"));
+        mvc.perform(get(recovered.path("downloadPath").asText()).header("Authorization","Bearer "+user))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(repaired.path("downloadPath").asText()).header("Authorization","Bearer "+user))
+                .andExpect(status().isOk());
         mvc.perform(get(download).header("Authorization","Bearer "+user)).andExpect(status().isNotFound());
         text.put("expectedDecisionId",textDecision.path("id").asText());
         text.put("offlineAllowed",false);
         call(admin,"POST","/api/v1/admin/releases/"+release+"/text-rights",text,201);
         call(user,"GET",current,null,404);
-        mvc.perform(get(recovered.path("downloadPath").asText()).header("Authorization","Bearer "+user))
+        mvc.perform(get(repaired.path("downloadPath").asText()).header("Authorization","Bearer "+user))
                 .andExpect(status().isNotFound());
     }
 
