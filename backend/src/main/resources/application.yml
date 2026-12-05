@@ -47,7 +47,11 @@ search:
       url: ${SEARCH_INDEX_WORKER_URL:http://127.0.0.1:19210}
       api-key: ${SEARCH_INDEX_WORKER_API_KEY:}
       interval-ms: ${SEARCH_INDEX_WORKER_INTERVAL_MS:30000}
+      reconcile-ms: ${SEARCH_INDEX_WORKER_RECONCILE_MS:300000}
     reader:
       enabled: ${SEARCH_INDEX_READER_ENABLED:false}
       url: ${SEARCH_INDEX_READER_URL:http://127.0.0.1:19210}
       api-key: ${SEARCH_INDEX_READER_API_KEY:}
+      max-in-flight: ${SEARCH_INDEX_READER_MAX_IN_FLIGHT:20}
+      failure-threshold: ${SEARCH_INDEX_READER_FAILURE_THRESHOLD:3}
+      cooldown-seconds: ${SEARCH_INDEX_READER_COOLDOWN_SECONDS:30}
