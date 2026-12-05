@@ -736,6 +736,8 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
                     "SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND state='READY'",
                     String.class,RELEASE_A)).isNotEqualTo(previous);
             System.out.println("R0712_LIVE verified two sealed generations, outage retry and reindex");
+            com.laoban.catalog.infrastructure.persistence.ElasticsearchRankedSearchTest.verifyLive(
+                    jdbc, mapper, RELEASE_A, RELEASE_B, TOPIC_A);
         }
     }
 
