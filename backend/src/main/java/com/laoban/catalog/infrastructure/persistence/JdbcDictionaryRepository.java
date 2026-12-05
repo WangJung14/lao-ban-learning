@@ -74,11 +74,11 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
         this(jdbc, new ObjectMapper());
     }
 
-    private <T> T sql(java.util.function.Supplier<T> work) {
+    <T> T sql(java.util.function.Supplier<T> work) {
         return sqlTransaction == null ? work.get() : Objects.requireNonNull(sqlTransaction.execute(status -> work.get()));
     }
 
-    private JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {
+    JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {
         return elasticsearch == null ? sql(() -> search.ranked(q, type))
                 : elasticsearch.trySearch(q, type).orElseGet(() -> sql(() -> search.ranked(q, type)));
     }
