@@ -235,8 +235,8 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
                 if(character) {
                     var c=support.character(r);
                     List<String> meanings=new ArrayList<>();
-                    meanings.add(c.meaningVi());
-                    meanings.addAll(c.readings().stream().map(Reading::meaningVi).toList());
+                    if(c.meaningVi()!=null) meanings.add(c.meaningVi());
+                    meanings.addAll(c.readings().stream().map(Reading::meaningVi).filter(java.util.Objects::nonNull).toList());
                     var readings=c.readings().stream().map(Reading::pinyin).toList();
                     match=oracle.match(c.hanzi(),c.traditional(),readings,meanings);
                     hit=new Hit(new SearchItem(kind,c.id(),c.releaseId(),c.releaseVersion(),c.revisionNo(),
@@ -244,7 +244,7 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
                 } else {
                     var w=word(r);
                     String traditional=optional(r.getString("traditional"));
-                    match=oracle.match(w.hanzi(),traditional,List.of(w.pinyin()),List.of(w.meaningVi()));
+                    match=oracle.match(w.hanzi(),traditional,List.of(w.pinyin()),w.meaningVi()==null?List.of():List.of(w.meaningVi()));
                     hit=new Hit(new SearchItem(kind,w.id(),w.releaseId(),w.releaseVersion(),w.revisionNo(),
                             w.levelId(),w.hanzi(),traditional,List.of(w.pinyin()),w.meaningVi(),match.type()),w,null);
                 }
