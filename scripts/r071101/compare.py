@@ -23,7 +23,7 @@ DECOYS = ["decoy-" + k for k in ("schema", "rank_version", "normalizer", "level"
 
 
 def mapping_variant(variant):
-    m = json.loads(verify.MAPPING.read_text(encoding="utf-8"))
+    m = json.loads(Path(__file__).with_name("dictionary-with-cjk-baseline.json").read_text(encoding="utf-8"))
     props = m["mappings"]["properties"]
     if variant in ("no_cjk", "native_prefix", "keyword_only"):
         for ch in ("HANZI_SIMPLIFIED", "HANZI_TRADITIONAL"):
