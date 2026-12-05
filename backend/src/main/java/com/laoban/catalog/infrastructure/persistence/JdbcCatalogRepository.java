@@ -36,13 +36,17 @@ import java.util.UUID;
 public class JdbcCatalogRepository implements CatalogRepository {
     private final JdbcTemplate jdbc;
     private final CatalogReadSupport support;
-    private final JdbcRankedSearch search;
+    private final JdbcDictionaryRepository router;
 
     @Autowired
-    public JdbcCatalogRepository(JdbcTemplate jdbc, ObjectMapper json) {
+    public JdbcCatalogRepository(JdbcTemplate jdbc, ObjectMapper json, JdbcDictionaryRepository router) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
-        this.search = new JdbcRankedSearch(jdbc, support);
+        this.router = router;
+    }
+
+    public JdbcCatalogRepository(JdbcTemplate jdbc, ObjectMapper json) {
+        this(jdbc,json,new JdbcDictionaryRepository(jdbc,json));
     }
 
     public JdbcCatalogRepository(JdbcTemplate jdbc) {
@@ -102,7 +106,13 @@ WHERE t.level_id=? GROUP BY t.id,t.level_id,t.release_id,t.name,t.sort_order ORD
             """;
 
     public Page words(CatalogSearch q) {
-        if (q.keyword().isBlank()) {
+        if (q.keyword().isBlank()) return router.sql(() -> browseWords(q));
+        var rows = router.ranked(q, "WORD");
+        return new Page(rows.items().stream().map(Hit::word).toList(),q.page(),q.size(),rows.total(),
+                (rows.total()+q.size()-1L)/q.size());
+    }
+
+    private Page browseWords(CatalogSearch q) {
             support.requireScope(q.releaseId());
             var f = support.filter(q, false);
             long total =
@@ -126,14 +136,6 @@ WHERE t.level_id=? GROUP BY t.id,t.level_id,t.release_id,t.name,t.sort_order ORD
                                     q.size(),
                                     (long) q.page() * q.size()));
             return new Page(rows, q.page(), q.size(), total, (total + q.size() - 1) / q.size());
-        }
-        var rows = search.ranked(q, "WORD");
-        return new Page(
-                rows.items().stream().map(Hit::word).toList(),
-                q.page(),
-                q.size(),
-                rows.total(),
-                (rows.total() + q.size() - 1L) / q.size());
     }
 
     private record WordBase(
