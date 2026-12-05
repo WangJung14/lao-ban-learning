@@ -107,15 +107,22 @@ def verify(path, expected):
         chars = entities(contents["characters.json"])
         links = set()
         positions = {}
+        word_text = {r["id"]:r["hanzi"] for r in contents["words.json"]}
+        char_text = {r["id"]:r["hanzi"] for r in contents["characters.json"]}
         for link in contents["links.json"]:
             w, c, pos = link["wordId"], link["characterId"], link["position"]
             require(w in words and c in chars and words[w] == link["wordRevisionNo"]
                     and chars[c] == link["characterRevisionNo"] and type(pos) is int and pos >= 0
+                    and pos < len(word_text[w]) and word_text[w][pos] == char_text[c]
                     and (w,pos) not in links, "invalid pinned character link")
             links.add((w,pos))
             positions.setdefault(w,[]).append(pos)
-        require(all(sorted(positions.get(w,[])) == list(range(len(row["hanzi"])))
-                    for row in contents["words.json"] for w in [row["id"]]), "missing Han positions")
+        # Java publication validates UnicodeScript.HAN. Non-Han punctuation/spaces may have no link.
+        import unicodedata
+        for w, text in word_text.items():
+            known_han = {i for i,c in enumerate(text) if c == "〇" or
+                         unicodedata.name(c,"").startswith(("CJK UNIFIED IDEOGRAPH","CJK COMPATIBILITY IDEOGRAPH"))}
+            require(known_han <= set(positions.get(w,[])), "missing Han positions")
         tax = contents["taxonomy.json"]
         require(isinstance(tax,list) and len(tax)==1 and tax[0]["levelId"]==manifest["levelId"], "invalid taxonomy")
         topics = [identity(t["id"]) for t in tax[0]["topics"]]
