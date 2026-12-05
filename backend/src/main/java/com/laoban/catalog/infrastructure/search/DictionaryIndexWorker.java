@@ -35,6 +35,7 @@ public class DictionaryIndexWorker {
     private final HttpClient client;
     private final URI endpoint;
     private final String apiKey;
+    private java.util.UUID reconcileCursor;
 
     public DictionaryIndexWorker(DictionaryIndexOutbox outbox,ObjectMapper json,
             @Value("${search.index.worker.url:http://127.0.0.1:19210}") String url,
@@ -59,14 +60,56 @@ public class DictionaryIndexWorker {
         outbox.claim().ifPresent(c -> {
             try {
                 build(c);
+                metric("ready");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 outbox.fail(c,"INTERRUPTED");
             } catch (Exception e) {
                 // Never persist remote response bodies, credentials or content.
                 outbox.fail(c,"INDEX_BUILD_FAILED");
+                metric("build_failure");
             }
         });
+    }
+
+    /** Bounded rolling audit: only definitive missing/count/write-block drift withdraws READY. */
+    @Scheduled(fixedDelayString="${search.index.worker.reconcile-ms:300000}")
+    public synchronized void reconcile() {
+        var batch=outbox.readyBatch(reconcileCursor);
+        if(batch.isEmpty()) {
+            reconcileCursor=null;
+            return;
+        }
+        for(var ready:batch) {
+            reconcileCursor=ready.release();
+            try {
+                if(!ready.index().matches("laoban-dict-v1-"+ready.release()+"-[0-9a-f-]{36}"))
+                    continue;
+                var count=send("GET","/"+ready.index()+"/_count",null,"application/json");
+                if(count.path("_shards").path("failed").asInt(-1)!=0
+                        || !count.path("count").isIntegralNumber()) continue;
+                var settings=send("GET","/"+ready.index()+"/_settings?flat_settings=true",null,"application/json");
+                var block=settings.path(ready.index()).path("settings").path("index.blocks.write");
+                if(count.path("count").asLong()!=ready.count() || (block.isTextual() && !block.asText().equals("true"))
+                        || (block.isMissingNode() && settings.has(ready.index()))) {
+                    if(outbox.invalidate(ready,"INDEX_DRIFT")) metric("drift");
+                }
+            } catch (MissingIndex e) {
+                if(outbox.invalidate(ready,"INDEX_MISSING")) metric("missing");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Exception e) {
+                // Transport, authorization or partial responses do not prove corruption.
+                metric("probe_failure");
+                return;
+            }
+        }
+        if(batch.size()<10) reconcileCursor=null;
+    }
+
+    private static void metric(String outcome) {
+        io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.index.worker","outcome",outcome).increment();
     }
 
     void build(Claim claim) throws Exception {
@@ -160,6 +203,8 @@ public class DictionaryIndexWorker {
             throw new IllegalStateException("Lease, deadline or visibility changed");
     }
 
+    private static final class MissingIndex extends RuntimeException {}
+
     private JsonNode send(String method,String path,String body,String type) throws Exception {
         var builder=HttpRequest.newBuilder(endpoint.resolve(path)).timeout(Duration.ofSeconds(30))
                 .header("Content-Type",type);
@@ -167,6 +212,12 @@ public class DictionaryIndexWorker {
         var response=client.send(builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():
                 HttpRequest.BodyPublishers.ofString(body,StandardCharsets.UTF_8)).build(),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if(response.statusCode()==404 && method.equals("GET")) {
+            var error=json.readTree(response.body()).path("error");
+            if("index_not_found_exception".equals(error.path("type").asText())
+                    && path.startsWith("/"+error.path("index").asText()+"/")
+                    && !error.path("index").asText().isBlank()) throw new MissingIndex();
+        }
         if(response.statusCode()<200 || response.statusCode()>=300)
             throw new IllegalStateException("Search engine request failed");
         return json.readTree(response.body());
