@@ -145,6 +145,25 @@ public class ElasticsearchRankedSearchTest {
                 .isNotEqualTo(missing);
         worker.reconcile();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dictionary_index_outbox WHERE state='READY'",Long.class)).isEqualTo(2L);
+        // A writable generation is no longer an immutable verified generation.
+        String drift=jdbc.queryForObject("SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",String.class,releaseA);
+        try {
+            var response=java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:19210/"+drift+"/_settings"))
+                            .header("Content-Type","application/json")
+                            .PUT(java.net.http.HttpRequest.BodyPublishers.ofString("{\"index.blocks.write\":false}")).build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+        } catch(Exception e) {
+            throw new IllegalStateException(e);
+        }
+        worker.reconcile();
+        assertThat(jdbc.queryForObject("SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,releaseA))
+                .isEqualTo("PENDING");
+        worker.poll();
+        assertThat(es.trySearch(scoped,"ALL")).isPresent();
+        assertThat(jdbc.queryForObject("SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",String.class,releaseA))
+                .isNotEqualTo(drift);
         System.out.println("R0715_LIVE fresh visibility, missing index fallback, rebuild and reconciliation");
         System.out.println("R0713_LIVE direct adapter parity, topic, fallback, exact empty pages and retired isolation");
     }
