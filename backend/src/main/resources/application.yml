@@ -55,3 +55,7 @@ search:
       max-in-flight: ${SEARCH_INDEX_READER_MAX_IN_FLIGHT:20}
       failure-threshold: ${SEARCH_INDEX_READER_FAILURE_THRESHOLD:3}
       cooldown-seconds: ${SEARCH_INDEX_READER_COOLDOWN_SECONDS:30}
+
+offline:
+  package:
+    enabled: ${OFFLINE_PACKAGE_ENABLED:false}
