@@ -1,5 +1,6 @@
 """R07.11.01 controlled experiment, not production search code."""
 import argparse
+import importlib
 import copy
 import functools
 import json
@@ -13,8 +14,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/r0711"))
-import verify
-import spike
+verify = importlib.import_module("verify")
+spike = importlib.import_module("spike")
 
 request, require = spike.request, spike.require
 VARIANTS = ("r0710", "r0711", "no_cjk", "native_prefix", "keyword_only")
