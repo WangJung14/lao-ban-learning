@@ -12,7 +12,8 @@
       "rank_version": 1,
       "normalizer": 2,
       "contract": "laoban-dictionary-literal",
-      "cjk_aux_ranked": false
+      "cjk_aux_ranked": false,
+      "mapping_profile": "no_cjk"
     },
     "properties": {
       "release": {
@@ -50,29 +51,13 @@
         "coerce": false
       },
       "HANZI_SIMPLIFIED": {
-        "type": "keyword",
-        "fields": {
-          "cjk_aux": {
-            "type": "text",
-            "analyzer": "cjk",
-            "search_analyzer": "cjk",
-            "norms": false
-          }
-        }
+        "type": "keyword"
       },
       "HANZI_SIMPLIFIED_wc": {
         "type": "wildcard"
       },
       "HANZI_TRADITIONAL": {
-        "type": "keyword",
-        "fields": {
-          "cjk_aux": {
-            "type": "text",
-            "analyzer": "cjk",
-            "search_analyzer": "cjk",
-            "norms": false
-          }
-        }
+        "type": "keyword"
       },
       "HANZI_TRADITIONAL_wc": {
         "type": "wildcard"
