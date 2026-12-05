@@ -245,6 +245,15 @@ ON CONFLICT(release_id,rights_digest) DO NOTHING
         return existing(m.releaseId(),p.rightsDigest()).orElseThrow(()->failure(Kind.UNAVAILABLE,"Package store failed"));
     }
 
+    @Override
+    public boolean discardCorrupt(UUID id,String rightsDigest,String archiveSha256) {
+        return jdbc.update("""
+DELETE FROM offline_content_packages
+WHERE id=? AND rights_digest=? AND archive_sha256=?
+ AND (octet_length(archive)<>archive_size OR encode(sha256(archive),'hex')<>archive_sha256)
+""",id,rightsDigest,archiveSha256)==1;
+    }
+
     private static OfflinePackageException failure(Kind kind,String message) {
         return new OfflinePackageException(kind,message);
     }
