@@ -38,20 +38,36 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     private final JdbcTemplate jdbc;
     private final CatalogReadSupport support;
     private final JdbcRankedSearch search;
+    private final ElasticsearchRankedSearch elasticsearch;
 
     @Autowired
+    public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json,
+            org.springframework.beans.factory.ObjectProvider<ElasticsearchRankedSearch> elasticsearch) {
+        this(jdbc, json, elasticsearch.getIfAvailable());
+    }
+
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
+        this(jdbc, json, (ElasticsearchRankedSearch) null);
+    }
+
+    public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.search = new JdbcRankedSearch(jdbc, support);
+        this.elasticsearch = elasticsearch;
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc) {
         this(jdbc, new ObjectMapper());
     }
 
+    private JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {
+        return elasticsearch == null ? search.ranked(q, type)
+                : elasticsearch.trySearch(q, type).orElseGet(() -> search.ranked(q, type));
+    }
+
     public ResultPage<SearchItem> search(CatalogSearch q, String type) {
-        var rows = search.ranked(q, type);
+        var rows = ranked(q, type);
         return ResultPage.of(
                 rows.items().stream().map(Hit::item).toList(), q.page(), q.size(), rows.total());
     }
@@ -80,7 +96,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                                     (long) q.page() * q.size()));
             return ResultPage.of(rows, q.page(), q.size(), total);
         }
-        var rows = search.ranked(q, "CHARACTER");
+        var rows = ranked(q, "CHARACTER");
         return ResultPage.of(
                 rows.items().stream().map(Hit::character).toList(),
                 q.page(),
