@@ -72,6 +72,8 @@ public class OfflinePackageServiceImpl implements OfflinePackageService {
             var existing=repository.existing(release,policy.rightsDigest());
             if(existing.isPresent()) {
                 verifyCurrent(actor,existing.get());
+                verifyArtifact(existing.get(),repository.artifact(existing.get().packageId()).orElseThrow(OfflinePackageServiceImpl::missing));
+                verifyAdminCurrent(actor,existing.get());
                 return existing.get();
             }
             var snapshot=repository.snapshot(release);
@@ -119,7 +121,7 @@ public class OfflinePackageServiceImpl implements OfflinePackageService {
                         "Verified offline package");
                 return result;
             }));
-            verifyCurrent(actor,saved);
+            verifyAdminCurrent(actor,saved);
             return saved;
         } finally {
             builds.release();
@@ -142,11 +144,22 @@ public class OfflinePackageServiceImpl implements OfflinePackageService {
         var metadata=repository.metadata(id).orElseThrow(OfflinePackageServiceImpl::missing);
         verifyCurrent(actor,metadata);
         var artifact=repository.artifact(id).orElseThrow(OfflinePackageServiceImpl::missing);
+        verifyArtifact(metadata,artifact);
+        verifyCurrent(actor,metadata);
+        return artifact;
+    }
+
+    private void verifyAdminCurrent(UUID actor,Metadata m) {
+        writes.executeWithoutResult(s->{
+            audit.requireAdmin(actor);
+            verifyCurrent(actor,m);
+        });
+    }
+
+    private static void verifyArtifact(Metadata metadata,Artifact artifact) {
         if(artifact.bytes().length!=metadata.sizeBytes()||artifact.bytes().length>LIMIT
                 ||!sha(artifact.bytes()).equals(metadata.archiveSha256()))
             throw fail(Kind.UNAVAILABLE,"Package integrity verification failed");
-        verifyCurrent(actor,metadata);
-        return artifact;
     }
 
     private void verifyCurrent(UUID actor,Metadata m) {
