@@ -181,8 +181,13 @@ def evaluate(report):
     eligible = []
     for variant in VARIANTS[1:]:
         entries = [e for e in report["runs"] if e["variant"] == variant]
-        if len(entries) == 2 and all(len(e["measurements"]) == len(SCENARIOS)
-              and all(r["candidate"] for r in e["measurements"]) for e in entries):
+        if len(entries) == 2 and {e["round"] for e in entries} == {1, 2} and all(
+                len(e["measurements"]) == len(SCENARIOS)
+                and {r["scenario"] for r in e["measurements"]} == set(SCENARIOS)
+                and e.get("parityChecks", 0) > 0 and e.get("mappingChecks") == 10
+                and all(r["candidate"] and r["errors"] == 0 and r["successes"] >= 100
+                        and r["p95Ms"] is not None and r["p95Ms"] <= 200
+                        for r in e["measurements"]) for e in entries):
             eligible.append(variant)
     return {"eligibleScreeningVariants": eligible,
             "verdict": "CANDIDATE_ONLY" if eligible else "NO_SCREENING_CANDIDATE",
