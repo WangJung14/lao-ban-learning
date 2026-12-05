@@ -206,7 +206,8 @@ class ModuleArchitectureTest {
                         com.laoban.release.api.ReleaseValidationController.class,
                         com.laoban.release.api.ReleaseCommandController.class,
                         com.laoban.catalog.api.DictionaryController.class,
-                        com.laoban.media.api.PublicMediaController.class)) {
+                        com.laoban.media.api.PublicMediaController.class,
+                        com.laoban.offline.api.OfflinePackageController.class)) {
             assertThat(controller.isAnnotationPresent(RestController.class)).isTrue();
             assertThat(controller.getConstructors()).hasSize(1);
             assertThat(controller.getConstructors()[0].getParameterTypes())
