@@ -1,4 +1,4 @@
-name: R07.13 Elasticsearch Search and Pagination
+name: R07.15 Consolidated Search Recovery
 on:
   push:
     branches: [spike/r07-10-elasticsearch]
@@ -114,7 +114,7 @@ jobs:
           retention-days: 14
 
   live-outbox:
-    name: PostgreSQL 17 and live Elasticsearch outbox integration
+    name: PostgreSQL 17 and Elasticsearch search recovery integration
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -135,7 +135,7 @@ jobs:
           done
           docker logs laoban-r0710
           exit 1
-      - name: Run real migration, outbox, worker and rebuild acceptance
+      - name: Run consolidated outbox, search parity and recovery acceptance
         working-directory: backend
         run: mvn -B -Dtest=DictionarySearchProjectionIntegrationTest -Dr0712.live=true test
       - name: Collect ES logs
@@ -147,7 +147,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r0712-live-outbox-evidence
+          name: r0715-live-search-recovery-evidence
           path: |
             target/r0712/
             backend/target/surefire-reports/
