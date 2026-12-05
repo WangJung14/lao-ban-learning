@@ -119,7 +119,7 @@ class DatabaseMigrationCompatibilityTest {
                                     .current()
                                     .getVersion()
                                     .getVersion())
-                    .isEqualTo("28");
+                    .isEqualTo("29");
         }
     }
 
