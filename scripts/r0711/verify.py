@@ -166,7 +166,7 @@ def main():
               "datasetWords": args.words, "mergeVerdict": "HOLD", "measurements": []}
     try:
         report["buildSeconds"] = build(index, wire)
-        report["mappingChecks"] = analyzer_checks(index, wire[0])
+        report["mappingChecks"] = analyzer_checks(index, wire[0], cjk_fields=False)
         checks = 0
         for case in cases.values():
             total = len(case["hits"])
