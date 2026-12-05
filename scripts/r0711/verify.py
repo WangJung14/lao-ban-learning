@@ -1,5 +1,6 @@
 """R07.11: real versioned mapping, Java wire documents and live analyzer regression."""
 import argparse
+import importlib
 import base64
 import copy
 import json
@@ -12,7 +13,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/r0710"))
-import spike
+spike = importlib.import_module("spike")
 
 RELEASE = "00000000-0000-4000-8000-000000000100"
 LEVEL = "00000000-0000-4000-8000-000000000200"
