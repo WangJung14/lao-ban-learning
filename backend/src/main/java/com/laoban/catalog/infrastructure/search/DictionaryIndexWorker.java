@@ -43,7 +43,7 @@ public class DictionaryIndexWorker {
         this.json=json;
         this.endpoint=URI.create(url);
         this.apiKey=apiKey;
-        boolean loopback=List.of("127.0.0.1","localhost","[::1]").contains(endpoint.getHost());
+        boolean loopback=endpoint.getHost()!=null && List.of("127.0.0.1","localhost","[::1]").contains(endpoint.getHost());
         if(endpoint.getHost()==null || endpoint.getUserInfo()!=null || endpoint.getQuery()!=null
                 || endpoint.getFragment()!=null || !(endpoint.getPath().isEmpty() || endpoint.getPath().equals("/"))
                 || !("https".equals(endpoint.getScheme()) || ("http".equals(endpoint.getScheme()) && loopback))
@@ -105,7 +105,9 @@ public class DictionaryIndexWorker {
         if(words!=claim.words() || characters!=claim.characters() || keys!=claim.keys())
             throw new IllegalStateException("Sealed projection count mismatch");
         guard(claim,deadline);
-        send("PUT","/"+index+"/_block/write",null,"application/json");
+        var block=send("PUT","/"+index+"/_block/write",null,"application/json");
+        if(!block.path("acknowledged").asBoolean() || !block.path("shards_acknowledged").asBoolean())
+            throw new IllegalStateException("Write block not acknowledged");
         var refresh=send("POST","/"+index+"/_refresh",null,"application/json");
         if(refresh.path("_shards").path("failed").asInt(-1)!=0)
             throw new IllegalStateException("Refresh failure");
@@ -148,8 +150,8 @@ public class DictionaryIndexWorker {
     }
 
     private void hash(MessageDigest digest,Row row) throws Exception {
-        digest.update(json.writeValueAsBytes(Map.of("id",row.document().id(),
-                "source",new TreeMap<>(row.document().source()))));
+        digest.update(json.writeValueAsBytes(new TreeMap<>(Map.of("id",row.document().id(),
+                "source",new TreeMap<>(row.document().source())))));
         digest.update((byte)'\n');
     }
 
