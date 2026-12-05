@@ -72,6 +72,9 @@ class CatalogPerformanceBenchmark {
         registry.add("DB_URL", db::getJdbcUrl);
         registry.add("DB_USERNAME", db::getUsername);
         registry.add("DB_PASSWORD", db::getPassword);
+        registry.add("search.index.reader.enabled", () -> Boolean.getBoolean("r0716.paired"));
+        registry.add("search.index.reader.url", () -> "http://127.0.0.1:19210");
+        registry.add("search.index.worker.enabled", () -> false);
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
                 () -> Integer.getInteger("r07.poolSize", 5));
@@ -140,6 +143,11 @@ class CatalogPerformanceBenchmark {
             jdbc.execute("ALTER INDEX dictionary_search_grams_idx SET (fastupdate=on)");
         }
         var fixture = seed(words, chars);
+        if (Boolean.getBoolean("r0716.paired")) {
+            jdbc.execute("ANALYZE");
+            measurePaired(words, chars, warm, seconds, pool, fixture);
+            return;
+        }
         var ginAfterBuild = ginStats();
         jdbc.execute("ANALYZE");
         var ginAfterAnalyze = ginStats();
@@ -371,6 +379,175 @@ class CatalogPerformanceBenchmark {
         json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), out);
         assertThat(results).hasSize(poolSweep ? 5 : scenarios.size() * 2);
         // Measurement is not a latency assertion; failed targets must remain visible in the report.
+    }
+
+    /** Same database, fixture, HTTP server, pool, container budget and runner for both modes. */
+    private void measurePaired(int words,int chars,int warm,int seconds,HikariDataSource pool,Fixture fixture)
+            throws Exception {
+        var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+                .version(HttpClient.Version.HTTP_1_1).build();
+        String scope="releaseId="+release+"&size=20";
+        String broad="/api/v1/search?keyword=common&"+scope;
+        String single="/api/v1/search?keyword=a&"+scope;
+        var paired=List.of(
+                new Scenario("searchSelective","/api/v1/search?keyword=needleunique&"+scope,5,200),
+                new Scenario("searchBroad",broad,5,200),
+                new Scenario("searchSingleLetter",single,5,200),
+                new Scenario("searchMissing","/api/v1/search?keyword=absenttokenxyz&"+scope,5,200),
+                new Scenario("searchDeep",broad+"&page="+Math.min(499,words/40),5,200));
+        var controls=new ArrayList<Scenario>(List.of(
+                new Scenario("globalSearch","/api/v1/search?keyword=common&size=20",5,200),
+                new Scenario("browse","/api/v1/words?"+scope,5,0),
+                new Scenario("wordDetail","/api/v1/words/"+fixture.word()+"?releaseId="+release,8,150),
+                new Scenario("characterDetail","/api/v1/characters/"+fixture.character()+"?releaseId="+release,8,150),
+                new Scenario("reverse","/api/v1/characters/"+fixture.character()+"/words?"+scope,5,0)));
+        if(words>=10000) controls.add(new Scenario("beyondWindow",broad+"&page=500",5,200));
+        var report=new LinkedHashMap<String,Object>();
+        report.put("sha",System.getenv().getOrDefault("R07_SOURCE_SHA","local-record-sha"));
+        report.put("datasetWords",words);
+        report.put("datasetCharacters",chars);
+        report.put("links",fixture.links());
+        report.put("poolSize",pool.getMaximumPoolSize());
+        report.put("warmupSeconds",warm);
+        report.put("steadySeconds",seconds);
+        report.put("mode",warm==30&&seconds==120?"FULL":"SCREENING");
+        report.put("availableProcessors",Runtime.getRuntime().availableProcessors());
+        report.put("maxJvmHeapBytes",Runtime.getRuntime().maxMemory());
+        report.put("projectionBuildMs",fixture.projectionMillis());
+        report.put("activationMs",fixture.activationMillis());
+        report.put("projectionKeyCount",fixture.keyCount());
+        report.put("dbMemoryLimit",dbFile("/sys/fs/cgroup/memory.max"));
+        report.put("dbCpuQuota",dbFile("/sys/fs/cgroup/cpu.max"));
+        report.put("scope","synthetic sealed fixture; same app and database, PostgreSQL then Elasticsearch");
+        var rows=new ArrayList<Map<String,Object>>();
+        report.put("measurements",rows);
+        Path output=Path.of("target","r0716","paired-"+words+".json");
+        Files.createDirectories(output.getParent());
+        assertThat(Files.exists(output)).isFalse();
+        try {
+            assertThat(jdbc.queryForObject("SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,release))
+                    .isEqualTo("PENDING");
+            var active=json.readTree(send(client,"/api/v1/levels/"+level+"/release").body());
+            assertThat(active.path("id").asText()).isEqualTo(release.toString());
+            assertThat(active.path("counts").path("words").asInt()).isEqualTo(words);
+            assertThat(active.path("counts").path("characters").asInt()).isEqualTo(chars);
+            assertBroadPageOracle(client,broad.replace("&size=20",""),words);
+            assertSingleLetterOracle(client,single.replace("&size=20",""),words,chars);
+            Map<String,byte[]> baseline=new LinkedHashMap<>();
+            for(var scenario:paired) {
+                var response=send(client,scenario.path());
+                assertThat(response.statusCode()).isEqualTo(200);
+                baseline.put(scenario.name(),response.body());
+            }
+            assertThat(json.readTree(baseline.get("searchSelective")).path("totalElements").asLong()).isEqualTo(1);
+            assertThat(json.readTree(baseline.get("searchMissing")).path("totalElements").asLong()).isZero();
+            awaitFullPool(pool);
+            for(var scenario:paired) for(int workers:List.of(1,20)) {
+                rows.add(pairedRow(client,scenario,workers,warm,seconds,pool,"PG",baseline.get(scenario.name())));
+            }
+            var worker=new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
+                    new com.laoban.catalog.infrastructure.search.DictionaryIndexOutbox(jdbc,json),
+                    json,"http://127.0.0.1:19210","");
+            long build=System.nanoTime();
+            worker.poll();
+            report.put("indexBuildMs",(System.nanoTime()-build)/1e6);
+            assertThat(jdbc.queryForObject("SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,release))
+                    .isEqualTo("READY");
+            assertThat(jdbc.queryForObject("SELECT document_count FROM dictionary_index_outbox WHERE release_id=?",Long.class,release))
+                    .isEqualTo((long)words+chars);
+            String index=jdbc.queryForObject("SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",String.class,release);
+            var stats=esRequest(client,"GET","/"+index+"/_stats/store");
+            report.put("indexBytes",stats.path("_all").path("primaries").path("store").path("size_in_bytes").asLong(-1));
+            assertThat((long)report.get("indexBytes")).isPositive();
+            assertBroadPageOracle(client,broad.replace("&size=20",""),words);
+            assertSingleLetterOracle(client,single.replace("&size=20",""),words,chars);
+            for(var scenario:paired) for(int workers:List.of(1,20)) {
+                assertThat(json.readTree(send(client,scenario.path()).body())).isEqualTo(json.readTree(baseline.get(scenario.name())));
+                rows.add(pairedRow(client,scenario,workers,warm,seconds,pool,"ES",baseline.get(scenario.name())));
+            }
+            // Non-accelerated API paths remain in the same release acceptance evidence.
+            for(var scenario:controls) {
+                var expected=send(client,scenario.path());
+                assertThat(expected.statusCode()).isEqualTo(200);
+                rows.add(pairedRow(client,scenario,20,warm,seconds,pool,"CONTROL",expected.body()));
+            }
+            // Fault injection is confined to the specific test generation and disposable cluster.
+            esRequest(client,"DELETE","/"+index);
+            var fallback=send(client,broad);
+            assertThat(fallback.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(fallback.body())).isEqualTo(json.readTree(baseline.get("searchBroad")));
+            assertThat(jdbc.queryForObject("SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,release))
+                    .isEqualTo("PENDING");
+            rows.add(pairedRow(client,paired.get(1),20,warm,seconds,pool,"OUTAGE",baseline.get("searchBroad")));
+            long rebuild=System.nanoTime();
+            worker.poll();
+            report.put("rebuildMs",(System.nanoTime()-rebuild)/1e6);
+            assertThat(jdbc.queryForObject("SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND state='READY'",String.class,release))
+                    .isNotEqualTo(index);
+            long successes=route("es_success");
+            var recovered=send(client,broad);
+            assertThat(recovered.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(recovered.body())).isEqualTo(json.readTree(baseline.get("searchBroad")));
+            assertThat(route("es_success")-successes).isEqualTo(1);
+            report.put("recoveryVerified",true);
+            report.put("oracleVerified",true);
+            System.out.println("R0716_COMPLETE "+words+" "+json.writeValueAsString(Map.of("rows",rows.size(),"recoveryVerified",true)));
+        } finally {
+            json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(),report);
+        }
+    }
+
+    private JsonNode esRequest(HttpClient client,String method,String path) throws Exception {
+        var response=client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:19210"+path))
+                .timeout(Duration.ofSeconds(30)).method(method,HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+    private long route(String outcome) {
+        return (long)io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.search.route","outcome",outcome).count();
+    }
+
+    private Map<String,Object> pairedRow(HttpClient client,Scenario scenario,int workers,int warm,int seconds,
+            HikariDataSource pool,String engine,byte[] expected) throws Exception {
+        if(warm>0) {
+            var warming=load(client,scenario.path(),workers,warm,expected);
+            assertThat(warming).noneMatch(s->"PARITY_MISMATCH".equals(s.failure()));
+        }
+        awaitIdle(pool);
+        resetStats();
+        var before=poolSnapshot(pool);
+        var dbBefore=dbResources();
+        long esBefore=route("es_success");
+        long cpuBefore=processCpu(),heapBefore=ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+        var points=new ArrayList<PoolPoint>();
+        var sampler=Executors.newSingleThreadScheduledExecutor();
+        long start=System.nanoTime();
+        List<Sample> samples;
+        double elapsed;
+        try {
+            sampler.scheduleAtFixedRate(()->points.add(poolPoint(pool)),0,50,TimeUnit.MILLISECONDS);
+            samples=load(client,scenario.path(),workers,seconds,expected);
+            elapsed=(System.nanoTime()-start)/1e9;
+        } finally {
+            sampler.shutdownNow();
+            assertThat(sampler.awaitTermination(5,TimeUnit.SECONDS)).isTrue();
+        }
+        awaitIdle(pool);
+        var after=poolSnapshot(pool);
+        var dbAfter=dbResources();
+        var row=summarize(scenario,workers,elapsed,samples,selectCalls(),processCpu()-cpuBefore,heapBefore);
+        row.put("engine",engine);
+        row.put("poolSize",pool.getMaximumPoolSize());
+        row.put("poolMetrics",poolMetrics(before,after,points));
+        row.put("dbSqlExecutionMs",sqlExecutionMs());
+        row.put("dbCpuSeconds",dbBefore.cpuNanos()==null||dbAfter.cpuNanos()==null?null:(dbAfter.cpuNanos()-dbBefore.cpuNanos())/1e9);
+        row.put("dbMemoryAfterBytes",dbAfter.memoryBytes());
+        row.put("esSuccesses",route("es_success")-esBefore);
+        row.put("parityErrors",samples.stream().filter(s->"PARITY_MISMATCH".equals(s.failure())).count());
+        System.out.println("R0716_RESULT "+words+" "+json.writeValueAsString(row));
+        return row;
     }
 
     private Fixture seed(int words, int chars) {
@@ -864,6 +1041,10 @@ CROSS JOIN (SELECT word_id,revision_no FROM release_words WHERE release_id=? ORD
 
     private List<Sample> load(HttpClient client, String path, int workers, int seconds)
             throws Exception {
+        return load(client,path,workers,seconds,null);
+    }
+
+    private List<Sample> load(HttpClient client,String path,int workers,int seconds,byte[] expected) throws Exception {
         var ready = new CountDownLatch(workers);
         var go = new CountDownLatch(1);
         var deadline = new java.util.concurrent.atomic.AtomicLong();
@@ -885,6 +1066,10 @@ CROSS JOIN (SELECT word_id,revision_no FROM release_words WHERE release_id=? ORD
                                             var response = send(client, path);
                                             status = response.statusCode();
                                             bytes = response.body().length;
+                                            if(status==200 && expected!=null && !java.util.Arrays.equals(expected,response.body())) {
+                                                status=0;
+                                                error="PARITY_MISMATCH";
+                                            }
                                         } catch (java.io.IOException failure) {
                                             // Record the exception type without disclosing response
                                             // contents.
