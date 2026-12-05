@@ -7,6 +7,10 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:5}
+  task:
+    scheduling:
+      pool:
+        size: ${TASK_SCHEDULER_POOL_SIZE:3}
   jpa:
     open-in-view: false
     hibernate:
