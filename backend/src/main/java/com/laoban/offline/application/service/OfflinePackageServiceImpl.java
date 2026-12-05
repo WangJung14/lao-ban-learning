@@ -72,9 +72,20 @@ public class OfflinePackageServiceImpl implements OfflinePackageService {
             var existing=repository.existing(release,policy.rightsDigest());
             if(existing.isPresent()) {
                 verifyCurrent(actor,existing.get());
-                verifyArtifact(existing.get(),repository.artifact(existing.get().packageId()).orElseThrow(OfflinePackageServiceImpl::missing));
-                verifyAdminCurrent(actor,existing.get());
-                return existing.get();
+                var previous=existing.get();
+                var artifact=repository.artifact(previous.packageId()).orElseThrow(OfflinePackageServiceImpl::missing);
+                if(validArtifact(previous,artifact)) {
+                    verifyAdminCurrent(actor,previous);
+                    return previous;
+                }
+                writes.executeWithoutResult(status->{
+                    audit.requireAdmin(actor);
+                    if(!policy.equals(requiredPolicy(release))) throw fail(Kind.CONFLICT,"Offline policy changed");
+                    if(!repository.discardCorrupt(previous.packageId(),policy.rightsDigest(),previous.archiveSha256()))
+                        throw fail(Kind.CONFLICT,"Package changed; retry build");
+                    audit.record(actor,"OFFLINE_PACKAGE_CORRUPT_DISCARDED","RELEASE",release,
+                            Map.of("packageId",previous.packageId()),null,"Corrupt archive verified by database checksum");
+                });
             }
             var snapshot=repository.snapshot(release);
             if(!policy.equals(snapshot.policy())) throw fail(Kind.CONFLICT,"Offline policy changed");
@@ -121,6 +132,7 @@ public class OfflinePackageServiceImpl implements OfflinePackageService {
                         "Verified offline package");
                 return result;
             }));
+            verifyArtifact(saved,repository.artifact(saved.packageId()).orElseThrow(OfflinePackageServiceImpl::missing));
             verifyAdminCurrent(actor,saved);
             return saved;
         } finally {
@@ -157,9 +169,13 @@ public class OfflinePackageServiceImpl implements OfflinePackageService {
     }
 
     private static void verifyArtifact(Metadata metadata,Artifact artifact) {
-        if(artifact.bytes().length!=metadata.sizeBytes()||artifact.bytes().length>LIMIT
-                ||!sha(artifact.bytes()).equals(metadata.archiveSha256()))
+        if(!validArtifact(metadata,artifact))
             throw fail(Kind.UNAVAILABLE,"Package integrity verification failed");
+    }
+
+    private static boolean validArtifact(Metadata metadata,Artifact artifact) {
+        return artifact.bytes().length==metadata.sizeBytes() && artifact.bytes().length<=LIMIT
+                && sha(artifact.bytes()).equals(metadata.archiveSha256());
     }
 
     private void verifyCurrent(UUID actor,Metadata m) {
