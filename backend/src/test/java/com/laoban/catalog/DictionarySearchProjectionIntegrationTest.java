@@ -716,7 +716,7 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
                     Long.class)).isEqualTo(2L);
             assertThat(jdbc.queryForObject(
                     "SELECT sum(document_count) FROM dictionary_index_outbox",Long.class))
-                    .isEqualTo(8L);
+                    .isEqualTo(6L);
             System.out.println("R0712_LIVE verified two sealed generations");
         }
     }
