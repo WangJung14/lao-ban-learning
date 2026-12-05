@@ -87,11 +87,14 @@ public class DictionaryIndexWorker {
                     continue;
                 var count=send("GET","/"+ready.index()+"/_count",null,"application/json");
                 if(count.path("_shards").path("failed").asInt(-1)!=0
+                        || count.path("_shards").path("successful").asInt(-1)!=1
+                        || count.path("_shards").path("total").asInt(-1)!=1
                         || !count.path("count").isIntegralNumber()) continue;
                 var settings=send("GET","/"+ready.index()+"/_settings?flat_settings=true",null,"application/json");
-                var block=settings.path(ready.index()).path("settings").path("index.blocks.write");
-                if(count.path("count").asLong()!=ready.count() || (block.isTextual() && !block.asText().equals("true"))
-                        || (block.isMissingNode() && settings.has(ready.index()))) {
+                var indexSettings=settings.path(ready.index()).path("settings");
+                if(!indexSettings.isObject()) continue;
+                var block=indexSettings.path("index.blocks.write");
+                if(count.path("count").asLong()!=ready.count() || !block.asText().equals("true")) {
                     if(outbox.invalidate(ready,"INDEX_DRIFT")) metric("drift");
                 }
             } catch (MissingIndex e) {
