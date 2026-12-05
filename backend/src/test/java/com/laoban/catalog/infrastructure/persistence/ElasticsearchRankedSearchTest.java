@@ -71,6 +71,15 @@ public class ElasticsearchRankedSearchTest {
         assertThat(es.trySearch(scoped,"ALL")).isPresent();
         assertThat(routed.search(scoped,"ALL")).isEqualTo(sql.search(scoped,"ALL"));
         assertThat(routed.characters(scoped)).isEqualTo(sql.characters(scoped));
+        var catalog=new JdbcCatalogRepository(jdbc,json,routed);
+        var catalogSql=new JdbcCatalogRepository(jdbc,json,sql);
+        long before=(long)io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.search.route","outcome","es_success").count();
+        assertThat(catalog.words(scoped)).isEqualTo(catalogSql.words(scoped));
+        assertThat((long)io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.search.route","outcome","es_success").count()-before).isEqualTo(1);
+        UUID level=jdbc.queryForObject("SELECT level_id FROM catalog_releases WHERE id=?",UUID.class,releaseA);
+        var levelOnly=new CatalogSearch("Fixture",level,null,0,20);
+        assertThat(es.trySearch(levelOnly,"ALL")).isPresent();
+        assertThat(routed.search(levelOnly,"ALL")).isEqualTo(sql.search(levelOnly,"ALL"));
         var other=new CatalogSearch("na3r",null,null,0,20,releaseB);
         assertThat(es.trySearch(other,"WORD")).isPresent();
         assertThat(routed.search(other,"WORD")).isEqualTo(sql.search(other,"WORD"));
