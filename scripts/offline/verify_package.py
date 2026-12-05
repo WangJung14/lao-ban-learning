@@ -79,7 +79,7 @@ def bounded_entry(raw, info, remaining):
         require(header[6] == info.CRC and header[7] == info.compress_size
                 and header[8] == info.file_size, "local size/CRC mismatch")
     else:
-        descriptor = end + (4 if raw[end:end+4] == b"PK\\x07\\x08" else 0)
+        descriptor = end + (4 if raw[end:end+4] == b"PK\x07\x08" else 0)
         require(descriptor + 12 <= len(raw) and struct.unpack_from("<3I", raw, descriptor)
                 == (info.CRC, info.compress_size, info.file_size), "data descriptor mismatch")
     # Reject ZIP64 and unsupported flags in this bounded v1 format.
