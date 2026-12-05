@@ -20,7 +20,7 @@ def fixture():
 class EvidenceTest(unittest.TestCase):
     def test_complete(self):
         rows=validate_report(fixture(),"a"*40,504,"FULL",5)
-        self.assertEqual(len(rows),26)
+        self.assertEqual(len(rows),33)
         self.assertTrue(all(not r["failures"] for r in rows))
 
     def test_wrong_sha_and_incomplete(self):
