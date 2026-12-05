@@ -35,6 +35,20 @@ SELECT EXISTS(SELECT 1 FROM identity_users WHERE id=? AND status='ACTIVE' AND ro
     }
 
     @Override
+    public RightsStatus rights(UUID asset) {
+        return jdbc.query("""
+SELECT a.id,a.row_version,d.id AS decision_id,d.asset_row_version,d.allowed,
+ coalesce(a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED'
+     AND d.allowed AND d.asset_row_version=a.row_version,false) AS eligible
+FROM media_assets a LEFT JOIN LATERAL (SELECT x.id,x.asset_row_version,x.allowed
+ FROM offline_media_decisions x WHERE x.asset_id=a.id ORDER BY x.decision_sequence DESC LIMIT 1) d ON true
+WHERE a.id=?
+""",(r,i)->new RightsStatus(r.getObject(1,UUID.class),r.getLong(2),r.getObject(3,UUID.class),
+                r.getObject(4,Long.class),r.getBoolean(5),r.getBoolean(6)),asset).stream().findFirst()
+                .orElseThrow(()->failure(Kind.NOT_FOUND,"Asset not found"));
+    }
+
+    @Override
     public Rights decide(UUID actor,UUID asset,long version,UUID expected,boolean allowed,String evidence) {
         var rows=jdbc.query("""
 SELECT row_version,status,review_status,rights_status FROM media_assets WHERE id=? FOR UPDATE
