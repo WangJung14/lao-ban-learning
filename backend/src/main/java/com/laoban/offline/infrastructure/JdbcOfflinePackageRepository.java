@@ -97,6 +97,12 @@ FROM offline_release_asset_policy WHERE release_id=? ORDER BY asset_id LIMIT 200
                 r.getLong(5),r.getObject(6,UUID.class),r.getBoolean(7)),release);
         if(assets.size()>20000) throw failure(Kind.UNAVAILABLE,"Package exceeds asset limit");
         if(assets.stream().anyMatch(a->!a.allowed()||a.decision()==null)) return Optional.empty();
+        var coverage=jdbc.queryForObject("""
+SELECT count(DISTINCT entity_id) FILTER (WHERE entity_type='WORD' AND media_type='AUDIO' AND is_default) AS audio,
+ count(DISTINCT entity_id) FILTER (WHERE entity_type='CHARACTER' AND media_type='STROKE_DATA') AS stroke
+FROM offline_release_media WHERE release_id=?
+""",(r,i)->new long[]{r.getLong("audio"),r.getLong("stroke")},release);
+        if(coverage==null||coverage[0]!=v.words()||coverage[1]!=v.characters()) return Optional.empty();
         StringBuilder identity=new StringBuilder(v.id()+":"+v.digest()+":"+v.textDecision()+"\n");
         for(var a:assets) identity.append(a.id()).append(':').append(a.rowVersion()).append(':')
                 .append(a.decision()).append(':').append(a.format()).append(':').append(a.sha256()).append(':').append(a.size()).append('\n');
@@ -155,10 +161,20 @@ WHERE m.release_id=? ORDER BY m.entity_type,m.entity_id,m.media_type,m.position,
     }
 
     private byte[] array(String sql,UUID release,long count) {
-        var nodes=jdbc.query(sql+" LIMIT 50001",(r,i)->parse(r.getString(1)),release);
-        if(nodes.size()>50000||(count>=0&&nodes.size()!=count))
-            throw failure(Kind.CONFLICT,"Sealed snapshot count mismatch or limit");
-        return canonical(nodes);
+        var out=new java.io.ByteArrayOutputStream();
+        out.write('[');
+        int[] rows={0};
+        jdbc.query(sql+" LIMIT 50001",(org.springframework.jdbc.core.RowCallbackHandler) r->{
+            if(++rows[0]>50000) throw failure(Kind.UNAVAILABLE,"Package row limit exceeded");
+            byte[] data=canonical(parse(r.getString(1)));
+            if((long)out.size()+data.length+2>32L*1024*1024)
+                throw failure(Kind.UNAVAILABLE,"Package entry size limit exceeded");
+            if(rows[0]>1) out.write(',');
+            out.writeBytes(data);
+        },release);
+        out.write(']');
+        if(count>=0&&rows[0]!=count) throw failure(Kind.CONFLICT,"Sealed snapshot count mismatch");
+        return out.toByteArray();
     }
 
     private JsonNode parse(String value) {
