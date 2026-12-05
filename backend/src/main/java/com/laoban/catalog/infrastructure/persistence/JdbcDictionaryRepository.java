@@ -39,11 +39,13 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     private final CatalogReadSupport support;
     private final JdbcRankedSearch search;
     private final ElasticsearchRankedSearch elasticsearch;
+    private final org.springframework.transaction.support.TransactionTemplate sqlTransaction;
 
     @Autowired
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json,
-            org.springframework.beans.factory.ObjectProvider<ElasticsearchRankedSearch> elasticsearch) {
-        this(jdbc, json, elasticsearch.getIfAvailable());
+            org.springframework.beans.factory.ObjectProvider<ElasticsearchRankedSearch> elasticsearch,
+            org.springframework.transaction.PlatformTransactionManager manager) {
+        this(jdbc, json, elasticsearch.getIfAvailable(), manager);
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -51,19 +53,34 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
+        this(jdbc, json, elasticsearch, null);
+    }
+
+    private JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch,
+            org.springframework.transaction.PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.search = new JdbcRankedSearch(jdbc, support);
         this.elasticsearch = elasticsearch;
+        this.sqlTransaction = manager == null ? null : new org.springframework.transaction.support.TransactionTemplate(manager);
+        if (sqlTransaction != null) {
+            sqlTransaction.setReadOnly(true);
+            sqlTransaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            sqlTransaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc) {
         this(jdbc, new ObjectMapper());
     }
 
+    private <T> T sql(java.util.function.Supplier<T> work) {
+        return sqlTransaction == null ? work.get() : Objects.requireNonNull(sqlTransaction.execute(status -> work.get()));
+    }
+
     private JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {
-        return elasticsearch == null ? search.ranked(q, type)
-                : elasticsearch.trySearch(q, type).orElseGet(() -> search.ranked(q, type));
+        return elasticsearch == null ? sql(() -> search.ranked(q, type))
+                : elasticsearch.trySearch(q, type).orElseGet(() -> sql(() -> search.ranked(q, type)));
     }
 
     public ResultPage<SearchItem> search(CatalogSearch q, String type) {
@@ -73,7 +90,12 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     }
 
     public ResultPage<CharacterSummary> characters(CatalogSearch q) {
-        if (q.keyword().isBlank()) {
+        if (q.keyword().isBlank()) return sql(() -> browseCharacters(q));
+        var rows = ranked(q, "CHARACTER");
+        return ResultPage.of(rows.items().stream().map(Hit::character).toList(), q.page(), q.size(), rows.total());
+    }
+
+    private ResultPage<CharacterSummary> browseCharacters(CatalogSearch q) {
             support.requireScope(q.releaseId());
             var f = support.filter(q, true);
             String from = " FROM visible_catalog_characters p" + f.sql();
@@ -95,13 +117,6 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                                     q.size(),
                                     (long) q.page() * q.size()));
             return ResultPage.of(rows, q.page(), q.size(), total);
-        }
-        var rows = ranked(q, "CHARACTER");
-        return ResultPage.of(
-                rows.items().stream().map(Hit::character).toList(),
-                q.page(),
-                q.size(),
-                rows.total());
     }
 
     private record CharacterBase(CharacterSummary character, String notes) {}
