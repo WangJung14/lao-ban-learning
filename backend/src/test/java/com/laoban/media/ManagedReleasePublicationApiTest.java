@@ -124,6 +124,12 @@ class ManagedReleasePublicationApiTest extends MediaApiTestSupport {
         text.put("reason","Test offline rights");
         var textDecision=call(admin,"POST","/api/v1/admin/releases/"+release+"/text-rights",text,201);
         call(admin,"POST",build,null,404);
+        var incomplete=new java.util.HashMap<String,Object>();
+        incomplete.put("expectedAssetRowVersion",jdbc.queryForObject("SELECT row_version FROM media_assets WHERE id=?",
+                Long.class,fixture.audio()));
+        incomplete.put("allowed",true);
+        incomplete.put("evidenceReference","Synthetic offline fixture only");
+        call(admin,"POST","/api/v1/admin/media/"+fixture.audio()+"/offline-rights",incomplete,400);
         var audio=offlineDecision(fixture,fixture.audio(),null,true,201);
         call(admin,"POST",build,null,404);
         offlineDecision(fixture,fixture.stroke(),null,true,201);
