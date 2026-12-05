@@ -47,12 +47,21 @@ public class ElasticsearchRankedSearch {
     private final URI endpoint;
     private final String apiKey;
     private final HttpClient client;
-    private final SearchResilience resilience = new SearchResilience(8, 3, Duration.ofSeconds(30), System::nanoTime);
+    private final SearchResilience resilience;
 
+    public ElasticsearchRankedSearch(JdbcTemplate jdbc,ObjectMapper json,String url,String apiKey) {
+        this(jdbc,json,url,apiKey,20,3,30);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public ElasticsearchRankedSearch(
             JdbcTemplate jdbc, ObjectMapper json,
             @Value("${search.index.reader.url:http://127.0.0.1:19210}") String url,
-            @Value("${search.index.reader.api-key:}") String apiKey) {
+            @Value("${search.index.reader.api-key:}") String apiKey,
+            @Value("${search.index.reader.max-in-flight:20}") int maxInFlight,
+            @Value("${search.index.reader.failure-threshold:3}") int failureThreshold,
+            @Value("${search.index.reader.cooldown-seconds:30}") int cooldownSeconds) {
+        this.resilience=new SearchResilience(maxInFlight,failureThreshold,Duration.ofSeconds(cooldownSeconds),System::nanoTime);
         this.jdbc = jdbc;
         this.json = json;
         this.support = new CatalogReadSupport(jdbc,json);
