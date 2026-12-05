@@ -97,10 +97,12 @@ JOIN dictionary_search_projections p ON p.release_id=v.release_id AND p.normaliz
 JOIN dictionary_index_outbox o ON o.release_id=v.release_id AND o.content_digest=p.content_digest
  AND o.state='READY' AND o.document_count=p.word_count+p.character_count
  AND o.manifest_sha256 IS NOT NULL
-WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
+WHERE (?::uuid IS NULL OR v.release_id=?) AND (?::uuid IS NULL OR v.level_id=?)
+AND (?::uuid IS NOT NULL OR (SELECT count(*) FROM visible_catalog_levels scope
+    WHERE (?::uuid IS NULL OR scope.level_id=?))=1)
 """,(r,i)->new Manifest(r.getObject("release_id",UUID.class),r.getObject("level_id",UUID.class),
                 r.getString("content_digest"),r.getString("index_name"),r.getLong("word_count"),
-                r.getLong("character_count"),r.getString("manifest_sha256")),q.releaseId(),q.levelId(),q.levelId())
+                r.getLong("character_count"),r.getString("manifest_sha256")),q.releaseId(),q.releaseId(),q.levelId(),q.levelId(),q.releaseId(),q.levelId(),q.levelId())
                 .stream().findFirst();
     }
 
@@ -112,7 +114,8 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
 
     /** Empty Optional means use the existing complete SQL implementation. */
     Optional<RankedPage> trySearch(CatalogSearch q,String type) {
-        if (!supported(q,type) || (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+        if (q.keyword().isBlank() || !List.of("ALL","WORD","CHARACTER").contains(type)
+                || (long)q.page()*q.size()+q.size()>WINDOW || (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
                 || org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())) {
             metric("unsupported");
             return Optional.empty();
@@ -123,6 +126,9 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
             return Optional.empty();
         }
         Manifest m=ready.get();
+        // A singleton visible scope is equivalent to explicit release ranking. Multiple visible
+        // releases (including unready or legacy ones) retain SQL cross-release deduplication.
+        var scoped = new CatalogSearch(q.keyword(),q.levelId(),q.topicId(),q.page(),q.size(),m.release());
         var permit=resilience.acquire();
         if (permit==null) {
             metric("circuit_or_busy");
@@ -131,15 +137,15 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
         Boolean healthy=null;
         try {
             require(m.index().matches("laoban-dict-v1-"+m.release()+"-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
-            var response=request(m,queryBody(q,type,m));
-            var candidates=parse(response,q,type,m);
+            var response=request(m,queryBody(scoped,type,m));
+            var candidates=parse(response,scoped,type,m);
             // Fresh autocommit visibility check after remote I/O, before content hydration.
             if (manifest(q).filter(m::equals).isEmpty()) {
                 healthy=true;
                 metric("visibility_changed");
                 return Optional.empty();
             }
-            var hydrated=hydrate(q,candidates.hits());
+            var hydrated=hydrate(scoped,candidates.hits());
             // Final fresh check catches revocation/rebuild during hydration.
             if (manifest(q).filter(m::equals).isEmpty()) {
                 healthy=true;
