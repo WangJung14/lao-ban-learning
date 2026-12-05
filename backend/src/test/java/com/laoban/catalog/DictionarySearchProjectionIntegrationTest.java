@@ -709,6 +709,13 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
         if (Boolean.getBoolean("r0712.live")) {
             var worker = new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
                     outbox,mapper,"http://127.0.0.1:19210","");
+            var unavailable = new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
+                    outbox,mapper,"http://127.0.0.1:1","");
+            unavailable.poll();
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM dictionary_index_outbox WHERE state='PENDING' AND last_error='INDEX_BUILD_FAILED'",
+                    Long.class)).isEqualTo(1L);
+            jdbc.update("UPDATE dictionary_index_outbox SET available_at=now() WHERE state='PENDING'");
             worker.poll();
             worker.poll();
             assertThat(jdbc.queryForObject(
@@ -717,7 +724,18 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
             assertThat(jdbc.queryForObject(
                     "SELECT sum(document_count) FROM dictionary_index_outbox",Long.class))
                     .isEqualTo(6L);
-            System.out.println("R0712_LIVE verified two sealed generations");
+            String previous = jdbc.queryForObject(
+                    "SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",String.class,RELEASE_A);
+            assertThat(jdbc.queryForObject("SELECT rebuild_dictionary_index(?)",Boolean.class,RELEASE_A))
+                    .isTrue();
+            assertThat(jdbc.queryForObject(
+                    "SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,RELEASE_A))
+                    .isEqualTo("PENDING");
+            worker.poll();
+            assertThat(jdbc.queryForObject(
+                    "SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND state='READY'",
+                    String.class,RELEASE_A)).isNotEqualTo(previous);
+            System.out.println("R0712_LIVE verified two sealed generations, outage retry and reindex");
         }
     }
 
