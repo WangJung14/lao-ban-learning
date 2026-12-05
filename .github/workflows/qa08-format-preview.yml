@@ -1,4 +1,4 @@
-name: QA08 format preview
+name: QA08 format preview (lint repaired)
 on:
   push:
     branches: [feature/offline-content-package]
