@@ -7,7 +7,6 @@ import com.laoban.media.domain.MediaException;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -34,7 +33,6 @@ public class PublicMediaServiceImpl implements PublicMediaService {
         return new MediaException(MediaException.Kind.UNAVAILABLE, "Media storage unavailable");
     }
 
-    @Transactional(readOnly = true)
     public Content content(UUID id) {
         var object = repository.eligible(id).orElseThrow(PublicMediaServiceImpl::missing);
         var adapter = storage.getIfAvailable();
@@ -57,7 +55,7 @@ public class PublicMediaServiceImpl implements PublicMediaService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
-        // READ COMMITTED: recheck visibility after I/O, before conditional response.
+        // Fresh eligibility query after I/O; normal HTTP path holds no JDBC transaction during storage read.
         if (!repository.eligible(id).filter(object::equals).isPresent()) throw missing();
         return new Content(bytes, object.key().format(), object.key().sha256());
     }
