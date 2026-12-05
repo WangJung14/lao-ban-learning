@@ -13,6 +13,7 @@ import com.laoban.catalog.domain.CatalogSearch;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -32,6 +33,7 @@ public class DictionaryServiceImpl implements DictionaryService {
         return repository.release(level);
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ResultPage<CharacterSummary> characters(CatalogSearch search) {
         return repository.characters(search);
     }
@@ -44,6 +46,7 @@ public class DictionaryServiceImpl implements DictionaryService {
         return repository.related(id, search);
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ResultPage<SearchItem> search(CatalogSearch search, String type) {
         if (search.keyword().isBlank() || !Set.of("WORD", "CHARACTER", "ALL").contains(type))
             throw new CatalogException(
