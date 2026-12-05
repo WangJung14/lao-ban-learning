@@ -397,9 +397,10 @@ class CatalogPerformanceBenchmark {
                 new Scenario("searchBroad",broad,5,200),
                 new Scenario("searchSingleLetter",single,5,200),
                 new Scenario("searchMissing","/api/v1/search?keyword=absenttokenxyz&"+scope,5,200),
-                new Scenario("searchDeep",broad+"&page="+Math.min(499,words/40),5,200));
-        var controls=new ArrayList<Scenario>(List.of(
+                new Scenario("searchDeep",broad+"&page="+Math.min(499,words/40),5,200),
                 new Scenario("globalSearch","/api/v1/search?keyword=common&size=20",5,200),
+                new Scenario("wordsBroad","/api/v1/words?keyword=common&"+scope,5,200));
+        var controls=new ArrayList<Scenario>(List.of(
                 new Scenario("browse","/api/v1/words?"+scope,5,0),
                 new Scenario("wordDetail","/api/v1/words/"+fixture.word()+"?releaseId="+release,8,150),
                 new Scenario("characterDetail","/api/v1/characters/"+fixture.character()+"?releaseId="+release,8,150),
@@ -431,6 +432,7 @@ class CatalogPerformanceBenchmark {
         try {
             assertThat(jdbc.queryForObject("SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,release))
                     .isEqualTo("PENDING");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM visible_catalog_levels",Long.class)).isEqualTo(1L);
             var active=json.readTree(send(client,"/api/v1/levels/"+level+"/release").body());
             assertThat(active.path("id").asText()).isEqualTo(release.toString());
             assertThat(active.path("counts").path("words").asInt()).isEqualTo(words);
