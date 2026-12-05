@@ -1,4 +1,4 @@
-name: QA08 format preview (lint repaired)
+name: QA08 format preview (atomic encoded output)
 on:
   push:
     branches: [feature/offline-content-package]
@@ -37,15 +37,16 @@ jobs:
           git diff > "$RUNNER_TEMP/qa08-format/format.patch"
           python - <<'PY'
           import json, subprocess
+          print("QA08_FORMAT_BASE",subprocess.check_output(["git","rev-parse","HEAD"]).decode().strip(),subprocess.check_output(["git","rev-parse","HEAD^{tree}"]).decode().strip())
           from pathlib import Path
           paths = subprocess.check_output(["git","diff","--name-only","-z"]).decode().split("\0")
           for path in filter(None, paths):
               assert path.endswith((".java",".py"))
               original = subprocess.check_output(["git","rev-parse",f"HEAD:{path}"]).decode().strip()
-              content = Path(path).read_text(encoding="utf-8")
+              content = Path(path).read_bytes().hex()
               chunks = [content[i:i+4000] for i in range(0,len(content),4000)]
               for i, chunk in enumerate(chunks):
-                  print("QA08_FORMAT_CHUNK "+json.dumps(dict(path=path,base=original,i=i,n=len(chunks),content=chunk),ensure_ascii=True))
+                  print("QA08_FORMAT_CHUNK "+json.dumps(dict(path=path,base=original,i=i,n=len(chunks),hex=chunk),ensure_ascii=True))
           print("QA08_FORMAT_DONE",len(list(filter(None,paths))))
           PY
       - uses: actions/upload-artifact@v4
