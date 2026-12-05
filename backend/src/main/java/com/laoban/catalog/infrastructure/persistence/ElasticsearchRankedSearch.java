@@ -226,8 +226,9 @@ WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
             args.addAll(expected.keySet());
             String table=character?"visible_catalog_characters":"visible_catalog_words";
             String id=character?"character_id":"word_id";
-            String sql="SELECT p.*"+(character?"":",v.version AS release_version")+" FROM "+table+" p"
-                    +(character?"":" JOIN visible_catalog_levels v ON v.release_id=p.release_id")
+            String sql="SELECT p.*"+(character?"":",v.version AS release_version,w.traditional")+" FROM "+table+" p"
+                    +(character?"":" JOIN visible_catalog_levels v ON v.release_id=p.release_id"
+                            +" JOIN word_revisions w ON w.word_id=p.word_id AND w.revision_no=p.revision_no")
                     +filter.sql()+" AND p."+id+" IN ("+String.join(",",Collections.nCopies(expected.size(),"?"))+")";
             jdbc.query(sql,(r,i)->{
                 Hit hit;
