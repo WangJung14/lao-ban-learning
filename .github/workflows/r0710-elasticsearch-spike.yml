@@ -1,4 +1,4 @@
-name: R07.12 Transactional Outbox and Index Sync
+name: R07.13 Elasticsearch Search and Pagination
 on:
   push:
     branches: [spike/r07-10-elasticsearch]
@@ -21,6 +21,8 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - name: Ensure FFmpeg for media QA
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Run full backend regression
         working-directory: backend
         run: mvn -B verify
