@@ -33,6 +33,11 @@ public class OfflinePackageController {
             @JsonProperty(required=true) UUID expectedDecisionId,@NotNull Boolean allowed,
             @NotBlank String evidenceReference) {}
 
+    @GetMapping("/admin/media/{id}/offline-rights")
+    public ResponseEntity<OfflinePackageService.RightsStatus> rights(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.rights(actor(jwt),id));
+    }
+
     @PostMapping("/admin/media/{id}/offline-rights")
     public ResponseEntity<Rights> decide(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,
             @Valid @RequestBody RightsBody body) {
