@@ -39,3 +39,11 @@ media:
   cleanup:
     enabled: ${MEDIA_CLEANUP_ENABLED:false}
     interval-ms: ${MEDIA_CLEANUP_INTERVAL_MS:60000}
+
+search:
+  index:
+    worker:
+      enabled: ${SEARCH_INDEX_WORKER_ENABLED:false}
+      url: ${SEARCH_INDEX_WORKER_URL:http://127.0.0.1:19210}
+      api-key: ${SEARCH_INDEX_WORKER_API_KEY:}
+      interval-ms: ${SEARCH_INDEX_WORKER_INTERVAL_MS:30000}
