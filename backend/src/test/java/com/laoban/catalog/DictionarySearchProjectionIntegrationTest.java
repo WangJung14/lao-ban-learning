@@ -90,7 +90,7 @@ class DictionarySearchProjectionIntegrationTest {
                             .load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("29");
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("30");
             assertThat(projectionFingerprint(jdbc)).isEqualTo(before);
             assertThat(pendingTuples(jdbc)).isZero();
             assertThat(
