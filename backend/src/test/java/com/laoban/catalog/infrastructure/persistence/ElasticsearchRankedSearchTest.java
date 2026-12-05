@@ -1,0 +1,96 @@
+package com.laoban.catalog.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.laoban.catalog.domain.CatalogSearch;
+import com.laoban.catalog.domain.CatalogException;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.List;
+import java.util.UUID;
+
+public class ElasticsearchRankedSearchTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final UUID RELEASE = UUID.randomUUID();
+    private static final UUID LEVEL = UUID.randomUUID();
+    private static final UUID ENTITY = UUID.randomUUID();
+    private static final String DIGEST = "a".repeat(64);
+    private static final String INDEX = "laoban-dict-v1-"+RELEASE+"-"+UUID.randomUUID();
+    private static final ElasticsearchRankedSearch.Manifest M =
+            new ElasticsearchRankedSearch.Manifest(RELEASE,LEVEL,DIGEST,INDEX,3,1);
+
+    @Test
+    void exactScopeAndBoundedPagination() {
+        var q = new CatalogSearch("*?\\",LEVEL,UUID.randomUUID(),0,20,RELEASE);
+        var body = JSON.valueToTree(ElasticsearchRankedSearch.queryBody(q,"ALL",M));
+        assertThat(body.path("track_total_hits").asBoolean()).isTrue();
+        assertThat(body.path("query").path("bool").path("filter").size()).isEqualTo(7);
+        assertThat(body.path("sort").size()).isEqualTo(3);
+        assertThat(ElasticsearchRankedSearch.supported(new CatalogSearch("a",null,null,499,20,RELEASE),"ALL")).isTrue();
+        assertThat(ElasticsearchRankedSearch.supported(new CatalogSearch("a",null,null,500,20,RELEASE),"ALL")).isFalse();
+        assertThat(ElasticsearchRankedSearch.supported(new CatalogSearch("a",null,null,0,20),"ALL")).isFalse();
+        assertThat(ElasticsearchRankedSearch.supported(new CatalogSearch("",null,null,0,20,RELEASE),"ALL")).isFalse();
+    }
+
+    @Test
+    void validatesExactEmptyPageAndRejectsPartialResponses() throws Exception {
+        var q = new CatalogSearch("星",null,null,1,1,RELEASE);
+        var result = JSON.readTree("""
+{"timed_out":false,"_shards":{"failed":0,"total":1,"successful":1},"hits":{"total":{"relation":"eq","value":1},"hits":[]}}
+""");
+        assertThat(ElasticsearchRankedSearch.parse(result,q,"ALL",M).total()).isEqualTo(1);
+        assertThat(ElasticsearchRankedSearch.parse(result,q,"ALL",M).hits()).isEmpty();
+        var wrong = result.deepCopy();
+        ((com.fasterxml.jackson.databind.node.ObjectNode)wrong.path("hits").path("total")).put("relation","gte");
+        assertThatThrownBy(()->ElasticsearchRankedSearch.parse(wrong,q,"ALL",M)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(()->ElasticsearchRankedSearch.parse(result,new CatalogSearch("星",null,null,0,1,RELEASE),"ALL",M))
+                .isInstanceOf(RuntimeException.class);
+    }
+
+    /** Invoked by the real PostgreSQL/ES integration fixture; direct adapter calls prove no silent fallback. */
+    public static void verifyLive(JdbcTemplate jdbc,ObjectMapper json,UUID releaseA,UUID releaseB,UUID topic) {
+        var es = new ElasticsearchRankedSearch(jdbc,json,"http://127.0.0.1:19210","");
+        var sql = new JdbcDictionaryRepository(jdbc,json);
+        var routed = new JdbcDictionaryRepository(jdbc,json,es);
+        for(String keyword:List.of("星","xīng","xing1","哪兒","na3r","Fixture","*","?","\\","zznotfound")) {
+            for(String type:List.of("ALL","WORD","CHARACTER")) {
+                for(int page:List.of(0,1,3)) {
+                    var q=new CatalogSearch(keyword,null,null,page,1,releaseA);
+                    var expected=sql.search(q,type);
+                    var actual=es.trySearch(q,type).orElseThrow();
+                    assertThat(actual.total()).isEqualTo(expected.totalElements());
+                    assertThat(actual.items().stream().map(JdbcRankedSearch.Hit::item).toList()).isEqualTo(expected.items());
+                    assertThat(routed.search(q,type)).isEqualTo(expected);
+                }
+            }
+        }
+        var scoped=new CatalogSearch("Fixture",null,topic,0,20,releaseA);
+        assertThat(es.trySearch(scoped,"ALL")).isPresent();
+        assertThat(routed.search(scoped,"ALL")).isEqualTo(sql.search(scoped,"ALL"));
+        assertThat(routed.characters(scoped)).isEqualTo(sql.characters(scoped));
+        var other=new CatalogSearch("na3r",null,null,0,20,releaseB);
+        assertThat(es.trySearch(other,"WORD")).isPresent();
+        assertThat(routed.search(other,"WORD")).isEqualTo(sql.search(other,"WORD"));
+        for(var q:List.of(new CatalogSearch("Fixture",null,null,0,20),
+                new CatalogSearch("Fixture",null,null,500,20,releaseA))) {
+            assertThat(es.trySearch(q,"ALL")).isEmpty();
+            assertThat(routed.search(q,"ALL")).isEqualTo(sql.search(q,"ALL"));
+        }
+        var unavailable=new ElasticsearchRankedSearch(jdbc,json,"http://127.0.0.1:1","");
+        assertThat(unavailable.trySearch(scoped,"ALL")).isEmpty();
+        assertThat(new JdbcDictionaryRepository(jdbc,json,unavailable).search(scoped,"ALL"))
+                .isEqualTo(sql.search(scoped,"ALL"));
+        // A READY manifest for an invisible release never grants access.
+        jdbc.update("UPDATE catalog_releases SET status='RETIRED' WHERE id=?",releaseA);
+        try {
+            assertThat(es.trySearch(scoped,"ALL")).isEmpty();
+            assertThatThrownBy(()->routed.search(scoped,"ALL")).isInstanceOf(CatalogException.class);
+        } finally {
+            jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?",releaseA);
+        }
+        System.out.println("R0713_LIVE direct adapter parity, topic, fallback, exact empty pages and retired isolation");
+    }
+}
