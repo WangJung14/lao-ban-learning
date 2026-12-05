@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Testcontainers
-@SpringBootTest(properties = "identity.enabled=true")
+@SpringBootTest(properties = {"identity.enabled=true", "offline.package.enabled=true"})
 @AutoConfigureMockMvc
 @ActiveProfiles("prod")
 class CatalogProductionTest {
@@ -79,7 +79,12 @@ class CatalogProductionTest {
                         "POST /api/v1/admin/releases/{id}/text-rights",
                         "POST /api/v1/admin/levels/{id}/publish-validation",
                         "POST /api/v1/admin/levels/{id}/publish",
-                        "POST /api/v1/admin/levels/{id}/rollback");
+                        "POST /api/v1/admin/levels/{id}/rollback",
+                        "GET /api/v1/admin/media/{id}/offline-rights",
+                        "POST /api/v1/admin/media/{id}/offline-rights",
+                        "POST /api/v1/admin/releases/{id}/offline-package",
+                        "GET /api/v1/offline/levels/{id}/package",
+                        "GET /api/v1/offline/packages/{id}/content");
         for (var mapping : handlerMapping.getHandlerMethods().keySet()) {
             if (mapping.getPathPatternsCondition() != null) {
                 for (String path : mapping.getPathPatternsCondition().getPatternValues()) {
