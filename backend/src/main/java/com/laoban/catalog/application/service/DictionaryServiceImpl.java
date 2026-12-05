@@ -13,7 +13,6 @@ import com.laoban.catalog.domain.CatalogSearch;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -21,7 +20,6 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class DictionaryServiceImpl implements DictionaryService {
     private final DictionaryRepository repository;
 
@@ -29,24 +27,25 @@ public class DictionaryServiceImpl implements DictionaryService {
         this.repository = repository;
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<PublicRelease> release(UUID level) {
         return repository.release(level);
     }
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ResultPage<CharacterSummary> characters(CatalogSearch search) {
         return repository.characters(search);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<CharacterDetail> character(UUID id, UUID release) {
         return repository.character(id, release);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResultPage<RelatedWord> related(UUID id, CatalogSearch search) {
         return repository.related(id, search);
     }
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ResultPage<SearchItem> search(CatalogSearch search, String type) {
         if (search.keyword().isBlank() || !Set.of("WORD", "CHARACTER", "ALL").contains(type))
             throw new CatalogException(
