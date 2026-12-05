@@ -88,6 +88,8 @@ public class SecurityConfiguration {
         "/api/v1/admin/levels/*/publish",
         "/api/v1/admin/levels/*/rollback",
         "/api/v1/admin/releases/*/text-rights",
+        "/api/v1/admin/releases/*/offline-package",
+        "/api/v1/admin/media/*/offline-rights",
         "/api/v1/admin/levels/*/archive",
         "/api/v1/admin/topics",
         "/api/v1/admin/topics/*/archive",
@@ -162,6 +164,9 @@ public class SecurityConfiguration {
                                 a.requestMatchers(HttpMethod.POST, PUBLIC_AUTH)
                                         .permitAll()
                                         .requestMatchers(HttpMethod.POST, PRIVATE_AUTH)
+                                        .hasAnyRole("USER", "ADMIN")
+                                        .requestMatchers(HttpMethod.GET, "/api/v1/offline/levels/*/package",
+                                                "/api/v1/offline/packages/*/content")
                                         .hasAnyRole("USER", "ADMIN")
                                         .requestMatchers(HttpMethod.GET, "/api/v1/me")
                                         .hasAnyRole("USER", "ADMIN")
