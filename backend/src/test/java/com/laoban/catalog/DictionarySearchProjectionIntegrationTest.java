@@ -668,74 +668,123 @@ WHERE NOT (dictionary_search_grams(value) @> dictionary_search_query_grams(value
 
     private static void verifyIndexOutbox(JdbcTemplate jdbc, DriverManagerDataSource source) {
         var mapper = new ObjectMapper();
-        var outbox = new com.laoban.catalog.infrastructure.search.DictionaryIndexOutbox(jdbc, mapper);
+        var outbox =
+                new com.laoban.catalog.infrastructure.search.DictionaryIndexOutbox(jdbc, mapper);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dictionary_index_outbox", Long.class))
                 .isEqualTo(2L);
         // Activation and enqueue must roll back together, even if the row was absent.
         new TransactionTemplate(new DataSourceTransactionManager(source))
-                .executeWithoutResult(status -> {
-                    jdbc.update("DELETE FROM dictionary_index_outbox WHERE release_id=?", RELEASE_A);
-                    jdbc.update("UPDATE catalog_releases SET status='RETIRED' WHERE id=?", RELEASE_A);
-                    jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?", RELEASE_A);
-                    assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM dictionary_index_outbox WHERE release_id=?",
-                            Long.class, RELEASE_A)).isEqualTo(1L);
-                    status.setRollbackOnly();
-                });
+                .executeWithoutResult(
+                        status -> {
+                            jdbc.update(
+                                    "DELETE FROM dictionary_index_outbox WHERE release_id=?",
+                                    RELEASE_A);
+                            jdbc.update(
+                                    "UPDATE catalog_releases SET status='RETIRED' WHERE id=?",
+                                    RELEASE_A);
+                            jdbc.update(
+                                    "UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?",
+                                    RELEASE_A);
+                            assertThat(
+                                            jdbc.queryForObject(
+                                                    "SELECT count(*) FROM dictionary_index_outbox"
+                                                        + " WHERE release_id=?",
+                                                    Long.class,
+                                                    RELEASE_A))
+                                    .isEqualTo(1L);
+                            status.setRollbackOnly();
+                        });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dictionary_index_outbox", Long.class))
                 .isEqualTo(2L);
         var first = outbox.claim().orElseThrow();
         var second = outbox.claim().orElseThrow();
         assertThat(first.release()).isNotEqualTo(second.release());
         assertThat(outbox.claim()).isEmpty();
-        assertThat(outbox.page(first, null)).hasSize((int)(first.words()+first.characters()));
-        jdbc.update("UPDATE dictionary_index_outbox SET lease_until=now()-interval '1 second' WHERE release_id=?",
+        assertThat(outbox.page(first, null)).hasSize((int) (first.words() + first.characters()));
+        jdbc.update(
+                "UPDATE dictionary_index_outbox SET lease_until=now()-interval '1 second' WHERE"
+                    + " release_id=?",
                 first.release());
         var retry = outbox.claim().orElseThrow();
         assertThat(retry.release()).isEqualTo(first.release());
         assertThat(retry.token()).isNotEqualTo(first.token());
-        assertThat(outbox.complete(first,"stale",first.words()+first.characters(),DIGEST)).isFalse();
-        outbox.fail(first,"STALE");
+        assertThat(outbox.complete(first, "stale", first.words() + first.characters(), DIGEST))
+                .isFalse();
+        outbox.fail(first, "STALE");
         assertThat(outbox.eligible(retry)).isTrue();
-        outbox.fail(retry,"TEST_RETRY");
-        outbox.fail(second,"TEST_RETRY");
+        outbox.fail(retry, "TEST_RETRY");
+        outbox.fail(second, "TEST_RETRY");
         assertThat(outbox.claim()).isEmpty();
-        jdbc.update("UPDATE dictionary_index_outbox SET attempts=5,state='DEAD' WHERE release_id=?",first.release());
-        assertThat(jdbc.queryForObject("SELECT replay_dictionary_index(?)",Boolean.class,first.release()))
+        jdbc.update(
+                "UPDATE dictionary_index_outbox SET attempts=5,state='DEAD' WHERE release_id=?",
+                first.release());
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT replay_dictionary_index(?)",
+                                Boolean.class,
+                                first.release()))
                 .isTrue();
-        assertThat(jdbc.queryForObject("SELECT replay_dictionary_index(?)",Boolean.class,first.release()))
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT replay_dictionary_index(?)",
+                                Boolean.class,
+                                first.release()))
                 .isFalse();
         jdbc.update("UPDATE dictionary_index_outbox SET available_at=now() WHERE state='PENDING'");
         if (Boolean.getBoolean("r0712.live")) {
-            var worker = new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
-                    outbox,mapper,"http://127.0.0.1:19210","");
-            var unavailable = new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
-                    outbox,mapper,"http://127.0.0.1:1","");
+            var worker =
+                    new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
+                            outbox, mapper, "http://127.0.0.1:19210", "");
+            var unavailable =
+                    new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
+                            outbox, mapper, "http://127.0.0.1:1", "");
             unavailable.poll();
-            assertThat(jdbc.queryForObject(
-                    "SELECT count(*) FROM dictionary_index_outbox WHERE state='PENDING' AND last_error='INDEX_BUILD_FAILED'",
-                    Long.class)).isEqualTo(1L);
-            jdbc.update("UPDATE dictionary_index_outbox SET available_at=now() WHERE state='PENDING'");
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM dictionary_index_outbox WHERE"
+                                        + " state='PENDING' AND last_error='INDEX_BUILD_FAILED'",
+                                    Long.class))
+                    .isEqualTo(1L);
+            jdbc.update(
+                    "UPDATE dictionary_index_outbox SET available_at=now() WHERE state='PENDING'");
             worker.poll();
             worker.poll();
-            assertThat(jdbc.queryForObject(
-                    "SELECT count(*) FROM dictionary_index_outbox WHERE state='READY' AND manifest_sha256 IS NOT NULL",
-                    Long.class)).isEqualTo(2L);
-            assertThat(jdbc.queryForObject(
-                    "SELECT sum(document_count) FROM dictionary_index_outbox",Long.class))
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM dictionary_index_outbox WHERE"
+                                        + " state='READY' AND manifest_sha256 IS NOT NULL",
+                                    Long.class))
+                    .isEqualTo(2L);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT sum(document_count) FROM dictionary_index_outbox",
+                                    Long.class))
                     .isEqualTo(6L);
-            String previous = jdbc.queryForObject(
-                    "SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",String.class,RELEASE_A);
-            assertThat(jdbc.queryForObject("SELECT rebuild_dictionary_index(?)",Boolean.class,RELEASE_A))
+            String previous =
+                    jdbc.queryForObject(
+                            "SELECT index_name FROM dictionary_index_outbox WHERE release_id=?",
+                            String.class,
+                            RELEASE_A);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT rebuild_dictionary_index(?)", Boolean.class, RELEASE_A))
                     .isTrue();
-            assertThat(jdbc.queryForObject(
-                    "SELECT state FROM dictionary_index_outbox WHERE release_id=?",String.class,RELEASE_A))
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT state FROM dictionary_index_outbox WHERE release_id=?",
+                                    String.class,
+                                    RELEASE_A))
                     .isEqualTo("PENDING");
             worker.poll();
-            assertThat(jdbc.queryForObject(
-                    "SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND state='READY'",
-                    String.class,RELEASE_A)).isNotEqualTo(previous);
-            System.out.println("R0712_LIVE verified two sealed generations, outage retry and reindex");
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT index_name FROM dictionary_index_outbox WHERE"
+                                        + " release_id=? AND state='READY'",
+                                    String.class,
+                                    RELEASE_A))
+                    .isNotEqualTo(previous);
+            System.out.println(
+                    "R0712_LIVE verified two sealed generations, outage retry and reindex");
             com.laoban.catalog.infrastructure.persistence.ElasticsearchRankedSearchTest.verifyLive(
                     jdbc, mapper, RELEASE_A, RELEASE_B, TOPIC_A);
         }

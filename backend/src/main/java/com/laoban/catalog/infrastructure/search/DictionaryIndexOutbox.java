@@ -24,27 +24,49 @@ public class DictionaryIndexOutbox {
     }
 
     public record Claim(
-            UUID release, String digest, UUID token, int attempts, UUID level,
-            long words, long characters, long keys) {}
+            UUID release,
+            String digest,
+            UUID token,
+            int attempts,
+            UUID level,
+            long words,
+            long characters,
+            long keys) {}
 
     public record Ready(UUID release, String digest, String index, long count, String checksum) {}
 
     public List<Ready> readyBatch(UUID after) {
-        return jdbc.query("""
+        return jdbc.query(
+                """
 SELECT o.release_id,o.content_digest,o.index_name,o.document_count,o.manifest_sha256
 FROM dictionary_index_outbox o JOIN visible_catalog_levels v ON v.release_id=o.release_id
 WHERE o.state='READY' AND (?::uuid IS NULL OR o.release_id>?)
 ORDER BY o.release_id LIMIT 10
-""",(r,i)->new Ready(r.getObject("release_id",UUID.class),r.getString("content_digest"),
-                r.getString("index_name"),r.getLong("document_count"),r.getString("manifest_sha256")),after,after);
+""",
+                (r, i) ->
+                        new Ready(
+                                r.getObject("release_id", UUID.class),
+                                r.getString("content_digest"),
+                                r.getString("index_name"),
+                                r.getLong("document_count"),
+                                r.getString("manifest_sha256")),
+                after,
+                after);
     }
 
-    public boolean invalidate(Ready ready,String reason) {
-        return jdbc.update("""
+    public boolean invalidate(Ready ready, String reason) {
+        return jdbc.update(
+                        """
 UPDATE dictionary_index_outbox SET state='PENDING',attempts=0,available_at=clock_timestamp(),
  index_name=NULL,document_count=NULL,manifest_sha256=NULL,last_error=?
 WHERE release_id=? AND content_digest=? AND state='READY' AND index_name=? AND manifest_sha256=?
-""",reason,ready.release(),ready.digest(),ready.index(),ready.checksum())==1;
+""",
+                        reason,
+                        ready.release(),
+                        ready.digest(),
+                        ready.index(),
+                        ready.checksum())
+                == 1;
     }
 
     public record Cursor(String type, UUID entity) {}
@@ -53,11 +75,14 @@ WHERE release_id=? AND content_digest=? AND state='READY' AND index_name=? AND m
 
     public Optional<Claim> claim() {
         // A crash on the final attempt goes to DEAD instead of remaining RUNNING forever.
-        jdbc.update("""
+        jdbc.update(
+                """
 UPDATE dictionary_index_outbox SET state='DEAD',lease_token=NULL,lease_until=NULL,last_error='LEASE_EXPIRED'
 WHERE state='RUNNING' AND lease_until<=clock_timestamp() AND attempts=5
 """);
-        return jdbc.query("""
+        return jdbc
+                .query(
+                        """
 WITH candidate AS (
  SELECT o.release_id FROM dictionary_index_outbox o
  JOIN visible_catalog_levels v ON v.release_id=o.release_id
@@ -73,45 +98,74 @@ SELECT c.*,r.level_id,p.word_count,p.character_count,p.key_count FROM claimed c
 JOIN catalog_releases r ON r.id=c.release_id
 JOIN dictionary_search_projections p ON p.release_id=c.release_id
  AND p.content_digest=c.content_digest AND p.normalizer_version=2
-""", (r,i) -> new Claim(r.getObject("release_id",UUID.class),r.getString("content_digest"),
-                r.getObject("lease_token",UUID.class),r.getInt("attempts"),
-                r.getObject("level_id",UUID.class),r.getLong("word_count"),
-                r.getLong("character_count"),r.getLong("key_count")), UUID.randomUUID())
-                .stream().findFirst();
+""",
+                        (r, i) ->
+                                new Claim(
+                                        r.getObject("release_id", UUID.class),
+                                        r.getString("content_digest"),
+                                        r.getObject("lease_token", UUID.class),
+                                        r.getInt("attempts"),
+                                        r.getObject("level_id", UUID.class),
+                                        r.getLong("word_count"),
+                                        r.getLong("character_count"),
+                                        r.getLong("key_count")),
+                        UUID.randomUUID())
+                .stream()
+                .findFirst();
     }
 
     public boolean eligible(Claim c) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
 SELECT EXISTS(SELECT 1 FROM dictionary_index_outbox o
  JOIN visible_catalog_levels v ON v.release_id=o.release_id
  WHERE o.release_id=? AND o.content_digest=? AND o.state='RUNNING'
  AND o.lease_token=? AND o.lease_until>clock_timestamp())
-""",Boolean.class,c.release(),c.digest(),c.token()));
+""",
+                        Boolean.class,
+                        c.release(),
+                        c.digest(),
+                        c.token()));
     }
 
     public boolean complete(Claim c, String index, long count, String checksum) {
-        if (count != c.words()+c.characters()) throw new IllegalArgumentException("Count mismatch");
-        return jdbc.update("""
+        if (count != c.words() + c.characters())
+            throw new IllegalArgumentException("Count mismatch");
+        return jdbc.update(
+                        """
 UPDATE dictionary_index_outbox o SET state='READY',index_name=?,document_count=?,manifest_sha256=?,
  lease_token=NULL,lease_until=NULL,last_error=NULL
 WHERE release_id=? AND content_digest=? AND state='RUNNING' AND lease_token=?
  AND lease_until>clock_timestamp()
  AND EXISTS(SELECT 1 FROM visible_catalog_levels v WHERE v.release_id=o.release_id)
-""",index,count,checksum,c.release(),c.digest(),c.token())==1;
+""",
+                        index,
+                        count,
+                        checksum,
+                        c.release(),
+                        c.digest(),
+                        c.token())
+                == 1;
     }
 
     public void fail(Claim c, String reason) {
-        jdbc.update("""
+        jdbc.update(
+                """
 UPDATE dictionary_index_outbox SET state=CASE WHEN attempts>=5 THEN 'DEAD' ELSE 'PENDING' END,
  available_at=clock_timestamp()+make_interval(secs=>30*attempts*attempts),
  lease_token=NULL,lease_until=NULL,last_error=?
 WHERE release_id=? AND state='RUNNING' AND lease_token=? AND lease_until>clock_timestamp()
-""",reason,c.release(),c.token());
+""",
+                reason,
+                c.release(),
+                c.token());
     }
 
     /** Export from the sealed, finalized V2 projection, not live editable content. */
     public List<Row> page(Claim c, Cursor after) {
-        return jdbc.query("""
+        return jdbc.query(
+                """
 WITH batch AS (
  SELECT k.entity_type,k.entity_id,k.revision_no,
  jsonb_agg(jsonb_build_array(k.channel,k.key_value) ORDER BY k.key_no) AS keys
@@ -129,20 +183,36 @@ SELECT b.*,coalesce((
  WHERE l.word_id=w.word_id AND l.revision_no=w.revision_no AND l.character_id=b.entity_id
  AND l.character_revision_no=b.revision_no)))
 ),'[]'::jsonb) AS topics FROM batch b ORDER BY b.entity_type,b.entity_id
-""",(r,i)->{
-            try {
-                var keys=new java.util.ArrayList<SearchKey>();
-                for(var k:json.readTree(r.getString("keys"))) keys.add(new SearchKey(k.get(0).asText(),k.get(1).asText()));
-                var topics=new java.util.ArrayList<UUID>();
-                for(var t:json.readTree(r.getString("topics"))) topics.add(UUID.fromString(t.asText()));
-                String type=r.getString("entity_type");
-                UUID entity=r.getObject("entity_id",UUID.class);
-                return new Row(DictionaryIndexDocument.create(c.release(),c.digest(),c.level(),
-                        EntityType.valueOf(type),entity,r.getInt("revision_no"),topics,keys),
-                        new Cursor(type,entity),keys.size());
-            } catch (java.io.IOException e) {
-                throw new IllegalStateException("Invalid sealed projection",e);
-            }
-        },c.release(),after==null?"":after.type(),after==null?new UUID(0,0):after.entity(),c.release());
+""",
+                (r, i) -> {
+                    try {
+                        var keys = new java.util.ArrayList<SearchKey>();
+                        for (var k : json.readTree(r.getString("keys")))
+                            keys.add(new SearchKey(k.get(0).asText(), k.get(1).asText()));
+                        var topics = new java.util.ArrayList<UUID>();
+                        for (var t : json.readTree(r.getString("topics")))
+                            topics.add(UUID.fromString(t.asText()));
+                        String type = r.getString("entity_type");
+                        UUID entity = r.getObject("entity_id", UUID.class);
+                        return new Row(
+                                DictionaryIndexDocument.create(
+                                        c.release(),
+                                        c.digest(),
+                                        c.level(),
+                                        EntityType.valueOf(type),
+                                        entity,
+                                        r.getInt("revision_no"),
+                                        topics,
+                                        keys),
+                                new Cursor(type, entity),
+                                keys.size());
+                    } catch (java.io.IOException e) {
+                        throw new IllegalStateException("Invalid sealed projection", e);
+                    }
+                },
+                c.release(),
+                after == null ? "" : after.type(),
+                after == null ? new UUID(0, 0) : after.entity(),
+                c.release());
     }
 }

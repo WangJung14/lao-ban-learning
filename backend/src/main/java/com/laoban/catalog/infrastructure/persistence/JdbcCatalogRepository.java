@@ -39,14 +39,15 @@ public class JdbcCatalogRepository implements CatalogRepository {
     private final JdbcDictionaryRepository router;
 
     @Autowired
-    public JdbcCatalogRepository(JdbcTemplate jdbc, ObjectMapper json, JdbcDictionaryRepository router) {
+    public JdbcCatalogRepository(
+            JdbcTemplate jdbc, ObjectMapper json, JdbcDictionaryRepository router) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.router = router;
     }
 
     public JdbcCatalogRepository(JdbcTemplate jdbc, ObjectMapper json) {
-        this(jdbc,json,new JdbcDictionaryRepository(jdbc,json));
+        this(jdbc, json, new JdbcDictionaryRepository(jdbc, json));
     }
 
     public JdbcCatalogRepository(JdbcTemplate jdbc) {
@@ -108,34 +109,35 @@ WHERE t.level_id=? GROUP BY t.id,t.level_id,t.release_id,t.name,t.sort_order ORD
     public Page words(CatalogSearch q) {
         if (q.keyword().isBlank()) return router.sql(() -> browseWords(q));
         var rows = router.ranked(q, "WORD");
-        return new Page(rows.items().stream().map(Hit::word).toList(),q.page(),q.size(),rows.total(),
-                (rows.total()+q.size()-1L)/q.size());
+        return new Page(
+                rows.items().stream().map(Hit::word).toList(),
+                q.page(),
+                q.size(),
+                rows.total(),
+                (rows.total() + q.size() - 1L) / q.size());
     }
 
     private Page browseWords(CatalogSearch q) {
-            support.requireScope(q.releaseId());
-            var f = support.filter(q, false);
-            long total =
-                    Objects.requireNonNull(
-                            jdbc.queryForObject(
-                                    "SELECT count(DISTINCT p.word_id) FROM visible_catalog_words p"
-                                            + f.sql(),
-                                    Long.class,
-                                    f.args().toArray()));
-            var rows =
-                    jdbc.query(
-                            "SELECT DISTINCT ON (p.word_id) p.*,v.version AS release_version FROM"
-                                    + " visible_catalog_words p JOIN visible_catalog_levels v ON"
-                                    + " v.release_id=p.release_id"
-                                    + f.sql()
-                                    + " ORDER BY p.word_id,p.level_order,p.level_id LIMIT ? OFFSET"
-                                    + " ?",
-                            (r, i) -> word(r),
-                            append(
-                                    new ArrayList<>(f.args()),
-                                    q.size(),
-                                    (long) q.page() * q.size()));
-            return new Page(rows, q.page(), q.size(), total, (total + q.size() - 1) / q.size());
+        support.requireScope(q.releaseId());
+        var f = support.filter(q, false);
+        long total =
+                Objects.requireNonNull(
+                        jdbc.queryForObject(
+                                "SELECT count(DISTINCT p.word_id) FROM visible_catalog_words p"
+                                        + f.sql(),
+                                Long.class,
+                                f.args().toArray()));
+        var rows =
+                jdbc.query(
+                        "SELECT DISTINCT ON (p.word_id) p.*,v.version AS release_version FROM"
+                                + " visible_catalog_words p JOIN visible_catalog_levels v ON"
+                                + " v.release_id=p.release_id"
+                                + f.sql()
+                                + " ORDER BY p.word_id,p.level_order,p.level_id LIMIT ? OFFSET"
+                                + " ?",
+                        (r, i) -> word(r),
+                        append(new ArrayList<>(f.args()), q.size(), (long) q.page() * q.size()));
+        return new Page(rows, q.page(), q.size(), total, (total + q.size() - 1) / q.size());
     }
 
     private record WordBase(

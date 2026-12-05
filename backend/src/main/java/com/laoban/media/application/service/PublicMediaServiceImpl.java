@@ -55,7 +55,8 @@ public class PublicMediaServiceImpl implements PublicMediaService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
-        // Fresh eligibility query after I/O; normal HTTP path holds no JDBC transaction during storage read.
+        // Fresh eligibility query after I/O; normal HTTP path holds no JDBC transaction during
+        // storage read.
         if (!repository.eligible(id).filter(object::equals).isPresent()) throw missing();
         return new Content(bytes, object.key().format(), object.key().sha256());
     }

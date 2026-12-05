@@ -166,7 +166,9 @@ public class SecurityConfiguration {
                                         .permitAll()
                                         .requestMatchers(HttpMethod.POST, PRIVATE_AUTH)
                                         .hasAnyRole("USER", "ADMIN")
-                                        .requestMatchers(HttpMethod.GET, "/api/v1/offline/levels/*/package",
+                                        .requestMatchers(
+                                                HttpMethod.GET,
+                                                "/api/v1/offline/levels/*/package",
                                                 "/api/v1/offline/packages/*/content")
                                         .hasAnyRole("USER", "ADMIN")
                                         .requestMatchers(HttpMethod.GET, "/api/v1/me")

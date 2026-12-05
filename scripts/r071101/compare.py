@@ -1,4 +1,5 @@
 """R07.11.01 controlled experiment, not production search code."""
+
 import argparse
 import importlib
 import copy
@@ -9,7 +10,6 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
-import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,7 +24,11 @@ DECOYS = ["decoy-" + k for k in ("schema", "rank_version", "normalizer", "level"
 
 
 def mapping_variant(variant):
-    m = json.loads(Path(__file__).with_name("dictionary-with-cjk-baseline.json").read_text(encoding="utf-8"))
+    m = json.loads(
+        Path(__file__)
+        .with_name("dictionary-with-cjk-baseline.json")
+        .read_text(encoding="utf-8")
+    )
     props = m["mappings"]["properties"]
     if variant in ("no_cjk", "native_prefix", "keyword_only"):
         for ch in ("HANZI_SIMPLIFIED", "HANZI_TRADITIONAL"):
@@ -44,44 +48,72 @@ def query_variant(case, offset, size, variant, diagnostic=None):
         if "dis_max" in ranked:
             clauses = []
             for ch, needle, (exact, prefix, contains, tie) in zip(
-                    spike.CHANNELS, case["keys"], spike.WEIGHTS, strict=True):
+                spike.CHANNELS, case["keys"], spike.WEIGHTS, strict=True
+            ):
                 if not needle:
                     continue
-                tests = [(exact, {"term": {ch: needle}}),
-                         (prefix, {"prefix": {ch: {"value": needle}}})]
+                tests = [
+                    (exact, {"term": {ch: needle}}),
+                    (prefix, {"prefix": {ch: {"value": needle}}}),
+                ]
                 if contains:
                     field = ch if variant == "keyword_only" else ch + "_wc"
-                    tests.append((contains, {"wildcard": {
-                        field: {"value": "*" + spike.escape(needle) + "*"}}}))
-                clauses.extend({"constant_score": {"filter": q, "boost": 2*score+tie}}
-                               for score, q in tests)
+                    tests.append(
+                        (
+                            contains,
+                            {
+                                "wildcard": {
+                                    field: {"value": "*" + spike.escape(needle) + "*"}
+                                }
+                            },
+                        )
+                    )
+                clauses.extend(
+                    {"constant_score": {"filter": q, "boost": 2 * score + tie}}
+                    for score, q in tests
+                )
             ranked["dis_max"]["queries"] = clauses
     if diagnostic:
         # BOTH diagnostic queries exclude the same four known injected decoys.
         # Reduced scope is NEVER a candidate or allowed in runtime.
-        require(variant == "r0711" and diagnostic in ("full", "reduced"), "Invalid diagnostic")
+        require(
+            variant == "r0711" and diagnostic in ("full", "reduced"),
+            "Invalid diagnostic",
+        )
         q = b["query"]["bool"]
         q["must_not"] = [{"ids": {"values": DECOYS}}]
         if diagnostic == "reduced":
-            q["filter"] = [f for f in q["filter"]
-                           if not set(f["term"]) & {"schema", "rank_version", "level"}]
+            q["filter"] = [
+                f
+                for f in q["filter"]
+                if not set(f["term"]) & {"schema", "rank_version", "level"}
+            ]
     return b
 
 
 def checker(variant, diagnostic=None):
     if variant == "r0710":
         return spike.check_search
-    return functools.partial(verify.check, body_builder=functools.partial(
-        query_variant, variant=variant, diagnostic=diagnostic))
+    return functools.partial(
+        verify.check,
+        body_builder=functools.partial(
+            query_variant, variant=variant, diagnostic=diagnostic
+        ),
+    )
 
 
 def profile(index, case, offset, variant, diagnostic=None):
     b = query_variant(case, offset, 20, variant, diagnostic)
     b["profile"] = True
-    result = request("POST", "/" + index + "/_search?allow_partial_search_results=false", b)
-    require(not result["timed_out"] and result["_shards"]["failed"] == 0
-            and result["hits"]["total"] == {"value": len(case["hits"]), "relation": "eq"},
-            "Profile query incomplete")
+    result = request(
+        "POST", "/" + index + "/_search?allow_partial_search_results=false", b
+    )
+    require(
+        not result["timed_out"]
+        and result["_shards"]["failed"] == 0
+        and result["hits"]["total"] == {"value": len(case["hits"]), "relation": "eq"},
+        "Profile query incomplete",
+    )
     return {"tookMs": result["took"], "profile": result["profile"]}
 
 
@@ -95,8 +127,15 @@ def parity(index, cases, check):
     count = 0
     for case in cases.values():
         total = len(case["hits"])
-        for offset in sorted({0, 20, min(9980, max(0,total-20)),
-                              min(9980,total//2), min(9980,total+20)}):
+        for offset in sorted(
+            {
+                0,
+                20,
+                min(9980, max(0, total - 20)),
+                min(9980, total // 2),
+                min(9980, total + 20),
+            }
+        ):
             check(index, case, offset, 20)
             count += 1
     try:
@@ -127,8 +166,13 @@ def build(index, variant, raw, wire):
 
 def run_variant(variant, round_no, raw, wire, cases, seconds, report):
     index = "r071101-" + uuid.uuid4().hex
-    entry = {"variant": variant, "round": round_no, "measurements": [],
-             "profiles": {}, "metadataDiagnostics": []}
+    entry = {
+        "variant": variant,
+        "round": round_no,
+        "measurements": [],
+        "profiles": {},
+        "metadataDiagnostics": [],
+    }
     report["runs"].append(entry)
     try:
         entry["buildSeconds"] = build(index, variant, raw, wire)
@@ -138,21 +182,31 @@ def run_variant(variant, round_no, raw, wire, cases, seconds, report):
             if variant == "keyword_only":
                 for ch in spike.CHANNELS:
                     source["source"].pop(ch + "_wc")
-            entry["mappingChecks"] = verify.analyzer_checks(index, source,
-                                                             cjk_fields=variant == "r0711")
+            entry["mappingChecks"] = verify.analyzer_checks(
+                index, source, cjk_fields=variant == "r0711"
+            )
         entry["parityChecks"] = parity(index, cases, check)
         # Capture actual segment/store stats; no forced merge, same refresh policy.
-        stats = request("GET", "/" + index + "/_stats/store,segments,docs")["_all"]["primaries"]
+        stats = request("GET", "/" + index + "/_stats/store,segments,docs")["_all"][
+            "primaries"
+        ]
         entry["indexBytes"] = stats["store"]["size_in_bytes"]
         entry["segments"] = stats["segments"]["count"]
         entry["documents"] = stats["docs"]["count"]
         order = SCENARIOS if round_no == 1 else tuple(reversed(SCENARIOS))
         for name in order:
             case, offset = scenario(cases, name)
-            row = {"scenario": name, "offset": offset,
-                   **sample(index, case, offset, check, seconds)}
+            row = {
+                "scenario": name,
+                "offset": offset,
+                **sample(index, case, offset, check, seconds),
+            }
             entry["measurements"].append(row)
-            print("R071101_RESULT", json.dumps({"variant": variant, "round": round_no, **row}), flush=True)
+            print(
+                "R071101_RESULT",
+                json.dumps({"variant": variant, "round": round_no, **row}),
+                flush=True,
+            )
         # Profile separately, outside all timed runs; timings are not benchmark measurements.
         for name in ("broad", "single", "deep"):
             case, offset = scenario(cases, name)
@@ -164,14 +218,32 @@ def run_variant(variant, round_no, raw, wire, cases, seconds, report):
                     case, offset = scenario(cases, name)
                     diag = checker(variant, mode)
                     diag(index, case, offset, 20)
-                    row = {"mode": mode, "scenario": name, "offset": offset,
-                           **sample(index, case, offset, diag, seconds)}
+                    row = {
+                        "mode": mode,
+                        "scenario": name,
+                        "offset": offset,
+                        **sample(index, case, offset, diag, seconds),
+                    }
                     entry["metadataDiagnostics"].append(row)
                     entry["profiles"]["diagnostic-" + mode + "-" + name] = profile(
-                        index, case, offset, variant, mode)
-                    print("R071101_METADATA", json.dumps({"round": round_no, **row}), flush=True)
-        print("R071101_VARIANT", json.dumps({k:v for k,v in entry.items()
-              if k not in ("measurements", "profiles", "metadataDiagnostics")}), flush=True)
+                        index, case, offset, variant, mode
+                    )
+                    print(
+                        "R071101_METADATA",
+                        json.dumps({"round": round_no, **row}),
+                        flush=True,
+                    )
+        print(
+            "R071101_VARIANT",
+            json.dumps(
+                {
+                    k: v
+                    for k, v in entry.items()
+                    if k not in ("measurements", "profiles", "metadataDiagnostics")
+                }
+            ),
+            flush=True,
+        )
     finally:
         request("DELETE", "/" + index)
 
@@ -182,17 +254,32 @@ def evaluate(report):
     eligible = []
     for variant in VARIANTS[1:]:
         entries = [e for e in report["runs"] if e["variant"] == variant]
-        if len(entries) == 2 and {e["round"] for e in entries} == {1, 2} and all(
+        if (
+            len(entries) == 2
+            and {e["round"] for e in entries} == {1, 2}
+            and all(
                 len(e["measurements"]) == len(SCENARIOS)
                 and {r["scenario"] for r in e["measurements"]} == set(SCENARIOS)
-                and e.get("parityChecks", 0) > 0 and e.get("mappingChecks") == 10
-                and all(r["candidate"] and r["errors"] == 0 and r["successes"] >= 100
-                        and r["p95Ms"] is not None and r["p95Ms"] <= 200
-                        for r in e["measurements"]) for e in entries):
+                and e.get("parityChecks", 0) > 0
+                and e.get("mappingChecks") == 10
+                and all(
+                    r["candidate"]
+                    and r["errors"] == 0
+                    and r["successes"] >= 100
+                    and r["p95Ms"] is not None
+                    and r["p95Ms"] <= 200
+                    for r in e["measurements"]
+                )
+                for e in entries
+            )
+        ):
             eligible.append(variant)
-    return {"eligibleScreeningVariants": eligible,
-            "verdict": "CANDIDATE_ONLY" if eligible else "NO_SCREENING_CANDIDATE",
-            "mergeVerdict": "HOLD", "adoption": "REVIEW_REQUIRED"}
+    return {
+        "eligibleScreeningVariants": eligible,
+        "verdict": "CANDIDATE_ONLY" if eligible else "NO_SCREENING_CANDIDATE",
+        "mergeVerdict": "HOLD",
+        "adoption": "REVIEW_REQUIRED",
+    }
 
 
 def main():
@@ -203,22 +290,39 @@ def main():
     args = p.parse_args()
     require(not args.output.exists(), "Refusing to overwrite evidence")
     info = request("GET", "/")
-    require(info["cluster_name"] == "laoban-r0710-spike" and info["version"]["number"] == "8.19.26",
-            "Unexpected cluster")
+    require(
+        info["cluster_name"] == "laoban-r0710-spike"
+        and info["version"]["number"] == "8.19.26",
+        "Unexpected cluster",
+    )
     raw, cases, fixture_sha = spike.fixture(args.words)
     wire = verify.wire_documents(raw)
-    report = {"sourceSha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT,
-              text=True).strip(), "fixtureSha256": fixture_sha, "datasetWords": args.words,
-              "mode": "SAME_RUNNER_SEQUENTIAL_SCREENING", "workers": 20, "seconds": args.seconds,
-              "esVersion": info["version"]["number"], "host": platform.platform(),
-              "logicalCpuCount": os.cpu_count(), "runs": [], "mergeVerdict": "HOLD",
-              "verdict": "INCOMPLETE"}
+    report = {
+        "sourceSha": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip(),
+        "fixtureSha256": fixture_sha,
+        "datasetWords": args.words,
+        "mode": "SAME_RUNNER_SEQUENTIAL_SCREENING",
+        "workers": 20,
+        "seconds": args.seconds,
+        "esVersion": info["version"]["number"],
+        "host": platform.platform(),
+        "logicalCpuCount": os.cpu_count(),
+        "runs": [],
+        "mergeVerdict": "HOLD",
+        "verdict": "INCOMPLETE",
+    }
     try:
         for round_no, order in enumerate((VARIANTS, tuple(reversed(VARIANTS))), 1):
             for variant in order:
                 run_variant(variant, round_no, raw, wire, cases, args.seconds, report)
         report.update(evaluate(report))
-        print("R071101_GATE", json.dumps({k:v for k,v in report.items() if k != "runs"}), flush=True)
+        print(
+            "R071101_GATE",
+            json.dumps({k: v for k, v in report.items() if k != "runs"}),
+            flush=True,
+        )
     finally:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("x", encoding="utf-8") as f:

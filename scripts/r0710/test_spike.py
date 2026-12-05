@@ -4,7 +4,11 @@ from spike import CHANNELS, DIGEST, escape, mapping, query_body
 
 class SpikeQueryTest(unittest.TestCase):
     def case(self, value):
-        return {"type": "WORD", "topic": "t1", "keys": [value, value, value, value, value]}
+        return {
+            "type": "WORD",
+            "topic": "t1",
+            "keys": [value, value, value, value, value],
+        }
 
     def test_scope_and_max_rank(self):
         body = query_body(self.case("a"), 0, 20)
@@ -18,13 +22,20 @@ class SpikeQueryTest(unittest.TestCase):
         self.assertEqual(0, dismax["tie_breaker"])
         self.assertEqual(14, len(dismax["queries"]))
         self.assertEqual(2001, dismax["queries"][0]["constant_score"]["boost"])
-        self.assertEqual([{"_score": "desc"}, {"type": "desc"}, {"entity": "asc"}], body["sort"])
+        self.assertEqual(
+            [{"_score": "desc"}, {"type": "desc"}, {"entity": "asc"}], body["sort"]
+        )
 
     def test_escaped_literal(self):
         self.assertEqual(r"\*\?\\", escape("*?\\"))
         body = query_body(self.case("*?\\"), 0, 20)
         clause = body["query"]["bool"]["must"][0]["dis_max"]["queries"][1]
-        self.assertEqual(r"\*\?\\*", clause["constant_score"]["filter"]["wildcard"]["HANZI_SIMPLIFIED_wc"]["value"])
+        self.assertEqual(
+            r"\*\?\\*",
+            clause["constant_score"]["filter"]["wildcard"]["HANZI_SIMPLIFIED_wc"][
+                "value"
+            ],
+        )
 
     def test_no_tone_contains(self):
         body = query_body(self.case("ma"), 0, 20)

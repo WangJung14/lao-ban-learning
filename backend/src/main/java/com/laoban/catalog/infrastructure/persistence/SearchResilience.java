@@ -39,7 +39,9 @@ final class SearchResilience {
         return new Permit(epoch, false);
     }
 
-    /** Neutral completion does not count authorization drift or caller cancellation as ES failure. */
+    /**
+     * Neutral completion does not count authorization drift or caller cancellation as ES failure.
+     */
     synchronized void finish(Permit permit, Boolean success) {
         inFlight--;
         if (permit.epoch() != epoch) return;

@@ -42,8 +42,11 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     private final org.springframework.transaction.support.TransactionTemplate sqlTransaction;
 
     @Autowired
-    public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json,
-            org.springframework.beans.factory.ObjectProvider<ElasticsearchRankedSearch> elasticsearch,
+    public JdbcDictionaryRepository(
+            JdbcTemplate jdbc,
+            ObjectMapper json,
+            org.springframework.beans.factory.ObjectProvider<ElasticsearchRankedSearch>
+                    elasticsearch,
             org.springframework.transaction.PlatformTransactionManager manager) {
         this(jdbc, json, elasticsearch.getIfAvailable(), manager);
     }
@@ -52,21 +55,31 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
         this(jdbc, json, (ElasticsearchRankedSearch) null);
     }
 
-    public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
+    public JdbcDictionaryRepository(
+            JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
         this(jdbc, json, elasticsearch, null);
     }
 
-    private JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch,
+    private JdbcDictionaryRepository(
+            JdbcTemplate jdbc,
+            ObjectMapper json,
+            ElasticsearchRankedSearch elasticsearch,
             org.springframework.transaction.PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.search = new JdbcRankedSearch(jdbc, support);
         this.elasticsearch = elasticsearch;
-        this.sqlTransaction = manager == null ? null : new org.springframework.transaction.support.TransactionTemplate(manager);
+        this.sqlTransaction =
+                manager == null
+                        ? null
+                        : new org.springframework.transaction.support.TransactionTemplate(manager);
         if (sqlTransaction != null) {
             sqlTransaction.setReadOnly(true);
-            sqlTransaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
-            sqlTransaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            sqlTransaction.setIsolationLevel(
+                    org.springframework.transaction.TransactionDefinition
+                            .ISOLATION_REPEATABLE_READ);
+            sqlTransaction.setPropagationBehavior(
+                    org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         }
     }
 
@@ -75,12 +88,17 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     }
 
     <T> T sql(java.util.function.Supplier<T> work) {
-        return sqlTransaction == null ? work.get() : Objects.requireNonNull(sqlTransaction.execute(status -> work.get()));
+        return sqlTransaction == null
+                ? work.get()
+                : Objects.requireNonNull(sqlTransaction.execute(status -> work.get()));
     }
 
     JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {
-        return elasticsearch == null ? sql(() -> search.ranked(q, type))
-                : elasticsearch.trySearch(q, type).orElseGet(() -> sql(() -> search.ranked(q, type)));
+        return elasticsearch == null
+                ? sql(() -> search.ranked(q, type))
+                : elasticsearch
+                        .trySearch(q, type)
+                        .orElseGet(() -> sql(() -> search.ranked(q, type)));
     }
 
     public ResultPage<SearchItem> search(CatalogSearch q, String type) {
@@ -92,31 +110,32 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     public ResultPage<CharacterSummary> characters(CatalogSearch q) {
         if (q.keyword().isBlank()) return sql(() -> browseCharacters(q));
         var rows = ranked(q, "CHARACTER");
-        return ResultPage.of(rows.items().stream().map(Hit::character).toList(), q.page(), q.size(), rows.total());
+        return ResultPage.of(
+                rows.items().stream().map(Hit::character).toList(),
+                q.page(),
+                q.size(),
+                rows.total());
     }
 
     private ResultPage<CharacterSummary> browseCharacters(CatalogSearch q) {
-            support.requireScope(q.releaseId());
-            var f = support.filter(q, true);
-            String from = " FROM visible_catalog_characters p" + f.sql();
-            long total =
-                    Objects.requireNonNull(
-                            jdbc.queryForObject(
-                                    "SELECT count(DISTINCT p.character_id)" + from,
-                                    Long.class,
-                                    f.args().toArray()));
-            var rows =
-                    jdbc.query(
-                            "SELECT DISTINCT ON (p.character_id) p.*"
-                                    + from
-                                    + " ORDER BY p.character_id,p.level_order,p.level_id LIMIT ?"
-                                    + " OFFSET ?",
-                            (r, i) -> support.character(r),
-                            append(
-                                    new ArrayList<>(f.args()),
-                                    q.size(),
-                                    (long) q.page() * q.size()));
-            return ResultPage.of(rows, q.page(), q.size(), total);
+        support.requireScope(q.releaseId());
+        var f = support.filter(q, true);
+        String from = " FROM visible_catalog_characters p" + f.sql();
+        long total =
+                Objects.requireNonNull(
+                        jdbc.queryForObject(
+                                "SELECT count(DISTINCT p.character_id)" + from,
+                                Long.class,
+                                f.args().toArray()));
+        var rows =
+                jdbc.query(
+                        "SELECT DISTINCT ON (p.character_id) p.*"
+                                + from
+                                + " ORDER BY p.character_id,p.level_order,p.level_id LIMIT ?"
+                                + " OFFSET ?",
+                        (r, i) -> support.character(r),
+                        append(new ArrayList<>(f.args()), q.size(), (long) q.page() * q.size()));
+        return ResultPage.of(rows, q.page(), q.size(), total);
     }
 
     private record CharacterBase(CharacterSummary character, String notes) {}
