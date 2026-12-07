@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "designParent": "3ff54287804e431612aed9182f9b586067f4a092",
+  "integrationHead": "5f6b862aa961df7717cbb3747ba3cda89970f56f",
+  "decisions": [
+    {
+      "id": "DEC09-01",
+      "status": "RETAIN_BASELINE",
+      "proposal": "14-day configurable exposure; no change to default; 10/20/36 presets with 20/day pilot only a proposal",
+      "approvalLane": "PO",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-02",
+      "status": "PENDING",
+      "proposal": "One reviewed primary sense and core card per eligible word; fixed 504 denominator, semantic version; no automatic migration",
+      "approvalLane": "PO + content + TL",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-03",
+      "status": "PENDING",
+      "proposal": "M1 four single-select kinds; reviewed closed bundles, learned pool, immediate feedback, first-pass accuracy and scored coverage; zero Quiz→FSRS; choose 2–4 options based on approved reviewed bundles; no unreviewed fallback",
+      "approvalLane": "PO + content + QA",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-04",
+      "status": "DEFER_CANDIDATE",
+      "proposal": "Independent writing remains Should; M1 stroke demo/trace only",
+      "approvalLane": "PO",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-05",
+      "status": "DEFER_CANDIDATE",
+      "proposal": "Notebook optional M1+; no auto enrollment or expansion",
+      "approvalLane": "PO",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-06",
+      "status": "DEFER_CANDIDATE",
+      "proposal": "Guided lessons/units M2 conditional",
+      "approvalLane": "PO",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-07",
+      "status": "PENDING",
+      "proposal": "Evidence-first exposed/learned/reviewed; no mastery percent or prerequisite lock; minimal committed evidence before quiz projection",
+      "approvalLane": "PO + QA",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-08",
+      "status": "PENDING",
+      "proposal": "Separate grant/descriptor/access; 3-day lease pilot proposed, not approved; cap at rights/session/descriptor; fail closed on uncertainty, no erase; choose tolerances and native policy only after evidence",
+      "approvalLane": "PO + security",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-09",
+      "status": "PENDING",
+      "proposal": "Separate M1 companion; Catalog v1 unchanged; existing per-artifact 32 MiB; combined expanded 32 MiB proposed; 500 MiB design ceiling not production approval; V2 framed local candidate",
+      "approvalLane": "PO + TL",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-10",
+      "status": "PENDING",
+      "proposal": "504/300/828 project baseline not certified syllabus; text/media rights and edition independently verified",
+      "approvalLane": "Content + PO",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-11",
+      "status": "PENDING",
+      "proposal": "ts-fsrs 5.4.2 FSRS-6 baseline; .90 retention, steps 1m/10m, relearning 10m proposed; snapshot restore; no auto migration/reschedule",
+      "approvalLane": "PO + TL",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-12",
+      "status": "PENDING",
+      "proposal": "Local protected progress-only export candidate; explicit delete; logout locks; no server sync; key and full event recovery pending",
+      "approvalLane": "PO + security",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-13",
+      "status": "PENDING",
+      "proposal": "Minimal M1 authoring and independent reviewer/audit; no M2 authoring promotion",
+      "approvalLane": "PO + content + TL",
+      "approvalEvidence": null
+    },
+    {
+      "id": "DEC09-14",
+      "status": "RETAIN_BASELINE",
+      "proposal": "Java21 Spring Boot modular monolith/JDBC/Postgres; Expo SQLite local-first; preserve Catalog/Identity v1, no learner-state server APIs",
+      "approvalLane": "Prior architecture; TL",
+      "approvalEvidence": null
+    }
+  ],
+  "gates": [
+    {
+      "id": "D0",
+      "status": "HOLD",
+      "remaining": "PO DEC09 approvals, actual language and security decisions; task authorization is not specific decision approval"
+    },
+    {
+      "id": "D1",
+      "status": "HOLD",
+      "remaining": "Final cross-runtime schema/manifest/OpenAPI negotiation, exact review/digest binding, complete lock graph, explicit signed approval"
+    },
+    {
+      "id": "G-INTEGRATION",
+      "status": "HOLD",
+      "remaining": "Exact 5f6b862 warm PASS and CI 16/16 required, 1 optional skipped; actual HSK1 UAT, cold/mixed/media performance, per-request max SQL, independent QA remain"
+    },
+    {
+      "id": "G-CORE",
+      "status": "HOLD",
+      "remaining": "Real reviewed 504 targets/card, exact revisions/media, rights, real companion and full independent verification"
+    },
+    {
+      "id": "G-QUIZ",
+      "status": "HOLD",
+      "remaining": "Actual language reviewer, 14 erhua and 21 NFC review, 407 inventory attestation, approved senses/options/learned predicate and collision disposition"
+    },
+    {
+      "id": "G-MEM",
+      "status": "HOLD",
+      "remaining": "v5 host PASS with rollback limitations, v6 divergence, FSRS-7 synthetic only; native durable SQLite and policy approval pending"
+    },
+    {
+      "id": "G-SECURITY",
+      "status": "HOLD",
+      "remaining": "Device keys/clock/reboot, signed real issuer, backup key policy and rights, native actual execution and independent security review"
+    },
+    {
+      "id": "G-RECOVERY",
+      "status": "HOLD",
+      "remaining": "Real PostgreSQL/media backup restore and actual learner restore; Windows junction test not run"
+    },
+    {
+      "id": "G-RESOURCE",
+      "status": "HOLD",
+      "remaining": "Real HSK1/10k combined artifact and device memory/CPU/IO, cold and outage production budget"
+    }
+  ],
+  "freeze": "HOLD",
+  "implementation": "HOLD",
+  "merge": "HOLD",
+  "production": "DISABLED"
+}

@@ -1,6 +1,8 @@
+import {createHash} from 'node:crypto';
 import {canonical} from '../cf03/model.mjs';
 import {coreClosure} from '../cf03/closure.mjs';
 import {contextualReading} from './reading.mjs';
+const digest=x=>createHash('sha256').update(canonical(x)).digest('hex');
 const eq=(a,b)=>canonical(a)===canonical(b),pin=x=>x.id+':'+x.revision;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const kinds=['HANZI_TO_MEANING','MEANING_TO_HANZI','HANZI_TO_PINYIN','AUDIO_TO_HANZI'];
@@ -14,6 +16,7 @@ export function finalClosure(c,ctx,inventory,{words=504,characters=300,links=828
   glyphById.set(characterKey,o.hanzi);idByGlyph.set(o.hanzi,characterKey);occ.set(key,o);
  }
  if(glyphById.size!==characters||ctx.words.some(w=>![...w.hanzi].every((h,i)=>occ.has(pin(w)+':'+i)))||new Set(ctx.words.map(w=>w.hanzi)).size!==words)return 'CONTEXT_CLOSURE';
+ if(c.policies.some(p=>p.configDigest!==digest(p.config)||p.weightsDigest!==digest(p.config.weights)))return 'POLICY_DIGEST';
  const validS=s=>Array.isArray(s)&&s.length>0&&s.length<=32&&s.every((x,i)=>exact(x,['base','tone','erhua'])&&inventory.includes(x.base)&&Number.isInteger(x.tone)&&x.tone>=0&&x.tone<=4&&typeof x.erhua==='boolean'&&(!x.erhua||i===s.length-1&&x.base!=='er'));
  for(const r of c.readings){
   const w=wmap.get(pin(r.word));if(!w||!validS(r.syllables))return 'READING_PROFILE';

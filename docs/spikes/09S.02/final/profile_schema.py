@@ -1,5 +1,4 @@
 """Derive an isolated V2 research schema, never overwrite the CF03 wire schema."""
-import copy
 import json
 from pathlib import Path
 from jsonschema import Draft202012Validator
@@ -24,8 +23,17 @@ def schema():
     d["CoreDefinitions"]["properties"]["templates"]["maxItems"]=8192
     d["CoreDefinitions"]["properties"]["compatibility"]["maxItems"]=4096
     d["ContextWord"]={"type":"object","required":["id","revision","hanzi"],"additionalProperties":False,"properties":{"id":{"$ref":"#/$defs/Id"},"revision":{"$ref":"#/$defs/Revision"},"hanzi":{"type":"string","minLength":1,"maxLength":64}}}
-    d["TrustContext"]={"type":"object","required":["dependency","kinds","words","occurrences","assets","attestations"],"additionalProperties":False,"properties":{"dependency":{"$ref":"#/$defs/CatalogDependency"},"kinds":{"type":"array","minItems":4,"maxItems":4,"uniqueItems":True,"items":{"$ref":"#/$defs/Kind"}},"words":{"type":"array","minItems":504,"maxItems":504,"items":{"$ref":"#/$defs/ContextWord"}},"occurrences":{"type":"array","minItems":828,"maxItems":828,"items":{"$ref":"#/$defs/Occurrence"}},"assets":{"type":"array","maxItems":8192,"items":{"$ref":"#/$defs/CatalogAudioTuple"}},"attestations":{"type":"array","maxItems":8192,"items":{"$ref":"#/$defs/MediaBinding"}}}}
+    d["TrustContext"]={"type":"object","required":["dependency","kinds","words","occurrences","assets","attestations"],"additionalProperties":False,"properties":{"dependency":{"$ref":"#/$defs/CatalogDependency"},"kinds":{"type":"array","minItems":4,"maxItems":4,"uniqueItems":True,"items":{"$ref":"#/$defs/Kind"}},"words":{"type":"array","minItems":504,"maxItems":504,"items":{"$ref":"#/$defs/ContextWord"}},"occurrences":{"type":"array","minItems":828,"maxItems":828,"items":{"$ref":"#/$defs/Occurrence"}},"assets":{"type":"array","maxItems":8192,"items":{"$ref":"#/$defs/CatalogAudioTuple"}},"attestations":{"type":"array","maxItems":8192,"items":{"$ref":"#/$defs/AssetRef"}}}}
     # Validate only the two research roots. Other legacy defs are retained for references, not API use.
+    def refs(x):
+        if isinstance(x,dict):
+            if "$ref" in x:
+                ref=x["$ref"]
+                if ref.startswith("#/$defs/") and ref.split("/")[-1] not in d:raise ValueError("Unresolved local reference: "+ref)
+            for y in x.values():refs(y)
+        elif isinstance(x,list):
+            for y in x:refs(y)
+    refs(s)
     Draft202012Validator.check_schema(s)
     return s
 def validator(s,kind):return Draft202012Validator({"$defs":s["$defs"],"$ref":"#/$defs/"+kind})
