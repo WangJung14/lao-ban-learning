@@ -1,3 +1,4 @@
+import {coreClosure} from './closure.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -21,4 +22,5 @@ const reading={word:{id:'w',revision:1},ref:{id:'r',revision:2},role:'LEXICAL',c
 const cfg=read('scheduler-config.json').config;const digest=createHash('sha256').update(canonical(cfg)).digest('hex');const weightsDigest=createHash('sha256').update(canonical(cfg.weights)).digest('hex');
 assert.equal(cfg.weights.length,21);assert.equal(canonical({b:1,a:'汉'}),'{"a":"汉","b":1}');assert.throws(()=>canonical({a:1.1}),/NUMBER/);assert.throws(()=>canonical({a:'e\\u0301'.replace('\\u0301','\u0301')}),/UNICODE/);assert.notEqual(canonical({a:[1,2]}),canonical({a:[2,1]}));
 const core=read('../contract-vectors.json').fixtures.find(f=>f.name==='core-valid').input;assert.equal(core.templates.length,4);
-console.log(JSON.stringify({status:'PASS',pinyin:vectors.length,inventory:inv.length,configDigest:digest,weightsDigest,scope:'research model only'}));
+const closure=read('closure-vectors.json').cases;for(const f of closure)assert.equal(coreClosure(f.input,f.context,inv),f.expected,f.name);
+console.log(JSON.stringify({closure:closure.length,status:'PASS',pinyin:vectors.length,inventory:inv.length,configDigest:digest,weightsDigest,scope:'research model only'}));

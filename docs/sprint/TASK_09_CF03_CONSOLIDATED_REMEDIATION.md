@@ -23,3 +23,6 @@ Parent d1d971b08558cf47a30c8b1d369ea45623cd376d; Task 08/08B integration referen
 
 ## Acceptance matrix
 Run `node docs/spikes/09S.02/cf03/verify.mjs` and `python docs/spikes/09S.02/cf03/verify.py` with jsonschema==4.25.1; CI compares both config hashes. Historical harness is also run. Local authoring V8 evaluated 30/30 Pinyin fixtures; CI pending, no claim of Python/Node runner execution until exact-head evidence. G-CORE/G-QUIZ/G-MEM and D0/D1 remain HOLD; no merge. Follow-up: independent language review, full revised closure, raw/canonical Java/TS/Python parity, actual package/media attestation and integration.
+
+## Revised closure evidence
+Added [closure.mjs](../spikes/09S.02/cf03/closure.mjs) and [closure-vectors.json](../spikes/09S.02/cf03/closure-vectors.json): 23/23 expected results matched in authoring V8, including a complete synthetic four-kind graph and 22 adversarial mutations. Python candidate shape checks and Node closure regression are wired into CI. Attestation rows are synthetic trust inputs, not verified signatures; fixture does not assert licensed content, actual HSK1 coverage or correct linguistic distractors. Full canonicalization and native/Java parity, FSRS parameter approval, real occurrences and authenticated review still pending. No final acceptance claimed.

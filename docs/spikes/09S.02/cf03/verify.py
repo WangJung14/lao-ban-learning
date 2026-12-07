@@ -42,3 +42,7 @@ else:
 # Restricted canonical config: ASCII keys, decimal strings, safe integers; not general JCS.
 encoded = json.dumps(config, ensure_ascii=False, sort_keys=True, separators=(",",":")).encode()
 print(json.dumps({"status":"PASS","inventory":len(inv),"configDigest":hashlib.sha256(encoded).hexdigest(),"weightsDigest":hashlib.sha256(json.dumps(config["weights"],separators=(",",":")).encode()).hexdigest()}))
+
+closure = load("closure-vectors.json")["cases"]
+assert valid("CoreDefinitions", closure[0]["input"])
+assert not valid("CoreDefinitions", next(c["input"] for c in closure if c["name"] == "illegal-base"))
