@@ -79,6 +79,11 @@ if(mode==='prepare'){
  reject('publication revoked',()=>check({trustedPublication:{...trustedPublication,rightsAllowed:false}}),'PUBLICATION_PIN');
  reject('activation mismatch',()=>check({trustedPublication:{...trustedPublication,activationSequence:2}}),'PUBLICATION_PIN');
  reject('stale review set',()=>check({trustedPublication:{...trustedPublication,reviewSetDigest:'f'.repeat(64)}}),'MANIFEST_BINDING');
+ reject('stale validation digest',()=>check({trustedPublication:{...trustedPublication,validationDigest:'f'.repeat(64)}}),'MANIFEST_BINDING');
+ reject('wrong publication policy',()=>check({trustedPublication:{...trustedPublication,policyVersions:{...policyVersions,quiz:'other'}}}),'MANIFEST_BINDING');
+ reject('wrong publication content',()=>check({trustedPublication:{...trustedPublication,contentDigest:'f'.repeat(64)}}),'MANIFEST_BINDING');
+ const revoked=new Map(ring);revoked.set(keyId,{...ring.get(keyId),status:'REVOKED'});reject('revoked key',()=>check({ring:revoked}),'KEY');
+ reject('not yet valid',()=>check({now:9}),'DESCRIPTOR_TIME');
  reject('archive tamper',()=>check({archive:Buffer.concat([archive,Buffer.from('x')])}),'ARTIFACT_BYTES');
  reject('manifest size lie',()=>check({rawDescriptor:resign({...d,companion:{...companion,expandedBytes:bytes+1}})}),'EXPANDED_SIZE');
  const badCatalog={...catalog,expandedBytes:CAP};

@@ -61,7 +61,7 @@ export function validatePublication(c,ctx,binding,ledger,editorId,inventory,poli
  if(!policies(policyPins)||c.readings.some(r=>r.normalizationVersion!==policyPins.normalization)||c.rubrics.some(r=>r.normalizationVersion!==policyPins.normalization)||c.templates.some(t=>t.generatorVersion!==policyPins.generator)||c.policies.some(p=>p.policyVersion!==policyPins.scheduler))fail('POLICY_PIN');
  const expected={purpose:'LEARNING_VALIDATION_V2_CANDIDATE',...binding,contentDigest:draftContentDigest(c,ctx),reviewSetDigest:review.digest,policyVersions:policyPins};
  if(!approval||!exact(approval,['payload','reviewerId','decision','active'])||!id(approval.reviewerId)||approval.reviewerId===editorId||approval.active!==true||approval.decision!=='APPROVED'||!eq(approval.payload,expected))fail('VALIDATION_STALE');
- return {contentDigest:expected.contentDigest,reviewSetDigest:review.digest,validationDigest:digest(approval),reviewCount:review.count};
+ return {contentDigest:expected.contentDigest,reviewSetDigest:review.digest,validationDigest:digest(approval),policyVersions:policyPins,reviewCount:review.count};
 }
 export const manifestKeys=['kind','schemaVersion','packageId','learningReleaseId','contentVersion','dependency','contextDigest','contentDigest','reviewSetDigest','validationDigest','capabilities','minAppVersion','policyVersions','createdAt','frameManifestSha256','entries'];
 export const paths=['manifest.json',...framingNames]; // manifest.json is CF07 inner frame
@@ -107,7 +107,7 @@ export function verifyDistribution({rawDescriptor,ring,now,request,dir,archive,t
  const raw=bounded(dir,'learning-manifest.json',RECORD);
  verifyArtifactBytes(d.companion,archive,raw);
  const m=readCanonical(raw),declared=manifestShape(m);
- if(m.packageId!==d.companion.packageId||m.learningReleaseId!==d.learningReleaseId||!eq(m.dependency,d.dependency)||m.contentDigest!==d.companion.contentDigest||m.contextDigest!==contextDigest(trustedCatalog.context)||m.contentDigest!==trustedPublication.contentDigest||m.reviewSetDigest!==trustedPublication.reviewSetDigest||m.validationDigest!==trustedPublication.validationDigest)fail('MANIFEST_BINDING');
+ if(m.packageId!==d.companion.packageId||m.learningReleaseId!==d.learningReleaseId||!eq(m.dependency,d.dependency)||m.contentDigest!==d.companion.contentDigest||m.contextDigest!==contextDigest(trustedCatalog.context)||m.contentDigest!==trustedPublication.contentDigest||m.reviewSetDigest!==trustedPublication.reviewSetDigest||m.validationDigest!==trustedPublication.validationDigest||!eq(m.policyVersions,trustedPublication.policyVersions))fail('MANIFEST_BINDING');
  negotiate(request,m);
  if(!eq(readdirSync(dir).sort(),['learning-manifest.json',...paths].sort()))fail('ENTRY_SET');
  if(declared+raw.length!==d.companion.expandedBytes)fail('EXPANDED_SIZE');
