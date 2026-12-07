@@ -1,0 +1,4 @@
+// Synthetic policy model only. NOT native or production enforcement.
+import {readFileSync} from 'node:fs';
+function gate(g,c){if(!g.signature||g.env!=="test"||g.purpose!=="offline-entitlement")return "INVALID_GRANT";if(c.locked||c.onlineRevoked)return "LOCKED";if(g.owner!==c.owner||g.install!==c.install||g.scope!==c.scope||g.seq!==c.seq)return "BINDING_MISMATCH";if(!c.key||!c.trust||c.boot!==c.anchorBoot||c.mono<c.anchorMono||c.mono<c.lastMono)return "RECONNECT";const t=c.anchorTime+c.mono-c.anchorMono;if(t<c.lastAccepted||Math.abs(c.wall-t)>50)return "RECONNECT";if(t<g.issued||t>=g.expires)return "EXPIRED_OR_NOT_YET_VALID";return "ALLOW";}
+const cases=JSON.parse(readFileSync(new URL('./gate-vectors.json',import.meta.url),'utf8'));for(const c of cases){if(gate(c.grant,c.context)!==c.expected)throw Error(c.name)}console.log(`${cases.length} synthetic cases matched`);
