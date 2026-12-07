@@ -35,7 +35,7 @@
     {
       "id": "DEC09-03",
       "status": "PO_APPROVED",
-      "proposal": "Approved four M1 single-select quiz kinds, reviewed answers, no direct Quiz→FSRS. Additional exercise modes requested under CR09-01; phase and rubric scope pending; keep core contract unchanged.",
+      "proposal": "Approved four M1 single-select quiz kinds, reviewed answers, no direct Quiz→FSRS. CR09-01 phase allocation now PO-approved: optional M1+ matching/choice cloze; M2 controlled sentence ordering, typed cloze, two-way constrained translation and guided short writing; advanced essay later. Detailed activity/rubric/contract and QA remain pending; M1 baseline unchanged.",
       "approvalLane": "PO + content + QA",
       "approvalEvidence": {
         "date": "2026-12-07",
@@ -164,12 +164,18 @@
     },
     {
       "id": "DEC09-12",
-      "status": "PENDING_PO",
-      "proposal": "Local protected progress-only export candidate; explicit delete; logout locks; no server sync; key and full event recovery pending",
+      "status": "PO_APPROVED",
+      "proposal": "Local-first SQLite; protected encrypted progress-only file export and restore. No server sync or cloud backup in approved scope. Logout locks without deleting progress; explicit deletion separate. Exclude tokens, device keys, offline grants and trusted time anchors. Recovery key/KDF, authenticated encryption, format, owner binding, history completeness, cross-device recovery and native/actual restore acceptance remain pending security/TL/QA review.",
       "approvalLane": "PO + security",
-      "approvalEvidence": null,
-      "previousStatus": "PENDING",
-      "remainingApproval": "PO choice and recovery/security design, actual restore evidence"
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Supplementary PO Decision Review response",
+        "approvedText": "Local-first, xuất file backup có mã hóa"
+      },
+      "previousStatus": "PENDING_PO",
+      "remainingApproval": "security + TL + QA: detailed recovery design and actual restore evidence; NFR015 unchanged",
+      "originalProposal": "Local protected progress-only export candidate; explicit delete; logout locks; no server sync; key and full event recovery pending"
     },
     {
       "id": "DEC09-13",
@@ -204,12 +210,12 @@
     {
       "id": "D0",
       "status": "HOLD",
-      "remaining": "13/14 explicit PO approvals recorded; DEC09-12 pending; CR09-01 phase and scope disposition pending; outstanding language and security decisions"
+      "remaining": "14/14 explicit PO product decisions and CR09-01 phase scope approved; outstanding detailed language, security/recovery and TL decisions remain; independent design acceptance pending"
     },
     {
       "id": "D1",
       "status": "HOLD",
-      "remaining": "Final cross-runtime schema/manifest/OpenAPI negotiation, exact review/digest binding, complete lock graph, explicit signed approval; CR09-01 extension boundaries and recovery decision must be reflected in final SDD, no unapproved API changes"
+      "remaining": "Final cross-runtime schema/manifest/OpenAPI negotiation, exact review/digest binding, complete lock graph, explicit design sign-off; reflect approved CR09-01 phase boundaries and DEC09-12 encrypted-file recovery in final SDD; no unapproved API changes"
     },
     {
       "id": "G-INTEGRATION",
@@ -224,7 +230,7 @@
     {
       "id": "G-QUIZ",
       "status": "HOLD",
-      "remaining": "Actual language reviewer, 14 erhua and 21 NFC review, 407 inventory attestation, approved senses/options/learned predicate and collision disposition; four M1 kinds PO-approved, new modes separately scoped and not yet approved"
+      "remaining": "Actual language reviewer, 14 erhua and 21 NFC review, 407 inventory attestation, approved senses/options/learned predicate and collision disposition; four M1 kinds and later phase allocation PO-approved; detailed new modes and their own acceptance remain pending"
     },
     {
       "id": "G-MEM",
@@ -239,7 +245,7 @@
     {
       "id": "G-RECOVERY",
       "status": "HOLD",
-      "remaining": "Real PostgreSQL/media backup restore and actual learner restore; Windows junction test not run; DEC09-12 remains unapproved; NFR015 unchanged"
+      "remaining": "PO-approved local-first encrypted file backup; exact format/key/restore design and actual learner restore pending; real PostgreSQL/media backup restore, Windows junction test not run; NFR015 unchanged"
     },
     {
       "id": "G-RESOURCE",
@@ -255,17 +261,19 @@
     "date": "2026-12-07",
     "source": "Explicit PO Product Decision Review submitted in chat; recorded by assistant, not cryptographic signature or independent QA",
     "reviewedDesignHead": "42991aa52c21a15f3ba68b2ac1ccf557c74efff0",
-    "approvedCount": 13,
-    "pendingCount": 1,
+    "approvedCount": 14,
+    "pendingCount": 0,
     "notes": "Về phần learning mình nghĩ cần triển khai nhiều phương pháp học thay vì chỉ có multi choice, mình có thể thêm các tính năng như : viết câu từ tiếng việt , dịch câu tiếng hán , dạng bài viết luận , điền vào chỗ trống , nối từ ,... nên làm đa dạng cách học và mục tiêu vào từng cách học",
     "scopeChangeRef": "CR09-01",
-    "scopeChangeStatus": "REQUESTED_PENDING_DETAIL_AND_PHASE_APPROVAL"
+    "scopeChangeStatus": "PO_APPROVED_PHASE_SCOPE",
+    "initialApprovedCount": 13,
+    "initialPendingCount": 1
   },
   "changeRequests": [
     {
       "id": "CR09-01",
       "title": "Objective-driven diverse exercise methods",
-      "status": "REQUESTED_PENDING_DETAIL_AND_PHASE_APPROVAL",
+      "status": "PO_APPROVED_PHASE_SCOPE",
       "requestedBy": "PO",
       "requestedAt": "2026-12-07",
       "sourceText": "Về phần learning mình nghĩ cần triển khai nhiều phương pháp học thay vì chỉ có multi choice, mình có thể thêm các tính năng như : viết câu từ tiếng việt , dịch câu tiếng hán , dạng bài viết luận , điền vào chỗ trống , nối từ ,... nên làm đa dạng cách học và mục tiêu vào từng cách học",
@@ -285,7 +293,39 @@
         "M2": "Sentence ordering, constrained VI→ZH and ZH→VI translation, contextual cloze and guided short writing; conditional, pending scope approval",
         "Later": "Open essay and subjective grading, pending pedagogical rubric, cost/privacy and review policy"
       },
-      "analysisRef": "TASK_09_CR09_01_EXERCISE_DIVERSIFICATION.md"
+      "analysisRef": "TASK_09_CR09_01_EXERCISE_DIVERSIFICATION.md",
+      "previousStatus": "REQUESTED_PENDING_DETAIL_AND_PHASE_APPROVAL",
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Supplementary PO Decision Review response",
+        "approvedText": "Đồng ý phân chia M1/M1+/M2 và giai đoạn nâng cao như đề xuất"
+      },
+      "approvedPhases": {
+        "M1": "Four core quiz types, flashcards/FSRS, audio, guided character trace, evidence-based progress, offline learning and minimal authoring; no new mandatory exercise modes",
+        "M1Plus": "Optional pair matching and choice cloze after M1 stability; optional wrong-item practice and notebook per prior decisions",
+        "M2": "Sentence ordering, typed/contextual cloze, constrained VI→ZH and ZH→VI translation, guided short writing, contextual grammar, guided curriculum and skill checkpoints; after own approved detailed contract and gates",
+        "Later": "Essay writing, advanced writing assessment, pronunciation assessment, interactive dialogue and advanced personalization; deferred roadmap direction only"
+      },
+      "remainingApproval": "Detailed requirements, rubric/scoring, language review, versioned contract, resource and QA/TL acceptance for each phase; optional listening dictation not separately approved."
     }
-  ]
+  ],
+  "supplementaryPoReview": {
+    "date": "2026-12-07",
+    "source": "Explicit Supplementary PO Decision Review submitted in chat; recorded by assistant, not cryptographic signature or independent QA",
+    "reviewedDesignHead": "bda2ae2efffe6b2417bd1b9c65034bc486ff1f95",
+    "decisions": [
+      {
+        "id": "CR09-01",
+        "approvedText": "Đồng ý phân chia M1/M1+/M2 và giai đoạn nâng cao như đề xuất"
+      },
+      {
+        "id": "DEC09-12",
+        "approvedText": "Local-first, xuất file backup có mã hóa"
+      }
+    ],
+    "notes": "Không có",
+    "productApproval": "COMPLETE",
+    "technicalAcceptance": "HOLD"
+  }
 }

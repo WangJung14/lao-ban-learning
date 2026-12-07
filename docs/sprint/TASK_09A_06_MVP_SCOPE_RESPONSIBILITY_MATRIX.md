@@ -1,4 +1,6 @@
 # 09A.06 — MVP Scope & Responsibility Matrix
+
+> **2026-12-07 PO update:** [Approved scope addendum](TASK_09_PO_SCOPE_APPROVAL_ADDENDUM.md) records all 14 product decisions and CR09-01 phase allocation. Older pending PO labels below are historical where superseded; original FR priorities and technical gate requirements remain. DEC09-12 encrypted local backup approved; optional M1+ matching/choice cloze, M2 contextual exercises, advanced essay deferred. No runtime authorization.
 Date: 2026-12-06 | Revision 0.1 | **PROPOSED SCOPE — PO APPROVAL PENDING**
 Repository: Lao Ban Learning | Design branch docs/task09-pedagogical-foundation
 Baseline Learning SRS v0.1: 8058dd4bf8af52c61b829ff3cfe58b6d8525c0a8 (blob c616a9b74926f02ad283d3f1f054f30b4618e5d3). Source: [Learning SRS](TASK_09A_05_LEARNING_SRS.md), [Business Analysis](TASK_09A_04_BUSINESS_REQUIREMENTS_ANALYSIS.md), [Domain Model](TASK_09A_03_LEARNING_DOMAIN_MODEL.md), [Pedagogy](TASK_09A_01_PEDAGOGICAL_FOUNDATION.md), [Competitor research](TASK_09A_02_COMPETITOR_RESEARCH.md), [Backend First](BACKEND_FIRST.md), [Architecture Decisions](../architecture/DECISIONS.md). All scope decisions below are recommendations, not signatures. Original FR IDs and priority unchanged; no code authorization or SRS v1.0 freeze.
