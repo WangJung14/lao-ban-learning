@@ -5,6 +5,8 @@ import {contextualReading} from './reading.mjs';
 const digest=x=>createHash('sha256').update(canonical(x)).digest('hex');
 const eq=(a,b)=>canonical(a)===canonical(b),pin=x=>x.id+':'+x.revision;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+// Internal comparison only: delimiter cannot occur in the reviewed base alphabet.
+export const projectedBase=(base,erhua)=>erhua?base+'#ERHUA':base;
 const kinds=['HANZI_TO_MEANING','MEANING_TO_HANZI','HANZI_TO_PINYIN','AUDIO_TO_HANZI'];
 export function finalClosure(c,ctx,inventory,{words=504,characters=300,links=828}={}){
  if(c.schemaVersion!==2||ctx.words.length!==words||ctx.occurrences.length!==links||new Set(ctx.words.map(x=>x.id)).size!==words||!eq([...ctx.kinds].sort(),[...kinds].sort()))return 'DENOMINATOR';
@@ -27,7 +29,7 @@ export function finalClosure(c,ctx,inventory,{words=504,characters=300,links=828
  for(const r of c.rubrics)for(const a of r.accepted)if(a.kind==='PINYIN'&&!validS(a.syllables))return 'ANSWER_PROFILE';
  for(const t of c.templates)for(const b of t.bundles)for(const o of b.options)if(o.answer.kind==='PINYIN'&&!validS(o.answer.syllables))return 'ANSWER_PROFILE';
  // Project the explicit flag into a non-colliding suffix token for the unchanged CF03 checker only.
- const project=v=>Array.isArray(v)?v.map(project):v&&typeof v==='object'?exact(v,['base','tone','erhua'])?{base:v.base+(v.erhua?'r':''),tone:v.tone}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,project(x)])):v;
+ const project=v=>Array.isArray(v)?v.map(project):v&&typeof v==='object'?exact(v,['base','tone','erhua'])?{base:projectedBase(v.base,v.erhua),tone:v.tone}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,project(x)])):v;
  const legacy=project(c);legacy.schemaVersion=1;
- return coreClosure(legacy,ctx,[...inventory,...inventory.filter(b=>b!=='er').map(b=>b+'r')]);
+ return coreClosure(legacy,ctx,[...inventory,...inventory.filter(b=>b!=='er').map(b=>projectedBase(b,true))]);
 }

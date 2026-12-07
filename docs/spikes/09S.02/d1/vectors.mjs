@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {parseRaw} from '../cf03/boundary.mjs';
 import {canonical} from '../cf03/model.mjs';
+import {projectedBase} from '../final/profile.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const [mode,dir,fixture]=process.argv.slice(2);
 const b=s=>Buffer.from(s,'utf8');
@@ -47,6 +48,11 @@ const vectors=[
 function parse(raw){if(raw.length>262144)throw Error('BOUNDS');return b(canonical(parseRaw(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw))))}
 function check(raw){try{return sha(parse(raw))}catch{return 'REJECT'}}
 if(mode==='generate'){
+ const inventory=JSON.parse(readFileSync(new URL('../cf03/inventory.json',import.meta.url),'utf8')).bases;
+ const tokens=[...inventory.map(x=>projectedBase(x,false)),...inventory.filter(x=>x!=='er').map(x=>projectedBase(x,true))];
+ assert.equal(new Set(tokens).size,tokens.length,'non-injective comparison projection');
+ assert.notEqual(projectedBase('e',true),projectedBase('er',false));
+ console.log(JSON.stringify({projectionTokens:tokens.length,collisions:0,scope:'comparison keys only; not language approval'}));
  mkdirSync(join(dir,'vectors'),{recursive:true});
  for(const [name,raw,ok] of vectors){
   const bytes=Buffer.isBuffer(raw)?raw:b(raw);assert.equal(check(bytes)!=='REJECT',ok,name);
