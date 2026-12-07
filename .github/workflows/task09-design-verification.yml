@@ -1,0 +1,53 @@
+name: Task 09 isolated research verification
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09M.01/**'
+      - 'docs/spikes/09S.02/**'
+      - '.github/workflows/task09-design-verification.yml'
+permissions:
+  contents: read
+jobs:
+  fsrs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Execute exact package in disposable directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/task09-fsrs"
+          cp docs/spikes/09M.01/library-parity.mjs "$RUNNER_TEMP/task09-fsrs/"
+          cd "$RUNNER_TEMP/task09-fsrs"
+          node --version
+          npm --version
+          npm init -y
+          npm install --save-exact --ignore-scripts ts-fsrs@5.4.2
+          node library-parity.mjs | tee parity.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task09-fsrs-research-evidence
+          path: |
+            ${{ runner.temp }}/task09-fsrs/package-lock.json
+            ${{ runner.temp }}/task09-fsrs/parity.json
+          if-no-files-found: warn
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install jsonschema==4.25.1
+      - run: python docs/spikes/09S.02/standard-shape-check.py
+      - run: node docs/spikes/09S.02/consolidated-review.mjs
