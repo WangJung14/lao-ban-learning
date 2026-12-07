@@ -341,7 +341,10 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
     }
 
     private static ResultPage<SearchItem> cachedSearch(
-            TransactionTemplate tx, JdbcDictionaryRepository catalog, CatalogSearch query, String type) {
+            TransactionTemplate tx,
+            JdbcDictionaryRepository catalog,
+            CatalogSearch query,
+            String type) {
         return tx.execute(s -> catalog.search(query, type));
     }
 
