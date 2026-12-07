@@ -248,6 +248,7 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
 
             assertCompleteRankingOracle(catalog);
             assertEligibleScopeAndPlan(jdbc, source, catalog);
+            verifyManagedPageCache(jdbc, source, catalog);
 
             // Text rights change is live authorization; immutable keys do not grant access.
             rights(jdbc, RELEASE_A, "RESTRICTED");
@@ -275,6 +276,66 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
             assertThat(catalog.search(query("xi1"), "ALL").items()).hasSize(3);
             jdbc.update("UPDATE curriculums SET archived=true WHERE id=?", CURRICULUM);
             assertThat(catalog.search(query("fixture tie"), "ALL").items()).isEmpty();
+        }
+    }
+
+    private static void verifyManagedPageCache(
+            JdbcTemplate jdbc, DriverManagerDataSource source, JdbcDictionaryRepository catalog) {
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(
+                org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        io.micrometer.core.instrument.Metrics.addRegistry(registry);
+        try {
+            var hit = registry.counter("laoban.dictionary.sql.page_cache", "outcome", "hit");
+            var miss = registry.counter("laoban.dictionary.sql.page_cache", "outcome", "miss");
+            var query = new CatalogSearch("fixture tie", null, null, 500, 20, RELEASE_A);
+            var expected = catalog.search(query, "ALL");
+            assertThat(expected.items()).isEmpty();
+            assertThat(expected.totalElements()).isPositive();
+            assertThat(tx.execute(s -> catalog.search(query, "ALL"))).isEqualTo(expected);
+            assertThat(miss.count()).isEqualTo(1.0);
+            assertThat(tx.execute(s -> catalog.search(query, "ALL"))).isEqualTo(expected);
+            assertThat(hit.count()).isEqualTo(1.0);
+
+            var first = new CatalogSearch("fixture tie", null, null, 0, 1, RELEASE_A);
+            var firstExpected = catalog.search(first, "ALL");
+            assertThat(firstExpected.items()).hasSize(1);
+            assertThat(tx.execute(s -> catalog.search(first, "ALL"))).isEqualTo(firstExpected);
+            assertThat(tx.execute(s -> catalog.search(first, "ALL"))).isEqualTo(firstExpected);
+            assertThat(hit.count()).isEqualTo(2.0);
+
+            // A cached result must not survive current visibility denial.
+            rights(jdbc, RELEASE_A, "RESTRICTED");
+            assertThatThrownBy(() -> tx.execute(s -> catalog.search(first, "ALL")))
+                    .isInstanceOf(CatalogException.class);
+            assertThatThrownBy(() -> tx.execute(s -> catalog.search(query, "ALL")))
+                    .isInstanceOf(CatalogException.class);
+            assertThat(hit.count()).isEqualTo(2.0);
+            rights(jdbc, RELEASE_A, "CLEARED");
+            jdbc.update("UPDATE catalog_releases SET status='RETIRED' WHERE id=?", RELEASE_A);
+            assertThatThrownBy(() -> tx.execute(s -> catalog.search(first, "ALL")))
+                    .isInstanceOf(CatalogException.class);
+            jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?", RELEASE_A);
+            assertThat(tx.execute(s -> catalog.search(first, "ALL"))).isEqualTo(firstExpected);
+            assertThat(hit.count()).isEqualTo(3.0);
+
+            // Different scope, type and page are independent keys. Legacy/global/topic
+            // queries and non-RR reads are not eligible for reuse.
+            var other = new CatalogSearch("fixture tie", null, null, 0, 1, RELEASE_B);
+            assertThat(tx.execute(s -> catalog.search(other, "ALL")))
+                    .isEqualTo(catalog.search(other, "ALL"));
+            assertThat(tx.execute(s -> catalog.search(first, "WORD")))
+                    .isEqualTo(catalog.search(first, "WORD"));
+            assertThat(hit.count()).isEqualTo(3.0);
+            var global = new CatalogSearch("fixture tie", null, null, 0, 1);
+            assertThat(tx.execute(s -> catalog.search(global, "ALL")))
+                    .isEqualTo(catalog.search(global, "ALL"));
+            assertThat(hit.count()).isEqualTo(3.0);
+        } finally {
+            io.micrometer.core.instrument.Metrics.removeRegistry(registry);
+            registry.close();
         }
     }
 

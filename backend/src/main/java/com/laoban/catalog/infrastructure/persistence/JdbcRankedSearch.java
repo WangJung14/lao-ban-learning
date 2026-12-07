@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 final class JdbcRankedSearch {
     private final JdbcTemplate jdbc;
     private final CatalogReadSupport support;
+    private final ManagedSearchPageCache pages = new ManagedSearchPageCache();
 
     JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support) {
         this.jdbc = jdbc;
@@ -34,7 +35,11 @@ final class JdbcRankedSearch {
 
     record Hit(SearchItem item, Word word, CharacterSummary character) {}
 
-    record RankedPage(List<Hit> items, long total) {}
+    record RankedPage(List<Hit> items, long total) {
+        RankedPage {
+            items = List.copyOf(items);
+        }
+    }
 
     // Contains candidates are selected by an extension-free GIN n-gram index and
     // rechecked with literal strpos. Scope is materialized once per statement;
@@ -361,6 +366,57 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
     RankedPage ranked(CatalogSearch q, String type) {
         support.requireScope(q.releaseId());
         requireSearchProjection(q);
+        var cacheKey = cacheKey(q, type);
+        if (cacheKey != null) {
+            var cached = pages.get(cacheKey);
+            if (cached != null) {
+                cacheMetric("hit");
+                return cached;
+            }
+            cacheMetric("miss");
+        }
+        var result = query(q, type);
+        if (cacheKey != null) pages.put(cacheKey, result);
+        return result;
+    }
+
+    private ManagedSearchPageCache.Key cacheKey(CatalogSearch q, String type) {
+        // Only a read-only repeatable-read snapshot may reuse immutable sealed results.
+        // requireScope and requireSearchProjection ran in this same live snapshot.
+        if (q.releaseId() == null
+                || q.topicId() != null
+                || !org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive()
+                || !org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isCurrentTransactionReadOnly()
+                || !Objects.equals(
+                        org.springframework.transaction.support.TransactionSynchronizationManager
+                                .getCurrentTransactionIsolationLevel(),
+                        java.sql.Connection.TRANSACTION_REPEATABLE_READ)) return null;
+        return jdbc.query(
+                        """
+SELECT s.content_digest,v.name,v.version FROM visible_catalog_levels v
+JOIN catalog_release_seals s ON s.release_id=v.release_id AND s.kind='MANAGED'
+WHERE v.release_id=? AND (?::uuid IS NULL OR v.level_id=?)
+""",
+                        (r, i) ->
+                                new ManagedSearchPageCache.Key(
+                                        q, type, r.getString(1), r.getString(2), r.getString(3)),
+                        q.releaseId(),
+                        q.levelId(),
+                        q.levelId())
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static void cacheMetric(String outcome) {
+        io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.page_cache", "outcome", outcome)
+                .increment();
+    }
+
+    private RankedPage query(CatalogSearch q, String type) {
         var keys = DictionaryRanking.prepare(q.keyword()).keys();
         List<Object> args = new ArrayList<>();
         args.add(keys.hanzi());
