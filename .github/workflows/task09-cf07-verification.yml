@@ -1,0 +1,52 @@
+name: Task 09 CF-07 dataset research
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09R.01/cf07/**'
+      - '.github/workflows/task09-cf07-verification.yml'
+permissions:
+  contents: read
+jobs:
+  independent-verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Synthetic tests only; private source not uploaded
+        run: |
+          python -m unittest discover -s docs/spikes/09R.01/cf07 -v
+          python -m unittest discover -s scripts/offline -v
+          node --check docs/spikes/09R.01/cf07/pinyin_audit.mjs
+          node --check docs/spikes/09R.01/cf07/learning_check.mjs
+          node docs/spikes/09S.02/cf03/verify.mjs
+  storage-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Existing real database/storage recovery tests on pinned baseline
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          cd backend
+          mvn -B -Dtest=MediaStorageRecoveryAuditTest,OfflinePackageAuthorizationTest test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf07-storage-recovery-regression
+          path: backend/target/surefire-reports/

@@ -1,0 +1,55 @@
+{
+  "status": "REAL_SOURCE_STRUCTURE_PASS_REVIEW_REQUIRED",
+  "source": "Prior user-uploaded hanzii_hsk1.json, original bytes examined privately; no source text committed",
+  "sha256": "f705da5498e09444630e06ba059c6aa4731b74adcd818e657c45a6865bda4db2",
+  "bytes": 70574,
+  "counts": {
+    "words": 504,
+    "characters": 300,
+    "links": 828,
+    "uniqueIds": 504,
+    "duplicateHanzi": 0,
+    "blankFields": 0
+  },
+  "pinyin": {
+    "candidateInventoryBases": 407,
+    "uniqueParsed": 490,
+    "rejected": 14,
+    "ambiguous": 0,
+    "positionCountMismatchAmongParsed": 0,
+    "rejectedErhuaCandidates": 14,
+    "scope": "local independent Python classifier and copied exact CF03 normalization function on same private bytes; not linguistic approval"
+  },
+  "nfcDifferences": {
+    "hanzi": 0,
+    "pinyin": 0,
+    "meaning_vi": 21,
+    "meaning_en": 0
+  },
+  "literalCollisionCandidates": {
+    "pinyin": {
+      "groups": 10,
+      "rows": 23
+    },
+    "meaning_vi": {
+      "groups": 29,
+      "rows": 58
+    },
+    "meaning_en": {
+      "groups": 34,
+      "rows": 70
+    }
+  },
+  "media": {
+    "status": "BLOCKED_MISSING_CURRENT_BYTES_AND_REPORTS",
+    "historicalTargets": {
+      "native": 461,
+      "tts": 43,
+      "stroke": 300
+    }
+  },
+  "rights": "BLOCKED",
+  "learning": "BLOCKED",
+  "recovery": "BLOCKED",
+  "acceptance": "HOLD"
+}
