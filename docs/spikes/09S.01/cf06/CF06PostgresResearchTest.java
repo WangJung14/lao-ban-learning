@@ -54,6 +54,8 @@ class CF06PostgresResearchTest {
    """);
   j.execute("CREATE TABLE cf06_research.audit(id uuid PRIMARY KEY,draft_id uuid NOT NULL REFERENCES cf06_research.draft(id),action text NOT NULL)");
   j.execute("CREATE TABLE cf06_research.outbox(id uuid PRIMARY KEY,draft_id uuid NOT NULL REFERENCES cf06_research.draft(id))");
+  j.execute("CREATE TABLE cf06_research.challenge(id uuid PRIMARY KEY,draft_id uuid NOT NULL REFERENCES cf06_research.draft(id),actor uuid NOT NULL REFERENCES identity_users(id),session_id uuid NOT NULL REFERENCES identity_sessions(id),consumed boolean NOT NULL DEFAULT false)");
+  j.execute("CREATE TABLE cf06_research.grant_record(challenge_id uuid PRIMARY KEY REFERENCES cf06_research.challenge(id),draft_id uuid NOT NULL REFERENCES cf06_research.publication(draft_id),actor uuid NOT NULL REFERENCES identity_users(id))");
  }
  @AfterAll static void end(){if(pg!=null)pg.stop();}
  static List<Map<String,Object>> rows(String q,Object... a){return j.queryForList(q,a);}
@@ -156,6 +158,8 @@ class CF06PostgresResearchTest {
  }
  static String edit(Connection c,F f,long expected,UUID request,String payload)throws SQLException{
   fence(c,f);
+  if(!yes(one(c,"SELECT status='ACTIVE' AND role='ADMIN' FROM identity_users WHERE id=?",f.actor)))return "ACTOR";
+  if(!yes(one(c,"SELECT revoked_at IS NULL AND access_expires_at>clock_timestamp() AND user_id=? FROM identity_sessions WHERE id=?",f.actor,f.session)))return "SESSION";
   Object prior=one(c,"SELECT payload_digest FROM cf06_research.receipt WHERE draft_id=? AND request_id=?",f.draft,request);
   if(prior!=null)return prior.equals(payload)?"REPLAY":"CONFLICT";
   int n=update(c,"UPDATE cf06_research.draft SET version=version+1,reviewed_version=NULL WHERE id=? AND version=? AND NOT closed",f.draft,expected);
@@ -170,6 +174,15 @@ class CF06PostgresResearchTest {
   assertThrows(org.springframework.dao.DataAccessException.class,()->j.update("UPDATE release_words SET revision_no=2 WHERE release_id=?",f.release));
   assertThrows(org.springframework.dao.DataAccessException.class,()->j.update("UPDATE catalog_release_seals SET content_digest=? WHERE release_id=?",OTHER,f.release));
   assertEquals(1,count("SELECT count(*) FROM offline_release_media WHERE release_id=? AND asset_id=? AND position IS NULL",f.release,f.asset));
+  String tuple=j.queryForObject("""
+ SELECT jsonb_build_object('entityType',m.entity_type,'entityId',m.entity_id,'revisionNo',m.revision_no,
+ 'assetId',m.asset_id,'mediaType',m.media_type,'reading',m.reading,'locale',m.locale,
+ 'isDefault',m.is_default,'position',m.position,'altText',m.alt_text,'strokeVersion',m.stroke_version,
+ 'format',a.format,'sha256',a.sha256,'sizeBytes',a.size_bytes,'path','media/'||a.sha256||'.mp3')::text
+ FROM offline_release_media m JOIN offline_release_asset_policy a ON a.release_id=m.release_id AND a.asset_id=m.asset_id
+ WHERE m.release_id=? AND m.asset_id=?
+ """,String.class,f.release,f.asset);
+  Path evidence=Path.of(System.getProperty("cf06.evidence","target/cf06-evidence"));Files.createDirectories(evidence);Files.writeString(evidence.resolve("catalog-audio-row.json"),tuple);
   j.update("UPDATE cf06_research.member SET revision_no=2 WHERE draft_id=?",f.draft); // valid FK, wrong release membership
   assertEquals("MEMBERSHIP",run(f,false));absent(f);
   j.update("UPDATE cf06_research.member SET revision_no=1 WHERE draft_id=?",f.draft);
@@ -210,6 +223,8 @@ class CF06PostgresResearchTest {
   try(Connection c=connection()){assertEquals("OK",edit(c,f,1,req,HASH));c.commit();}
   try(Connection c=connection()){assertEquals("REPLAY",edit(c,f,1,req,HASH));assertEquals("CONFLICT",edit(c,f,1,req,OTHER));c.commit();}
   assertEquals(1,count("SELECT count(*) FROM cf06_research.receipt WHERE draft_id=?",f.draft));assertEquals(2L,j.queryForObject("SELECT version FROM cf06_research.draft WHERE id=?",Long.class,f.draft));
+  j.update("UPDATE identity_users SET role='USER' WHERE id=?",f.actor);
+  try(Connection c=connection()){assertEquals("ACTOR",edit(c,f,1,req,HASH));c.rollback();}
  }
  @Test void readCommittedVersusRepeatableRead() throws Exception {
   F f=fixture();
@@ -234,5 +249,71 @@ class CF06PostgresResearchTest {
   try(Connection holder=connection()){
    fence(holder,a);Future<String> future=pool.submit(()->run(b,false));assertEquals("OK",future.get(5,TimeUnit.SECONDS));holder.rollback();
   }finally{pool.shutdownNow();}
+ }
+
+ @Test void backendTerminationRollsBackBeforeCommit() throws Exception {
+  F f=fixture();
+  try(Connection c=connection()){
+   int pid=((Number)one(c,"SELECT pg_backend_pid()")).intValue();
+   assertEquals("OK",publish(c,f,1,false));
+   assertTrue(j.queryForObject("SELECT pg_terminate_backend(?)",Boolean.class,pid));
+   assertThrows(SQLException.class,c::commit);
+  }
+  absent(f);assertEquals(0,count("SELECT count(*) FROM cf06_research.draft WHERE id=? AND closed",f.draft));
+  assertEquals("OK",run(f,false));
+ }
+ @Test void inverseLockOrderDeadlockIsDetected() throws Exception {
+  F a=fixture(),b=fixture();ExecutorService pool=Executors.newSingleThreadExecutor();CountDownLatch secondLocked=new CountDownLatch(1);
+  try(Connection first=connection()){
+   try(Statement s=first.createStatement()){s.execute("SET LOCAL deadlock_timeout='100ms'");}
+   lock(first,"SELECT id FROM levels WHERE id=? FOR UPDATE",a.level);
+   Future<String> other=pool.submit(()->{try(Connection c=connection()){
+    try(Statement s=c.createStatement()){s.execute("SET LOCAL deadlock_timeout='100ms'");}
+    lock(c,"SELECT id FROM levels WHERE id=? FOR UPDATE",b.level);secondLocked.countDown();
+    try{lock(c,"SELECT id FROM levels WHERE id=? FOR UPDATE",a.level);c.rollback();return "OK";}catch(SQLException e){c.rollback();return e.getSQLState();}
+   }});
+   assertTrue(secondLocked.await(3,TimeUnit.SECONDS));
+   String outcome;
+   try{lock(first,"SELECT id FROM levels WHERE id=? FOR UPDATE",b.level);first.rollback();outcome="OK";}catch(SQLException e){first.rollback();outcome=e.getSQLState();}
+   assertEquals(Set.of("OK","40P01"),Set.of(outcome,other.get(10,TimeUnit.SECONDS)));
+  }finally{pool.shutdownNow();}
+ }
+ @Test void sortedAssetLocksAvoidInverseInputDeadlock() throws Exception {
+  F a=fixture(),b=fixture();ExecutorService pool=Executors.newSingleThreadExecutor();CompletableFuture<Integer> pid=new CompletableFuture<>();
+  try(Connection first=connection()){
+   int blocker=((Number)one(first,"SELECT pg_backend_pid()")).intValue();
+   lockAssets(first,a.asset,b.asset);
+   Future<Boolean> other=pool.submit(()->{try(Connection c=connection()){pid.complete(((Number)one(c,"SELECT pg_backend_pid()")).intValue());lockAssets(c,b.asset,a.asset);c.commit();return true;}});
+   int waiting=pid.get(3,TimeUnit.SECONDS);long limit=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);boolean seen=false;
+   while(System.nanoTime()<limit){if(j.queryForObject("SELECT ?=ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiting)){seen=true;break;}Thread.sleep(20);}
+   assertTrue(seen);first.commit();assertTrue(other.get(10,TimeUnit.SECONDS));
+  }finally{pool.shutdownNow();}
+ }
+ static void lockAssets(Connection c,UUID a,UUID b)throws SQLException{
+  try(var p=prepared(c,"SELECT id FROM media_assets WHERE id IN (?,?) ORDER BY id FOR UPDATE",a,b);var rs=p.executeQuery()){int n=0;while(rs.next())n++;assertEquals(2,n);}
+ }
+ static String issueCandidate(F f,UUID challenge)throws SQLException{
+  try(Connection c=connection()){
+   fence(c,f);
+   if(!yes(one(c,"SELECT status='ACTIVE' AND role='ADMIN' FROM identity_users WHERE id=?",f.actor)))return "ACTOR";
+   if(!yes(one(c,"SELECT revoked_at IS NULL AND access_expires_at>clock_timestamp() AND user_id=? FROM identity_sessions WHERE id=?",f.actor,f.session)))return "SESSION";
+   if(!yes(one(c,"SELECT status='CLEARED' AND offline_allowed FROM release_distribution_decisions WHERE release_id=? AND content_digest=? ORDER BY decision_sequence DESC LIMIT 1",f.release,HASH)))return "RIGHTS";
+   if(!yes(one(c,"SELECT a.status='READY' AND a.review_status='APPROVED' AND a.rights_status='CLEARED' AND d.allowed AND d.asset_row_version=a.row_version FROM media_assets a JOIN LATERAL (SELECT allowed,asset_row_version FROM offline_media_decisions WHERE asset_id=a.id ORDER BY decision_sequence DESC LIMIT 1) d ON true WHERE a.id=?",f.asset)))return "ASSET";
+   int n=update(c,"UPDATE cf06_research.challenge SET consumed=true WHERE id=? AND draft_id=? AND actor=? AND session_id=? AND NOT consumed",challenge,f.draft,f.actor,f.session);
+   if(n==0)return "REPLAY";
+   update(c,"INSERT INTO cf06_research.grant_record VALUES (?,?,?)",challenge,f.draft,f.actor);c.commit();return "OK";
+  }
+ }
+ static UUID challenge(F f){UUID id=u();j.update("INSERT INTO cf06_research.challenge(id,draft_id,actor,session_id) VALUES (?,?,?,?)",id,f.draft,f.actor,f.session);return id;}
+ @Test void grantChallengeConcurrentSingleWinnerAndRevocation() throws Exception {
+  F f=fixture();assertEquals("OK",run(f,false));UUID nonce=challenge(f);ExecutorService pool=Executors.newFixedThreadPool(2);CyclicBarrier barrier=new CyclicBarrier(2);
+  try{
+   Callable<String> task=()->{barrier.await(3,TimeUnit.SECONDS);return issueCandidate(f,nonce);};
+   Future<String> a=pool.submit(task),b=pool.submit(task);
+   assertEquals(Set.of("OK","REPLAY"),Set.of(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS)));
+  }finally{pool.shutdownNow();}
+  assertEquals(1,count("SELECT count(*) FROM cf06_research.grant_record WHERE draft_id=?",f.draft));
+  UUID later=challenge(f);j.update("UPDATE identity_sessions SET revoked_at=now() WHERE id=?",f.session);
+  assertEquals("SESSION",issueCandidate(f,later));assertEquals(0,count("SELECT count(*) FROM cf06_research.challenge WHERE id=? AND consumed",later));
  }
 }

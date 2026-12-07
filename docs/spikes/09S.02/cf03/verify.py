@@ -46,3 +46,10 @@ print(json.dumps({"status":"PASS","inventory":len(inv),"configDigest":hashlib.sh
 closure = load("closure-vectors.json")["cases"]
 assert valid("CoreDefinitions", closure[0]["input"])
 assert not valid("CoreDefinitions", next(c["input"] for c in closure if c["name"] == "illegal-base"))
+
+# CF06 live DDL alignment: AUDIO position/altText/strokeVersion are null.
+row = closure[0]["context"]["assets"][0]
+assert valid("CatalogAudioTuple", row)
+for patch in [{"position":0},{"reading":None},{"locale":None},{"altText":"invalid"},{"strokeVersion":"invalid"},{"reading":"a"*301},{"locale":"bad_locale"},{"sizeBytes":2097153},{"revisionNo":2147483648}]:
+    assert not valid("CatalogAudioTuple", {**row, **patch}), patch
+assert valid("CatalogAudioTuple", {**row, "reading":"a"*300,"sizeBytes":2097152})
