@@ -1,0 +1,29 @@
+{
+  "scope": "one restricted canonical UTF-8 sample, not full RFC8785 or full cross-language schema validation",
+  "input": {
+    "syllables": [
+      {
+        "tone": 4,
+        "base": "lü"
+      }
+    ],
+    "revision": 1,
+    "expectedDecisionId": null
+  },
+  "canonical": "{\"expectedDecisionId\":null,\"revision\":1,\"syllables\":[{\"base\":\"lü\",\"tone\":4}]}",
+  "sha256": "931a29573f170e90f904cbb02a7193357eec6b1c15c4559c472657e010bd35d7",
+  "actual": {
+    "python": "931a29573f170e90f904cbb02a7193357eec6b1c15c4559c472657e010bd35d7",
+    "node": "931a29573f170e90f904cbb02a7193357eec6b1c15c4559c472657e010bd35d7",
+    "javaFixedBytes": "931a29573f170e90f904cbb02a7193357eec6b1c15c4559c472657e010bd35d7",
+    "nodeEd25519": [
+      true,
+      false
+    ],
+    "javaEd25519": [
+      true,
+      false
+    ]
+  },
+  "limits": "Java hashed fixed canonical bytes, no Java JSON canonicalizer; Node not TypeScript/Hermes; Python and JS restricted sample only; signature uses 09R.05 synthetic message."
+}
