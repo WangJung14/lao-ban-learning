@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {generateKeyPairSync,randomBytes,sign,createHash} from 'node:crypto';
 import {canonical} from '../../09S.02/cf03/model.mjs';
-import {digest,thumbprint,envelope,signBytes,openEnvelope,scopeFor,leaseEnd,newChallenge,deviceProof,consumeChallenge,trustedBounds,authorize,lockOwner,commitFence,exportBackup,importBackup} from './security.mjs';
+import {digest,thumbprint,envelope,signBytes,openEnvelope,scopeFor,leaseEnd,newChallenge,deviceProof,consumeChallenge,trustedBounds,authorize,lockOwner,commitFence,exportBackup,importBackup,verifyArtifactBytes,signTimeResponse,acceptTimeResponse} from './security.mjs';
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),h=x=>x.repeat(64),now=1796688000000;
 const dk=generateKeyPairSync('ed25519'),gk=generateKeyPairSync('ed25519'),other=generateKeyPairSync('ed25519'),device=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),wrongDevice=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const ring=new Map([['desc',{purpose:'LEARNING_DISTRIBUTION',status:'ACTIVE',publicKey:dk.publicKey,notBefore:now-10000,expiresAt:now+100000}],['grant',{purpose:'OFFLINE_LEARNING',status:'ACTIVE',publicKey:gk.publicKey,notBefore:now-10000,expiresAt:now+100000}]]);
@@ -63,7 +63,7 @@ const permit=authorize(input);
 t('isolation','same owner',()=>assert.equal(commitFence(permit,authorize(input)),true));
 for(const [k,v] of [['ownerId',id(99)],['epoch',2],['grantDigest',h('f')]])t('isolation',k,()=>bad(()=>commitFence(permit,{...permit,[k]:v}),'FENCE'));
 const key=randomBytes(32),p={schemaVersion:1,ownerId:g.ownerId,sequence:2,progress:[{cardId:id(11),semanticVersion:1,eventDigest:h('e')}]},backup=exportBackup(p,key);
-t('backup','restore locked',()=>assert.deepEqual(importBackup(backup,key,g.ownerId,true,2),{progress:p.progress,sequence:2,locked:true,recoveryRequired:true,grant:null,anchor:null}));
+t('backup','restore locked',()=>assert.equal(canonical(importBackup(backup,key,g.ownerId,true,2)),canonical({progress:p.progress,sequence:2,locked:true,recoveryRequired:true,grant:null,anchor:null})));
 t('backup','no offline recovery',()=>bad(()=>importBackup(backup,key,g.ownerId,false,2),'RECOVERY_AUTH'));
 t('backup','wrong owner',()=>bad(()=>importBackup(backup,key,id(99),true,2),'BACKUP_AUTH'));
 t('backup','wrong key',()=>bad(()=>importBackup(backup,randomBytes(32),g.ownerId,true,2),'BACKUP_AUTH'));
@@ -71,6 +71,19 @@ t('backup','tamper',()=>{const b=Buffer.from(backup.data,'base64url');b[0]^=1;ba
 t('backup','rollback',()=>bad(()=>importBackup(backup,key,g.ownerId,true,3),'BACKUP_STALE'));
 t('backup','no grant import',()=>bad(()=>exportBackup({...p,grant:g},key),'BACKUP_SHAPE'));
 t('backup','fresh IV',()=>assert.notEqual(exportBackup(p,key).iv,backup.iv));
+const archive=Buffer.from('synthetic archive'),manifest=Buffer.from('synthetic manifest'),hash=b=>createHash('sha256').update(b).digest('hex');
+const art={...d.catalog,archiveBytes:archive.length,archiveSha256:hash(archive),manifestSha256:hash(manifest)};
+t('artifact','exact bytes',()=>assert.equal(verifyArtifactBytes(art,archive,manifest),true));
+t('artifact','archive tampered',()=>bad(()=>verifyArtifactBytes(art,Buffer.from('Synthetic archive'),manifest),'ARTIFACT_BYTES'));
+t('artifact','manifest tampered',()=>bad(()=>verifyArtifactBytes(art,archive,Buffer.from('Synthetic manifest')),'ARTIFACT_BYTES'));
+t('artifact','size wrong',()=>bad(()=>verifyArtifactBytes({...art,archiveBytes:1},archive,manifest),'ARTIFACT_BYTES'));
+const timeKey=generateKeyPairSync('ed25519'),tp={purpose:'TIME_ANCHOR',ownerId:g.ownerId,installId:g.installId,grantDigest:digest(g),requestNonce:randomBytes(32).toString('hex'),serverAt:now},signedTime=signTimeResponse(tp,timeKey.privateKey),measurement={sentMono:80,receivedMono:100,continuity:'synthetic-process'};
+t('signedTime','valid',()=>assert.deepEqual(acceptTimeResponse(signedTime,tp,timeKey.publicKey,measurement,policy),anchor));
+t('signedTime','wrong nonce',()=>bad(()=>acceptTimeResponse(signedTime,{...tp,requestNonce:h('f')},timeKey.publicKey,measurement,policy),'TIME_BINDING'));
+t('signedTime','wrong grant',()=>bad(()=>acceptTimeResponse(signedTime,{...tp,grantDigest:h('f')},timeKey.publicKey,measurement,policy),'TIME_BINDING'));
+t('signedTime','tamper server time',()=>bad(()=>acceptTimeResponse({...signedTime,payload:{...tp,serverAt:now+1}},tp,timeKey.publicKey,measurement,policy),'TIME_SIGNATURE'));
+t('signedTime','wrong key',()=>bad(()=>acceptTimeResponse(signedTime,tp,gk.publicKey,measurement,policy),'TIME_SIGNATURE'));
+t('signedTime','excessive RTT',()=>bad(()=>acceptTimeResponse(signedTime,tp,timeKey.publicKey,{...measurement,sentMono:0},policy),'RECONNECT'));
 console.log(JSON.stringify({status:'PASS_RESEARCH',groups:counts,total:Object.values(counts).reduce((a,b)=>a+b,0),scope:'actual Ed25519/P256/AES-GCM host primitives, synthetic trust, no native or production'}));
 
 if(process.argv[2]){

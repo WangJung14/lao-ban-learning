@@ -91,3 +91,23 @@ const backupFields=['schemaVersion','ownerId','sequence','progress'];
 function backupShape(p){if(!exact(p,backupFields)||p.schemaVersion!==1||!id(p.ownerId)||!seq(p.sequence)||!Array.isArray(p.progress)||p.progress.length>10000||p.progress.some(x=>!exact(x,['cardId','semanticVersion','eventDigest'])||!id(x.cardId)||!seq(x.semanticVersion)||!hex(x.eventDigest)))fail('BACKUP_SHAPE');return p;}
 export function exportBackup(p,key){backupShape(p);if(!Buffer.isBuffer(key)||key.length!==32)fail('BACKUP_KEY');const iv=randomBytes(12),aad=Buffer.from('LAOBAN-CF05-PROGRESS/v1/'+p.ownerId),cipher=createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(aad);const raw=Buffer.from(canonical(p));if(raw.length>262144)fail('BACKUP_SIZE');const data=Buffer.concat([cipher.update(raw),cipher.final()]);return {iv:iv.toString('base64url'),data:data.toString('base64url'),tag:cipher.getAuthTag().toString('base64url')};}
 export function importBackup(e,key,ownerId,onlineVerified,minSequence){if(!onlineVerified||!id(ownerId)||!instant(minSequence))fail('RECOVERY_AUTH');if(!exact(e,['iv','data','tag'])||!Buffer.isBuffer(key)||key.length!==32)fail('BACKUP_KEY');const iv=bytes(e.iv,12),tag=bytes(e.tag,16),data=bytes(e.data,262144);if(iv.length!==12||tag.length!==16)fail('BACKUP_ENCODING');let raw;try{const d=createDecipheriv('aes-256-gcm',key,iv);d.setAAD(Buffer.from('LAOBAN-CF05-PROGRESS/v1/'+ownerId));d.setAuthTag(tag);raw=Buffer.concat([d.update(data),d.final()]).toString('utf8')}catch{fail('BACKUP_AUTH')};const p=backupShape(parseRaw(raw));if(p.ownerId!==ownerId||p.sequence<minSequence)fail('BACKUP_STALE');return {progress:p.progress,sequence:p.sequence,locked:true,recoveryRequired:true,grant:null,anchor:null};}
+
+export function verifyArtifactBytes(artifact,archive,manifest){
+ if(!Buffer.isBuffer(archive)||!Buffer.isBuffer(manifest)||archive.length!==artifact.archiveBytes||sha(archive)!==artifact.archiveSha256||sha(manifest)!==artifact.manifestSha256)fail('ARTIFACT_BYTES');
+ return true;
+}
+// Separate test-only signed time response. Real TLS/server authentication and native monotonic measurements are not implemented.
+const timeFields=['purpose','ownerId','installId','grantDigest','requestNonce','serverAt'];
+export function signTimeResponse(p,key){
+ if(key.asymmetricKeyType!=='ed25519'||!exact(p,timeFields)||p.purpose!=='TIME_ANCHOR')fail('TIME_RESPONSE');
+ return {payload:p,signature:sign(null,message('TIME_ANCHOR',Buffer.from(canonical(p))),key).toString('base64url')};
+}
+export function acceptTimeResponse(response,expected,key,measurement,policy){
+ if(!exact(response,['payload','signature'])||key.asymmetricKeyType!=='ed25519')fail('TIME_RESPONSE');
+ const p=response.payload;
+ if(!exact(p,timeFields)||p.purpose!=='TIME_ANCHOR'||!id(p.ownerId)||!id(p.installId)||!hex(p.grantDigest)||!hex(p.requestNonce)||!instant(p.serverAt))fail('TIME_RESPONSE');
+ for(const k of ['ownerId','installId','grantDigest','requestNonce'])if(p[k]!==expected[k])fail('TIME_BINDING');
+ const sig=bytes(response.signature,64);if(sig.length!==64||!verify(null,message('TIME_ANCHOR',Buffer.from(canonical(p))),key,sig))fail('TIME_SIGNATURE');
+ if(!measurement||!instant(measurement.sentMono)||!instant(measurement.receivedMono)||measurement.receivedMono<measurement.sentMono||!measurement.continuity||!seq(policy.maxRtt)||measurement.receivedMono-measurement.sentMono>policy.maxRtt)fail('RECONNECT');
+ return {serverAt:p.serverAt,monoAt:measurement.receivedMono,rtt:measurement.receivedMono-measurement.sentMono,lastMono:measurement.receivedMono,lastAccepted:p.serverAt,continuity:measurement.continuity};
+}
