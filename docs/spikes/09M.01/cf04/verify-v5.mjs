@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {fsrs,createEmptyCard,Rating,State,FSRSVersion} from 'ts-fsrs';
+import {encode,decode,validateStored,migrateV6,planModelUpgrade,utcDays,pin} from './state.mjs';
+import {commitReview} from './policy.mjs';
+const source=JSON.parse(readFileSync(new URL('../../09S.02/cf03/scheduler-config.json',import.meta.url),'utf8'));
+const config=source.config;
+const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
+assert.equal(createHash('sha256').update(canonical(config)).digest('hex'),pin.configDigest);
+const installed=JSON.parse(readFileSync(new URL('./node_modules/ts-fsrs/package.json',import.meta.url),'utf8'));
+assert.equal(installed.version,pin.libraryVersion);assert.equal(installed.license,'MIT');assert.deepEqual(installed.dependencies??{},{});
+const lock=JSON.parse(readFileSync(new URL('./package-lock.json',import.meta.url),'utf8'));
+assert.equal(lock.packages['node_modules/ts-fsrs'].integrity,source.integrity);
+assert.match(FSRSVersion,/5\.4\.2.*FSRS-6/);
+const opts={w:config.weights.map(Number),request_retention:Number(config.requestRetention),enable_fuzz:config.enableFuzz,enable_short_term:config.enableShortTerm,learning_steps:config.learningSteps,relearning_steps:config.relearningSteps,maximum_interval:config.maximumInterval};
+const f=fsrs(opts),now=new Date('2026-12-07T23:59:30.000Z'),start=+now;
+const grades=[Rating.Again,Rating.Hard,Rating.Good,Rating.Easy];
+const states=new Map([[State.New,createEmptyCard(now)]]);
+const first=f.repeat(createEmptyCard(now),now);
+assert.deepEqual(grades.map(g=>(+first[g].card.due-start)/60000),[1,6,10,11520]);
+states.set(State.Learning,first[Rating.Good].card);states.set(State.Review,first[Rating.Easy].card);
+const review=states.get(State.Review);states.set(State.Relearning,f.next(review,review.due,Rating.Again).card);
+assert.equal(states.size,4);
+let transitions=0;
+for(const [state,card] of states){
+ const stored=encode(card,'sample-'+state,1), restored=decode(JSON.parse(JSON.stringify(stored)));
+ assert.deepEqual(encode(restored,'sample-'+state,1),stored);
+ const before=JSON.stringify(stored);
+ for(const grade of grades){for(const delay of [0,60_000,86400000,7*86400000]){
+ const at=new Date(+card.due+delay),a=f.next(card,at,grade),b=f.next(restored,at,grade);
+ assert.deepEqual(a,b);assert.deepEqual(a,f.repeat(card,at)[grade]);assert.deepEqual(f.rollback(a.card,a.log),card);assert.ok(+a.card.due>+at);assert.ok(Number.isFinite(a.card.stability));assert.equal(a.card.reps,card.reps+1);
+ encode(a.card,'sample-'+state,1);assert.equal(JSON.stringify(encode(card,'sample-'+state,1)),before);transitions++;
+ }}
+ const migrated=migrateV6(stored);assert.equal(+migrated.dueAt,stored.card.due);assert.equal(migrated.state,state);assert.equal(migrated.reps,stored.card.reps);assert.equal(migrated.lapses,stored.card.lapses);
+}
+const pristine=encode(states.get(State.New),'sample',1);
+let rejected=0;function rejects(fn,code){assert.throws(fn,new RegExp(code));rejected++}
+for(const [key,value,code] of [['due',NaN,'TIME'],['stability',Infinity,'MEMORY'],['difficulty',-1,'NEW_STATE'],['state',4,'COUNTER'],['reps',-1,'COUNTER'],['last_review',start,'NEW_STATE'],['learning_steps',0.5,'COUNTER']])rejects(()=>validateStored({...pristine,card:{...pristine.card,[key]:value}}),code);
+rejects(()=>validateStored({...pristine,pin:{...pin,libraryVersion:'6.0.1'}}),'POLICY');
+rejects(()=>validateStored({...pristine,card:{...pristine.card,unknown:1}}),'SHAPE');
+rejects(()=>planModelUpgrade(encode(review,'sample',1),{complete:false,events:[]}),'HISTORY_REQUIRED');
+assert.equal(planModelUpgrade(pristine,null).status,'REVIEW_REQUIRED');
+const learned=encode(review,'sample',1);
+assert.equal(planModelUpgrade(learned,{complete:true,events:[{rating:4,at:start}]}).preserveDue,+review.due);
+rejects(()=>planModelUpgrade(learned,{complete:true,events:[{rating:0,at:start}]}),'HISTORY_INVALID');
+const initial={owner:'owner-a',ownerEpoch:1,version:0,lastAcceptedAt:0,stored:pristine,opportunity:{id:'opp',eligible:true,consumed:false},events:[],receipts:[]};
+const req={owner:'owner-a',ownerEpoch:1,cardId:'sample',semanticVersion:1,commandId:'cmd',opportunityId:'opp',expectedVersion:0,rating:3,at:start,source:'REVIEW',assistance:'NONE'},trust={status:'TRUSTED',acceptedAt:start};
+const before=JSON.stringify(initial),good=commitReview(initial,req,f,trust);assert.equal(JSON.stringify(initial),before);assert.equal(good.state.version,1);assert.equal(good.state.events.length,1);assert.equal(good.state.opportunity.consumed,true);assert.equal(commitReview(good.state,req,f,trust).receipt,good.receipt);
+for(const [patch,code] of [[{owner:'other'},'OWNER_OR_CARD'],[{ownerEpoch:2},'OWNER_OR_CARD'],[{semanticVersion:2},'OWNER_OR_CARD'],[{source:'QUIZ'},'INELIGIBLE'],[{source:'AUDIO'},'INELIGIBLE'],[{source:'SKIP'},'INELIGIBLE'],[{rating:0},'INELIGIBLE'],[{rating:5},'INELIGIBLE'],[{assistance:'ASSISTED'},'ASSISTANCE'],[{assistance:'DECLARED_FAILURE'},'ASSISTANCE'],[{expectedVersion:1},'STALE'],[{opportunityId:'other'},'OPPORTUNITY']])rejects(()=>commitReview(initial,{...req,...patch},f,trust),code);
+rejects(()=>commitReview(initial,req,f,{status:'UNCERTAIN',acceptedAt:start}),'CLOCK');
+rejects(()=>commitReview({...initial,lastAcceptedAt:start+1},req,f,trust),'CLOCK');
+rejects(()=>commitReview(initial,{...req,at:start-1},f,{status:'TRUSTED',acceptedAt:start-1}),'NOT_DUE');
+rejects(()=>commitReview(good.state,{...req,rating:1},f,trust),'REPLAY_CONFLICT');
+rejects(()=>commitReview(good.state,{...req,commandId:'second',expectedVersion:1},f,trust),'OPPORTUNITY');
+const aided=commitReview(initial,{...req,rating:1,assistance:'DECLARED_FAILURE'},f,trust);assert.equal(aided.receipt.event.rating,1);
+assert.equal(JSON.stringify(initial),before);
+assert.equal(utcDays(Date.parse('2026-12-07T23:59:59Z'),Date.parse('2026-12-08T00:00:00Z')),1);
+assert.equal(utcDays(Date.parse('2026-12-07T16:59:59Z'),Date.parse('2026-12-07T17:00:00Z')),0);
+assert.equal(utcDays(Date.parse('2026-03-08T06:59:59Z'),Date.parse('2026-03-08T07:00:00Z')),0);
+rejects(()=>utcDays(start,start-1),'TIME');
+const timezoneCases=['2026-12-07T23:59:30Z','2026-12-07T16:59:30Z','2026-03-08T06:59:30Z'].map(t=>{const at=new Date(t),card=f.next(createEmptyCard(at),at,Rating.Good).card;return {at:+at,due:+card.due,stability:card.stability,difficulty:card.difficulty}});
+console.log(JSON.stringify({status:'PASS',library:FSRSVersion,transitions,rejected,states:states.size,timezoneCases,scope:'actual v5 package; policy model; no SQLite/native device'}));

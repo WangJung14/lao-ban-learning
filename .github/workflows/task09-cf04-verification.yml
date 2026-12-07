@@ -1,0 +1,94 @@
+name: Task 09 CF-04 FSRS research
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09M.01/cf04/**'
+      - '.github/workflows/task09-cf04-verification.yml'
+permissions:
+  contents: read
+jobs:
+  v5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Locked package and actual library evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd docs/spikes/09M.01/cf04
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --version
+          npm ls --all
+          cp ../library-parity.mjs ./historical-parity.mjs
+          node historical-parity.mjs
+          for zone in UTC Asia/Ho_Chi_Minh America/New_York; do
+            TZ="$zone" node verify-v5.mjs | tee "$RUNNER_TEMP/cf04-${zone//\//_}.json"
+          done
+          cmp "$RUNNER_TEMP/cf04-UTC.json" "$RUNNER_TEMP/cf04-Asia_Ho_Chi_Minh.json"
+          cmp "$RUNNER_TEMP/cf04-UTC.json" "$RUNNER_TEMP/cf04-America_New_York.json"
+          test -f node_modules/ts-fsrs/LICENSE
+          cp node_modules/ts-fsrs/LICENSE "$RUNNER_TEMP/cf04-license.txt"
+          npm audit --omit=dev --json > "$RUNNER_TEMP/cf04-audit.json" || { cat "$RUNNER_TEMP/cf04-audit.json"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf04-v5-evidence
+          path: |
+            ${{ runner.temp }}/cf04-*
+            docs/spikes/09M.01/cf04/package-lock.json
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Actual v6 API comparison, no model upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd docs/spikes/09M.01/cf04
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --save-exact --ignore-scripts --no-audit --no-fund ts-fsrs-v6@npm:ts-fsrs@6.0.1
+          npm ls --all
+          node verify-upgrade.mjs | tee "$RUNNER_TEMP/cf04-upgrade.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf04-upgrade-evidence
+          path: |
+            ${{ runner.temp }}/cf04-upgrade.json
+            docs/spikes/09M.01/cf04/package-lock.json
+  metro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Isolated Expo/Metro export probe
+        shell: bash
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          set -euo pipefail
+          cp -a mobile "$RUNNER_TEMP/cf04-mobile"
+          cp docs/spikes/09M.01/cf04/native-probe.tsx "$RUNNER_TEMP/cf04-mobile/app/cf04-probe.tsx"
+          cd "$RUNNER_TEMP/cf04-mobile"
+          npm ci --no-audit --no-fund
+          npm install --save-exact --ignore-scripts --no-audit --no-fund ts-fsrs@5.4.2
+          node -e 'const x=require("./package-lock.json").packages["node_modules/ts-fsrs"];if(x.version!=="5.4.2"||x.integrity!=="sha512-z4qop4pzTcyTzuJ566d9EaX/4bZZzhYfeaPImfVr+xcYT65c5oBgFDijUhCE/D+C78eaolHIhKRZ04/RwF+v2g==")process.exit(1)'
+          npx --no-install expo export --platform ${{ matrix.platform }} --output-dir "$RUNNER_TEMP/cf04-export"
+          find "$RUNNER_TEMP/cf04-export" -type f | head -30
