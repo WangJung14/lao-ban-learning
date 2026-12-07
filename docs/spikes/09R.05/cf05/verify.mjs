@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
 import {generateKeyPairSync,randomBytes,sign,createHash} from 'node:crypto';
 import {canonical} from '../../09S.02/cf03/model.mjs';
 import {digest,thumbprint,envelope,signBytes,openEnvelope,scopeFor,leaseEnd,newChallenge,deviceProof,consumeChallenge,trustedBounds,authorize,lockOwner,commitFence,exportBackup,importBackup} from './security.mjs';
@@ -13,7 +14,7 @@ const raw=x=>canonical(x),dr=raw(envelope(d,dk.privateKey)),gr=raw(envelope(g,gk
 const anchor={serverAt:now,monoAt:100,rtt:20,lastMono:100,lastAccepted:now,continuity:'synthetic-process'},obs={mono:110,wall:now+10,continuity:anchor.continuity,keyPossessed:true,continuityVerified:true};
 const policy={maxRtt:50,wallTolerance:100,maxAge:10000},registry={ownerId:g.ownerId,sessionFamilyId:g.sessionFamilyId,installId:g.installId,deviceKeyThumbprint:g.deviceKeyThumbprint,policyVersion:g.policyVersion,scope:g.scope,grantSequence:g.grantSequence,activationSequence:d.activationSequence,grantDigest:digest(g),epoch:1,packageVerified:true,locked:false,revoked:false,recoveryRequired:false,anchor};
 const input={grantRaw:gr,descriptorRaw:dr,ring,registry,observation:obs,policy,expectedAction:'CORE_LEARNING'};
-const counts={};function t(group,name,fn){try{fn();counts[group]=(counts[group]??0)+1}catch(e){throw Error(group+'/'+name+': '+e.message,{cause:e})}}const bad=(fn,code)=>assert.throws(fn,new RegExp('^'+code+'$'));
+const counts={};function t(group,name,fn){try{fn();counts[group]=(counts[group]??0)+1}catch(e){throw Error(group+'/'+name+': '+e.message,{cause:e})}}const bad=(fn,code)=>assert.throws(fn,{message:code});
 const og=(x=g)=>raw(envelope(x,gk.privateKey)),od=(x=d)=>raw(envelope(x,dk.privateKey));
 t('signatures','valid',()=>assert.equal(openEnvelope(gr,'OFFLINE_LEARNING',ring).ownerId,g.ownerId));
 t('signatures','valid descriptor',()=>assert.equal(openEnvelope(dr,'LEARNING_DISTRIBUTION',ring).levelId,d.levelId));
@@ -71,3 +72,9 @@ t('backup','rollback',()=>bad(()=>importBackup(backup,key,g.ownerId,true,3),'BAC
 t('backup','no grant import',()=>bad(()=>exportBackup({...p,grant:g},key),'BACKUP_SHAPE'));
 t('backup','fresh IV',()=>assert.notEqual(exportBackup(p,key).iv,backup.iv));
 console.log(JSON.stringify({status:'PASS_RESEARCH',groups:counts,total:Object.values(counts).reduce((a,b)=>a+b,0),scope:'actual Ed25519/P256/AES-GCM host primitives, synthetic trust, no native or production'}));
+
+if(process.argv[2]){
+ const spki=k=>k.export({type:'spki',format:'der'}).toString('base64url');
+ const exportVector={descriptor:JSON.parse(dr),grant:JSON.parse(gr),descriptorKey:spki(dk.publicKey),grantKey:spki(gk.publicKey),deviceKey:spki(device.publicKey),deviceThumbprint:g.deviceKeyThumbprint,challenge:c,proof:req.proof};
+ writeFileSync(process.argv[2],JSON.stringify(exportVector));
+}
