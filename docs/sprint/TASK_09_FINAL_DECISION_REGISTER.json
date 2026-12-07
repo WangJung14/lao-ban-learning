@@ -5,113 +5,211 @@
   "decisions": [
     {
       "id": "DEC09-01",
-      "status": "RETAIN_BASELINE",
-      "proposal": "14-day configurable exposure; no change to default; 10/20/36 presets with 20/day pilot only a proposal",
+      "status": "PO_APPROVED",
+      "proposal": "14-day configurable exposure goal; 10/20/36 presets approved; 20/day pilot not separately approved; no claim of mastery",
       "approvalLane": "PO",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "14 ngày, có thể tùy chỉnh 10/20/36 từ/ngày"
+      },
+      "previousStatus": "RETAIN_BASELINE",
+      "remainingApproval": null,
+      "originalProposal": "14-day configurable exposure; no change to default; 10/20/36 presets with 20/day pilot only a proposal"
     },
     {
       "id": "DEC09-02",
-      "status": "PENDING",
+      "status": "PO_APPROVED",
       "proposal": "One reviewed primary sense and core card per eligible word; fixed 504 denominator, semantic version; no automatic migration",
       "approvalLane": "PO + content + TL",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Một target và một core flashcard trên mỗi từ đủ điều kiện"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "content + TL"
     },
     {
       "id": "DEC09-03",
-      "status": "PENDING",
-      "proposal": "M1 four single-select kinds; reviewed closed bundles, learned pool, immediate feedback, first-pass accuracy and scored coverage; zero Quiz→FSRS; choose 2–4 options based on approved reviewed bundles; no unreviewed fallback",
+      "status": "PO_APPROVED",
+      "proposal": "Approved four M1 single-select quiz kinds, reviewed answers, no direct Quiz→FSRS. Additional exercise modes requested under CR09-01; phase and rubric scope pending; keep core contract unchanged.",
       "approvalLane": "PO + content + QA",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "4 loại Quiz, đáp án được duyệt, không trực tiếp thay đổi FSRS"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "content + QA",
+      "originalProposal": "M1 four single-select kinds; reviewed closed bundles, learned pool, immediate feedback, first-pass accuracy and scored coverage; zero Quiz→FSRS; choose 2–4 options based on approved reviewed bundles; no unreviewed fallback"
     },
     {
       "id": "DEC09-04",
-      "status": "DEFER_CANDIDATE",
+      "status": "PO_APPROVED",
       "proposal": "Independent writing remains Should; M1 stroke demo/trace only",
       "approvalLane": "PO",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "M1 viết theo mẫu, M2 chấm điểm độc lập"
+      },
+      "previousStatus": "DEFER_CANDIDATE",
+      "remainingApproval": null
     },
     {
       "id": "DEC09-05",
-      "status": "DEFER_CANDIDATE",
+      "status": "PO_APPROVED",
       "proposal": "Notebook optional M1+; no auto enrollment or expansion",
       "approvalLane": "PO",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Tính năng bổ sung M1+, custom deck M2"
+      },
+      "previousStatus": "DEFER_CANDIDATE",
+      "remainingApproval": null
     },
     {
       "id": "DEC09-06",
-      "status": "DEFER_CANDIDATE",
+      "status": "PO_APPROVED",
       "proposal": "Guided lessons/units M2 conditional",
       "approvalLane": "PO",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Hybrid, core learning trước, guided curriculum sau"
+      },
+      "previousStatus": "DEFER_CANDIDATE",
+      "remainingApproval": null
     },
     {
       "id": "DEC09-07",
-      "status": "PENDING",
+      "status": "PO_APPROVED",
       "proposal": "Evidence-first exposed/learned/reviewed; no mastery percent or prerequisite lock; minimal committed evidence before quiz projection",
       "approvalLane": "PO + QA",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Evidence-based Progress"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "QA"
     },
     {
       "id": "DEC09-08",
-      "status": "PENDING",
-      "proposal": "Separate grant/descriptor/access; 3-day lease pilot proposed, not approved; cap at rights/session/descriptor; fail closed on uncertainty, no erase; choose tolerances and native policy only after evidence",
+      "status": "PO_APPROVED",
+      "proposal": "PO approved 3-day pilot maximum, not unconditional availability; separate grant/descriptor/access, cap by rights/session/descriptor, reconnect on time uncertainty; no erasure; native and security acceptance pending.",
       "approvalLane": "PO + security",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Thử nghiệm 3 ngày, không xóa tiến độ khi hết hạn"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "security",
+      "originalProposal": "Separate grant/descriptor/access; 3-day lease pilot proposed, not approved; cap at rights/session/descriptor; fail closed on uncertainty, no erase; choose tolerances and native policy only after evidence"
     },
     {
       "id": "DEC09-09",
-      "status": "PENDING",
-      "proposal": "Separate M1 companion; Catalog v1 unchanged; existing per-artifact 32 MiB; combined expanded 32 MiB proposed; 500 MiB design ceiling not production approval; V2 framed local candidate",
+      "status": "PO_APPROVED",
+      "proposal": "PO approved separate Catalog v1 and Learning Companion; combined expanded cap 32 MiB; existing per-artifact local/test limits retained. 500 MiB future design ceiling not production approval; framing wire profile and actual capacity pending.",
       "approvalLane": "PO + TL",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Tách Catalog và Companion, đề xuất combined cap 32 MiB"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "TL",
+      "originalProposal": "Separate M1 companion; Catalog v1 unchanged; existing per-artifact 32 MiB; combined expanded 32 MiB proposed; 500 MiB design ceiling not production approval; V2 framed local candidate"
     },
     {
       "id": "DEC09-10",
-      "status": "PENDING",
+      "status": "PO_APPROVED",
       "proposal": "504/300/828 project baseline not certified syllabus; text/media rights and edition independently verified",
       "approvalLane": "Content + PO",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Baseline 504 từ, kiểm duyệt nguồn và quyền độc lập"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "Content"
     },
     {
       "id": "DEC09-11",
-      "status": "PENDING",
-      "proposal": "ts-fsrs 5.4.2 FSRS-6 baseline; .90 retention, steps 1m/10m, relearning 10m proposed; snapshot restore; no auto migration/reschedule",
+      "status": "PO_APPROVED",
+      "proposal": "PO approved FSRS-6, ts-fsrs 5.4.2, retention .90. Detailed learning/relearning steps and full scheduler/native policy subject to TL/QA acceptance; snapshot restore, no automatic migration.",
       "approvalLane": "PO + TL",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "FSRS-6, retention 90%, version 5.4.2"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "TL",
+      "originalProposal": "ts-fsrs 5.4.2 FSRS-6 baseline; .90 retention, steps 1m/10m, relearning 10m proposed; snapshot restore; no auto migration/reschedule"
     },
     {
       "id": "DEC09-12",
-      "status": "PENDING",
+      "status": "PENDING_PO",
       "proposal": "Local protected progress-only export candidate; explicit delete; logout locks; no server sync; key and full event recovery pending",
       "approvalLane": "PO + security",
-      "approvalEvidence": null
+      "approvalEvidence": null,
+      "previousStatus": "PENDING",
+      "remainingApproval": "PO choice and recovery/security design, actual restore evidence"
     },
     {
       "id": "DEC09-13",
-      "status": "PENDING",
+      "status": "PO_APPROVED",
       "proposal": "Minimal M1 authoring and independent reviewer/audit; no M2 authoring promotion",
       "approvalLane": "PO + content + TL",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Minimal Content Management ngay trong M1"
+      },
+      "previousStatus": "PENDING",
+      "remainingApproval": "content + TL"
     },
     {
       "id": "DEC09-14",
-      "status": "RETAIN_BASELINE",
+      "status": "PO_APPROVED",
       "proposal": "Java21 Spring Boot modular monolith/JDBC/Postgres; Expo SQLite local-first; preserve Catalog/Identity v1, no learner-state server APIs",
       "approvalLane": "Prior architecture; TL",
-      "approvalEvidence": null
+      "approvalEvidence": {
+        "date": "2026-12-07",
+        "actorRole": "PO",
+        "source": "Explicit Product Decision Review response",
+        "approvedText": "Giữ kiến trúc Modular Monolith hiện tại"
+      },
+      "previousStatus": "RETAIN_BASELINE",
+      "remainingApproval": "TL"
     }
   ],
   "gates": [
     {
       "id": "D0",
       "status": "HOLD",
-      "remaining": "PO DEC09 approvals, actual language and security decisions; task authorization is not specific decision approval"
+      "remaining": "13/14 explicit PO approvals recorded; DEC09-12 pending; CR09-01 phase and scope disposition pending; outstanding language and security decisions"
     },
     {
       "id": "D1",
       "status": "HOLD",
-      "remaining": "Final cross-runtime schema/manifest/OpenAPI negotiation, exact review/digest binding, complete lock graph, explicit signed approval"
+      "remaining": "Final cross-runtime schema/manifest/OpenAPI negotiation, exact review/digest binding, complete lock graph, explicit signed approval; CR09-01 extension boundaries and recovery decision must be reflected in final SDD, no unapproved API changes"
     },
     {
       "id": "G-INTEGRATION",
@@ -126,12 +224,12 @@
     {
       "id": "G-QUIZ",
       "status": "HOLD",
-      "remaining": "Actual language reviewer, 14 erhua and 21 NFC review, 407 inventory attestation, approved senses/options/learned predicate and collision disposition"
+      "remaining": "Actual language reviewer, 14 erhua and 21 NFC review, 407 inventory attestation, approved senses/options/learned predicate and collision disposition; four M1 kinds PO-approved, new modes separately scoped and not yet approved"
     },
     {
       "id": "G-MEM",
       "status": "HOLD",
-      "remaining": "v5 host PASS with rollback limitations, v6 divergence, FSRS-7 synthetic only; native durable SQLite and policy approval pending"
+      "remaining": "PO approved FSRS-6/v5.4.2/.90; detailed scheduling policy, v5 rollback limitations, v6 divergence, native durable SQLite and TL/QA acceptance remain"
     },
     {
       "id": "G-SECURITY",
@@ -141,16 +239,53 @@
     {
       "id": "G-RECOVERY",
       "status": "HOLD",
-      "remaining": "Real PostgreSQL/media backup restore and actual learner restore; Windows junction test not run"
+      "remaining": "Real PostgreSQL/media backup restore and actual learner restore; Windows junction test not run; DEC09-12 remains unapproved; NFR015 unchanged"
     },
     {
       "id": "G-RESOURCE",
       "status": "HOLD",
-      "remaining": "Real HSK1/10k combined artifact and device memory/CPU/IO, cold and outage production budget"
+      "remaining": "Real HSK1/10k combined artifact and device memory/CPU/IO, cold and outage production budget; PO-approved combined expanded 32 MiB budget must be measured"
     }
   ],
   "freeze": "HOLD",
   "implementation": "HOLD",
   "merge": "HOLD",
-  "production": "DISABLED"
+  "production": "DISABLED",
+  "poReview": {
+    "date": "2026-12-07",
+    "source": "Explicit PO Product Decision Review submitted in chat; recorded by assistant, not cryptographic signature or independent QA",
+    "reviewedDesignHead": "42991aa52c21a15f3ba68b2ac1ccf557c74efff0",
+    "approvedCount": 13,
+    "pendingCount": 1,
+    "notes": "Về phần learning mình nghĩ cần triển khai nhiều phương pháp học thay vì chỉ có multi choice, mình có thể thêm các tính năng như : viết câu từ tiếng việt , dịch câu tiếng hán , dạng bài viết luận , điền vào chỗ trống , nối từ ,... nên làm đa dạng cách học và mục tiêu vào từng cách học",
+    "scopeChangeRef": "CR09-01",
+    "scopeChangeStatus": "REQUESTED_PENDING_DETAIL_AND_PHASE_APPROVAL"
+  },
+  "changeRequests": [
+    {
+      "id": "CR09-01",
+      "title": "Objective-driven diverse exercise methods",
+      "status": "REQUESTED_PENDING_DETAIL_AND_PHASE_APPROVAL",
+      "requestedBy": "PO",
+      "requestedAt": "2026-12-07",
+      "sourceText": "Về phần learning mình nghĩ cần triển khai nhiều phương pháp học thay vì chỉ có multi choice, mình có thể thêm các tính năng như : viết câu từ tiếng việt , dịch câu tiếng hán , dạng bài viết luận , điền vào chỗ trống , nối từ ,... nên làm đa dạng cách học và mục tiêu vào từng cách học",
+      "affectedDecisions": [
+        "DEC09-02",
+        "DEC09-03",
+        "DEC09-04",
+        "DEC09-06",
+        "DEC09-07",
+        "DEC09-09",
+        "DEC09-13"
+      ],
+      "baselinePreserved": true,
+      "proposedPhases": {
+        "M1": "Four approved quiz kinds + existing flashcards/trace; no expansion",
+        "M1Plus": "Optional matching and constrained cloze after core stability, pending explicit approval",
+        "M2": "Sentence ordering, constrained VI→ZH and ZH→VI translation, contextual cloze and guided short writing; conditional, pending scope approval",
+        "Later": "Open essay and subjective grading, pending pedagogical rubric, cost/privacy and review policy"
+      },
+      "analysisRef": "TASK_09_CR09_01_EXERCISE_DIVERSIFICATION.md"
+    }
+  ]
 }
