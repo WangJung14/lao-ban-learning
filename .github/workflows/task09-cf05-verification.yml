@@ -1,0 +1,47 @@
+name: Task 09 CF-05 security research
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09R.05/cf05/**'
+      - '.github/workflows/task09-cf05-verification.yml'
+permissions:
+  contents: read
+jobs:
+  crypto-and-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Historical and actual host crypto/policy checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node docs/spikes/09R.05/gate-model.mjs
+          node docs/spikes/09R.05/cf05/verify.mjs | tee "$RUNNER_TEMP/cf05-crypto.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf05-crypto-evidence
+          path: ${{ runner.temp }}/cf05-crypto.json
+  transaction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Host SQLite concurrency and crash model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python docs/spikes/09R.05/cf05/transaction_probe.py | tee "$RUNNER_TEMP/cf05-transaction.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf05-transaction-evidence
+          path: ${{ runner.temp }}/cf05-transaction.json
