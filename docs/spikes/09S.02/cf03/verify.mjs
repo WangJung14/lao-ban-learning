@@ -1,4 +1,5 @@
 import {coreClosure} from './closure.mjs';
+import {parseRaw,parseVersion,canDistribute,manifestCheck} from './boundary.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -23,4 +24,9 @@ const cfg=read('scheduler-config.json').config;const digest=createHash('sha256')
 assert.equal(cfg.weights.length,21);assert.equal(canonical({b:1,a:'汉'}),'{"a":"汉","b":1}');assert.throws(()=>canonical({a:1.1}),/NUMBER/);assert.throws(()=>canonical({a:'e\\u0301'.replace('\\u0301','\u0301')}),/UNICODE/);assert.notEqual(canonical({a:[1,2]}),canonical({a:[2,1]}));
 const core=read('../contract-vectors.json').fixtures.find(f=>f.name==='core-valid').input;assert.equal(core.templates.length,4);
 const closure=read('closure-vectors.json').cases;for(const f of closure)assert.equal(coreClosure(f.input,f.context,inv),f.expected,f.name);
-console.log(JSON.stringify({closure:closure.length,status:'PASS',pinyin:vectors.length,inventory:inv.length,configDigest:digest,weightsDigest,scope:'research model only'}));
+const rawCases=read('raw-vectors.json');for(const [raw,expected] of rawCases){let actual;try{parseRaw(raw);actual='OK'}catch(e){actual=e.message}assert.equal(actual,expected,raw)}
+assert.equal(canonical(parseRaw('{"b":1,"a":"汉"}')),'{"a":"汉","b":1}');
+assert.deepEqual(parseVersion('1.2.3'),{major:1,minor:2,patch:3});for(const s of ['01.2.3','1.2','1.2.10000','1.2.3-beta'])assert.throws(()=>parseVersion(s),/VERSION/);
+const versions={normalization:'test',quiz:'test',generator:'test',scheduler:'test'};const app={platform:'android',appVersion:parseVersion('1.2.3'),supportedFormats:[1],capabilities:['CORE_DEFINITIONS'],policyVersions:versions};const manifest={minAppVersion:{android:parseVersion('1.2.3'),ios:parseVersion('2.0.0')},schemaVersion:1,capabilities:['CORE_DEFINITIONS'],policyVersions:versions,createdAt:'2026-12-07T00:00:00.000Z',entries:['targets.json','readings.json','rubrics.json','quiz-templates.json','cards.json','review-policies.json','compatibility.json'].map(path=>({path,sizeBytes:1}))};assert.equal(canDistribute(app,manifest),true);assert.equal(canDistribute({...app,appVersion:parseVersion('1.2.2')},manifest),false);assert.equal(canDistribute({...app,policyVersions:{...versions,scheduler:'other'}},manifest),false);assert.equal(canDistribute({...app,capabilities:[]},manifest),false);assert.equal(manifestCheck(manifest),true);assert.equal(manifestCheck({...manifest,createdAt:'2026-02-30T00:00:00.000Z'}),false);assert.equal(manifestCheck({...manifest,entries:[...manifest.entries.slice(0,6),manifest.entries[0]]}),false);assert.equal(manifestCheck({...manifest,entries:manifest.entries.map(e=>({...e,sizeBytes:33554432}))}),false);
+assert.throws(()=>applyDraft(next,{expectedDraftVersion:2,requestId:'low',commands:[{collection:'targets',op:'UPDATE',expected:v.ref,value:{ref:{id:'a',revision:0}}}]}),/REVISION/);
+console.log(JSON.stringify({raw:rawCases.length,closure:closure.length,status:'PASS',pinyin:vectors.length,inventory:inv.length,configDigest:digest,weightsDigest,scope:'research model only'}));
