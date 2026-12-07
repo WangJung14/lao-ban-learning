@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration-runtime
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -35,13 +40,15 @@ jobs:
       - name: Real runner with absent private inputs (must HOLD)
         shell: pwsh
         run: |
-          & python scripts/acceptance/batch_runner.py --research-tests --output "$env:RUNNER_TEMP/batch-report.json"
+          & python scripts/acceptance/batch_runner.py --integration-worktree integration-runtime --research-tests --output "$env:RUNNER_TEMP/batch-report.json"
           if ($LASTEXITCODE -ne 3) { throw "Expected HOLD exit 3" }
           $r = Get-Content "$env:RUNNER_TEMP/batch-report.json" -Raw | ConvertFrom-Json
           if ($r.acceptance -ne "HOLD" -or ($r.checks | Where-Object status -eq "FAIL")) { throw "Incorrect evidence report" }
           if (($r.checks | Where-Object check -eq "media-bytes").status -ne "BLOCKED") { throw "Missing media must block" }
+          if (($r.checks | Where-Object check -eq "integration-topology").status -ne "BLOCKED") { throw "Known branch split must remain blocked" }
+          if (($r.checks | Where-Object check -eq "integration-checkout").status -ne "PASS") { throw "Pinned separate checkout must verify" }
           if ($env:RUNNER_OS -eq "Windows") {
-            & pwsh -NoProfile -File scripts/acceptance/acceptance.ps1 -Output "$env:RUNNER_TEMP/wrapper-report.json"
+            & pwsh -NoProfile -File scripts/acceptance/acceptance.ps1 -IntegrationWorktree integration-runtime -Output "$env:RUNNER_TEMP/wrapper-report.json"
             if ($LASTEXITCODE -ne 3) { throw "Expected Windows wrapper HOLD" }
           }
           exit 0

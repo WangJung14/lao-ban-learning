@@ -21,6 +21,7 @@ from source_audit import source, read, require  # noqa: E402
 
 MAX_MEDIA = {"audio": (2 * 1024 * 1024, "mp3"), "strokes": (512 * 1024, "json")}
 INTEGRATION = "5f6b862aa961df7717cbb3747ba3cda89970f56f"
+DESIGN_FORK = "a2c22b28cd17826fa5d71565a3f5b8c2d0386509"
 GATES = {"D0", "D1", "G-INTEGRATION", "G-CORE", "G-QUIZ", "G-MEM",
          "G-SECURITY", "G-RECOVERY", "G-RESOURCE"}
 
@@ -87,11 +88,13 @@ def verify_object(root, kind, digest, expected_size=None):
     return len(raw)
 
 
-def verify_media(character_report, audio_report, storage):
+def verify_media(character_report, audio_report, storage, report_pins):
     root = plain_path(storage)
     require(root.is_dir(), "STORAGE_ROOT")
-    _, c = read(character_report)
-    _, a = read(audio_report)
+    cr, c = read(character_report)
+    ar, a = read(audio_report)
+    require(hashlib.sha256(cr).hexdigest() == report_pins["characterReportSha256"]
+            and hashlib.sha256(ar).hexdigest() == report_pins["audioReportSha256"], "REPORT_CHANGED")
     # Reconciliation must have passed first; do not infer that all links are
     # current/live merely from these report files.
     audio = {}
@@ -130,8 +133,8 @@ def run_command(argv, *, cwd=ROOT, timeout=600):
         return 124, ""
 
 
-def git_value(*args):
-    code, out = run_command(["git", *args], timeout=30)
+def git_value(*args, cwd=ROOT):
+    code, out = run_command(["git", *args], cwd=cwd, timeout=30)
     require(code == 0, "GIT_UNAVAILABLE")
     return out.strip()
 
@@ -156,21 +159,45 @@ def build_report(args):
     checks = []
     head = git_value("rev-parse", "HEAD")
     clean = not git_value("status", "--porcelain", "--untracked-files=no")
-    code, _ = run_command(["git", "merge-base", "--is-ancestor", INTEGRATION, head], timeout=30)
-    checks.append(row("repository", "PASS" if clean and code == 0 else "FAIL",
-                      "tracked checkout and pinned ancestor",
-                      {"trackedClean": clean, "integrationAncestor": code == 0}))
+    checks.append(row("repository", "PASS" if clean else "FAIL",
+                      "design tracked checkout only", {"trackedClean": clean}))
+    code, base = run_command(["git", "merge-base", INTEGRATION, head], timeout=30)
+    base = base.strip()
+    if code != 0:
+        checks.append(row("integration-topology", "BLOCKED", "integration commit or history unavailable"))
+    elif base == INTEGRATION:
+        checks.append(row("integration-topology", "PASS", "ancestry only, not merge approval",
+                          {"mergeBase": base}))
+    elif base == DESIGN_FORK:
+        checks.append(row("integration-topology", "BLOCKED",
+                          "known split: design does not contain latest integration commits",
+                          {"mergeBase": base, "integrationAncestor": False}))
+    else:
+        checks.append(row("integration-topology", "FAIL", "unexpected branch fork"))
+    if args.integration_worktree:
+        def integration_check():
+            checkout = plain_path(args.integration_worktree)
+            require(checkout.is_dir() and checkout != ROOT, "SEPARATE_CHECKOUT")
+            require(git_value("rev-parse", "HEAD", cwd=checkout) == INTEGRATION, "INTEGRATION_PIN")
+            require(not git_value("status", "--porcelain", "--untracked-files=no", cwd=checkout),
+                    "INTEGRATION_DIRTY")
+            return {"head": INTEGRATION, "trackedClean": True}
+        checks.append(safe_check("integration-checkout", "separate pinned runtime checkout", integration_check))
+    else:
+        checks.append(row("integration-checkout", "BLOCKED", "separate exact runtime checkout not supplied"))
     reg = json.loads(REGISTER.read_text(encoding="utf-8"))
     checks.append(safe_check("product-register", "product status only", lambda: check_register(reg)))
     # Each check is independently visible; missing inputs never count as PASS.
     valid_source = False
     rows = None
     if args.source:
-        result = safe_check("raw-source", "private source identity and structure", lambda: source(args.source)[1])
-        checks.append(result)
-        valid_source = result["status"] == "PASS"
-        if valid_source:
-            rows, _ = source(args.source)
+        try:
+            rows, info = source(args.source)
+            checks.append(row("raw-source", "PASS", "private source identity and structure", info))
+            valid_source = True
+        except Exception as e:
+            checks.append(row("raw-source", "FAIL", "private source identity and structure",
+                              {"errorType": type(e).__name__}))
     else:
         checks.append(row("raw-source", "BLOCKED", "missing source"))
     if valid_source:
@@ -195,7 +222,7 @@ def build_report(args):
         checks.append(row("report-reconciliation", "BLOCKED", "source and both full reports required"))
     if reports_pass and args.media_root:
         checks.append(safe_check("media-bytes", "report-pinned quiescent storage; no live DB assertion",
-                                 lambda: verify_media(args.character_report, args.audio_report, args.media_root)))
+                                 lambda: verify_media(args.character_report, args.audio_report, args.media_root, result["detail"])))
     else:
         checks.append(row("media-bytes", "BLOCKED", "reconciled reports and local storage root required"))
     if valid_source and all((args.archive, args.archive_sha256, args.release_id, args.content_digest)):
@@ -249,7 +276,7 @@ def write_report(path, report):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ("source", "audio-report", "character-report", "media-root", "archive"):
+    for name in ("source", "audio-report", "character-report", "media-root", "archive", "integration-worktree"):
         p.add_argument("--" + name, type=Path)
     for name in ("archive-sha256", "release-id", "content-digest"):
         p.add_argument("--" + name)

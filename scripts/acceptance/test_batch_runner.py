@@ -23,14 +23,16 @@ class RunnerTest(unittest.TestCase):
 
     def test_missing_inputs_never_pass(self):
         args = SimpleNamespace(source=None, audio_report=None, character_report=None,
-                               media_root=None, archive=None, archive_sha256=None,
+                               media_root=None, archive=None, archive_sha256=None, integration_worktree=None,
                                release_id=None, content_digest=None, research_tests=False)
         with patch("batch_runner.git_value", side_effect=["a" * 40, ""]), patch(
-            "batch_runner.run_command", return_value=(0, "")
+            "batch_runner.run_command", return_value=(0, "a2c22b28cd17826fa5d71565a3f5b8c2d0386509")
         ):
             report = build_report(args)
         self.assertEqual(report["acceptance"], "HOLD")
         states = {x["check"]: x["status"] for x in report["checks"]}
+        self.assertEqual(states["integration-topology"], "BLOCKED")
+        self.assertEqual(states["integration-checkout"], "BLOCKED")
         self.assertEqual(states["raw-source"], "BLOCKED")
         self.assertEqual(states["media-bytes"], "BLOCKED")
         self.assertEqual(states["offline-archive"], "BLOCKED")

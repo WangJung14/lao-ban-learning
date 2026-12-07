@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$Source,
+    [string]$IntegrationWorktree,
     [string]$AudioReport,
     [string]$CharacterReport,
     [string]$MediaRoot,
@@ -16,7 +17,7 @@ $ErrorActionPreference = "Stop"
 $runner = Join-Path $PSScriptRoot "batch_runner.py"
 $argv = @($runner, "--output", $Output)
 foreach ($entry in @(
-    @("source", $Source), @("audio-report", $AudioReport),
+    @("source", $Source), @("integration-worktree", $IntegrationWorktree), @("audio-report", $AudioReport),
     @("character-report", $CharacterReport), @("media-root", $MediaRoot),
     @("archive", $Archive), @("archive-sha256", $ArchiveSha256),
     @("release-id", $ReleaseId), @("content-digest", $ContentDigest)
