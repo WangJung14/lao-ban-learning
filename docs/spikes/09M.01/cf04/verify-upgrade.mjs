@@ -23,4 +23,4 @@ const cases=[];for(const old of [fresh,learning,review,relearning]){
  assert.deepEqual(b.rollback({card:y,revlog:result.revlog}),parsed);
  cases.push({state:old.state,grade,delay,diff});
  }}
-const mismatch=cases.filter(x=>x.diff.length);console.log(JSON.stringify({status:mismatch.length?'HOLD_DIVERGENCE':'PARITY_MATCH',package:packageMeta.version,model:'FSRS-6',cases:cases.length,matching:cases.length-mismatch.length,mismatches:mismatch,scope:'synthetic API migration, no persisted writes; FSRS-7 not executed'}));
+const mismatch=cases.filter(x=>x.diff.length);assert.equal(mismatch.length,4,'upgrade difference count changed; investigate');for(const x of mismatch){assert.ok([0,1].includes(x.state)&&x.grade===2);assert.deepEqual(x.diff.map(d=>d.field),['due']);assert.equal(x.diff[0].v-x.diff[0].z,30000);}console.log(JSON.stringify({status:mismatch.length?'HOLD_DIVERGENCE':'PARITY_MATCH',package:packageMeta.version,model:'FSRS-6',cases:cases.length,matching:cases.length-mismatch.length,mismatches:mismatch,scope:'synthetic API migration, no persisted writes; FSRS-7 not executed'}));
