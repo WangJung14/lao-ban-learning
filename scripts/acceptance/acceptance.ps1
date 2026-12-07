@@ -22,7 +22,7 @@ foreach ($entry in @(
     @("archive", $Archive), @("archive-sha256", $ArchiveSha256),
     @("release-id", $ReleaseId), @("content-digest", $ContentDigest)
 )) {
-    if ($entry[1]) { $argv += @("--" + $entry[0], $entry[1]) }
+    if ($entry[1]) { $argv += @(("--" + $entry[0]), $entry[1]) }
 }
 if ($ResearchTests) { $argv += "--research-tests" }
 & python @argv

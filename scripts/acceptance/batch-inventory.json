@@ -1,0 +1,1160 @@
+{
+  "schemaVersion": 1,
+  "backlogRef": "docs/sprint/TASK_09A_08_DETAILED_BACKLOG_AC_DOD.md",
+  "backlogSourceHead": "f4e83dc24bf8a331bea95e850ccaf47b930ff9a4",
+  "taskCount": 86,
+  "batchCounts": {
+    "A0": 8,
+    "A1": 5,
+    "A2": 5,
+    "A3": 10,
+    "A4": 1,
+    "A5": 15,
+    "A6": 7,
+    "A7": 28,
+    "A8": 7
+  },
+  "policy": "Planning inventory only; no task or gate approval inferred. Original hard dependencies and external gates take precedence. CR09-01 optional M1+ matching/cloze requires detailed backlog delta; no invented IDs.",
+  "tasks": [
+    {
+      "id": "09B.01",
+      "title": "Syllabus crosswalk and curriculum scope",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09S.02"
+      ],
+      "dependencyNote": "09S.02",
+      "externalGates": "DEC06/10; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09B.02",
+      "title": "Curriculum, unit and objective graph",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09B.01",
+        "09E.02"
+      ],
+      "dependencyNote": "09B.01, 09E.02",
+      "externalGates": "G-INTEGRATION; DEC06; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09B.03",
+      "title": "Curriculum and objective runtime",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09R.14",
+        "09N.01"
+      ],
+      "dependencyNote": "09R.14, 09N.01",
+      "externalGates": "DEC06/07; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09C.01",
+      "title": "Due today and review scope UI/runtime",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09M.05"
+      ],
+      "dependencyNote": "09M.05",
+      "externalGates": "G-MEM",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09C.02",
+      "title": "Optional topic-filtered reviews",
+      "lane": "M-OPT",
+      "batch": "A6",
+      "dependencies": [
+        "09C.01"
+      ],
+      "dependencyNote": "09C.01",
+      "externalGates": "optional after core approval",
+      "state": "OPTIONAL_DEFERRED"
+    },
+    {
+      "id": "09C.03",
+      "title": "Configurable daily learning plan",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09C.01",
+        "09D.05",
+        "09N.02"
+      ],
+      "dependencyNote": "09C.01, 09D.05, 09N.02",
+      "externalGates": "DEC01/07; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09D.01",
+      "title": "Guided lesson assembly and closure",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09B.02",
+        "09K.03",
+        "09L.01"
+      ],
+      "dependencyNote": "09B.02, 09K.03, 09L.01",
+      "externalGates": "DEC06/13; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09D.02",
+      "title": "Local session lifecycle and persistent question cursor",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09R.10",
+        "09R.11"
+      ],
+      "dependencyNote": "09R.10, 09R.11",
+      "externalGates": "G-CORE; SR03/05",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09D.03",
+      "title": "Flashcard runtime and rating workflow",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09D.02",
+        "09M.05",
+        "09C.01",
+        "09H.03"
+      ],
+      "dependencyNote": "09D.02, 09M.05, 09C.01, 09H.03",
+      "externalGates": "G-CORE/G-MEM/G-MEDIA",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09D.04",
+      "title": "Optional Flashcard shuffle",
+      "lane": "M-OPT",
+      "batch": "A6",
+      "dependencies": [
+        "09D.03"
+      ],
+      "dependencyNote": "09D.03",
+      "externalGates": "optional after core approval",
+      "state": "OPTIONAL_DEFERRED"
+    },
+    {
+      "id": "09D.05",
+      "title": "Guided lesson execution and recovery",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09B.03",
+        "09K.05",
+        "09L.03",
+        "09D.02"
+      ],
+      "dependencyNote": "09B.03, 09K.05, 09L.03, 09D.02",
+      "externalGates": "DEC06; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09E.01",
+      "title": "Lexical target identity and primary-sense policy",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [
+        "09S.01"
+      ],
+      "dependencyNote": "09S.01",
+      "externalGates": "DEC02/10; G-MEM/G-QUIZ",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09E.02",
+      "title": "Target persistence and validation",
+      "lane": "BE-M1",
+      "batch": "A1",
+      "dependencies": [
+        "09S.02"
+      ],
+      "dependencyNote": "09S.02",
+      "externalGates": "G-INTEGRATION; G-CORE; G-MEM",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09E.03",
+      "title": "Optional single personal notebook",
+      "lane": "M-OPT",
+      "batch": "A6",
+      "dependencies": [
+        "09N.01",
+        "09R.10"
+      ],
+      "dependencyNote": "09N.01, 09R.10",
+      "externalGates": "DEC05 optional approval",
+      "state": "OPTIONAL_DEFERRED"
+    },
+    {
+      "id": "09F.01",
+      "title": "Character occurrence and stroke eligibility contract",
+      "lane": "BE-M1",
+      "batch": "A1",
+      "dependencies": [
+        "09S.02"
+      ],
+      "dependencyNote": "09S.02",
+      "externalGates": "G-STROKE; G-INTEGRATION",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09F.02",
+      "title": "Reviewed character components and confusable sets",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09F.01",
+        "09B.02"
+      ],
+      "dependencyNote": "09F.01, 09B.02",
+      "externalGates": "DEC06/04; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09F.03",
+      "title": "Character components and confusable practice runtime",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09R.14",
+        "09F.02",
+        "09I.03"
+      ],
+      "dependencyNote": "09R.14, 09F.02, 09I.03",
+      "externalGates": "DEC06; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09G.01",
+      "title": "Pinyin and reading normalization contract",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [
+        "09E.01"
+      ],
+      "dependencyNote": "09E.01",
+      "externalGates": "G-QUIZ; DEC02/03",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09G.02",
+      "title": "Pinyin and tone foundation content",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09G.01",
+        "09B.02"
+      ],
+      "dependencyNote": "09G.01, 09B.02",
+      "externalGates": "DEC06/10; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09G.03",
+      "title": "Pinyin and tone foundation exercises",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09R.14",
+        "09G.02",
+        "09K.04"
+      ],
+      "dependencyNote": "09R.14, 09G.02, 09K.04",
+      "externalGates": "DEC06; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09H.01",
+      "title": "Audio asset eligibility and reading linkage",
+      "lane": "BE-M1",
+      "batch": "A1",
+      "dependencies": [
+        "09S.02",
+        "09G.01"
+      ],
+      "dependencyNote": "09S.02, 09G.01",
+      "externalGates": "G-MEDIA; G-INTEGRATION",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09H.02",
+      "title": "Contextual listening asset definitions",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09H.01",
+        "09J.01",
+        "09G.02"
+      ],
+      "dependencyNote": "09H.01, 09J.01, 09G.02",
+      "externalGates": "DEC06/10; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09H.03",
+      "title": "Offline audio playback and replay",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09R.10",
+        "09R.11",
+        "09H.01"
+      ],
+      "dependencyNote": "09R.10, 09R.11, 09H.01",
+      "externalGates": "G-MEDIA",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09H.04",
+      "title": "Optional playback speed and autoplay",
+      "lane": "M-OPT",
+      "batch": "A6",
+      "dependencies": [
+        "09H.03",
+        "09D.03"
+      ],
+      "dependencyNote": "09H.03, 09D.03",
+      "externalGates": "optional after core approval",
+      "state": "OPTIONAL_DEFERRED"
+    },
+    {
+      "id": "09H.05",
+      "title": "Contextual listening practice",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09H.03",
+        "09R.14",
+        "09H.02",
+        "09J.02"
+      ],
+      "dependencyNote": "09H.03, 09R.14, 09H.02, 09J.02",
+      "externalGates": "DEC06; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09I.01",
+      "title": "Hanzi Writer and safe WebView spike",
+      "lane": "M-SPIKE",
+      "batch": "A5",
+      "dependencies": [
+        "09S.06",
+        "09F.01"
+      ],
+      "dependencyNote": "09S.06, 09F.01",
+      "externalGates": "G-STROKE; SPK06",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09I.02",
+      "title": "Stroke DEMO and ordered character occurrence view",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09I.01",
+        "09R.10",
+        "09R.11"
+      ],
+      "dependencyNote": "09I.01, 09R.10, 09R.11",
+      "externalGates": "G-STROKE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09I.03",
+      "title": "TRACE practice, feedback and canvas recovery",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09I.02",
+        "09D.02"
+      ],
+      "dependencyNote": "09I.02, 09D.02",
+      "externalGates": "G-STROKE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09I.04",
+      "title": "Optional animation speed and writing statistics",
+      "lane": "M-OPT",
+      "batch": "A6",
+      "dependencies": [
+        "09I.03",
+        "09Q.01"
+      ],
+      "dependencyNote": "09I.03, 09Q.01",
+      "externalGates": "optional after core approval",
+      "state": "OPTIONAL_DEFERRED"
+    },
+    {
+      "id": "09I.05",
+      "title": "Unaided handwriting — proposed FR046 promotion",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09I.03",
+        "09R.14"
+      ],
+      "dependencyNote": "09I.03, 09R.14",
+      "externalGates": "DEC04 explicit promotion; G-STROKE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09J.01",
+      "title": "Grammar, dialogue and Unicode token-span content",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09B.02",
+        "09E.02"
+      ],
+      "dependencyNote": "09B.02, 09E.02",
+      "externalGates": "DEC06/10; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09J.02",
+      "title": "Contextual grammar and dialogue reader",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09R.14",
+        "09J.01",
+        "09K.04"
+      ],
+      "dependencyNote": "09R.14, 09J.01, 09K.04",
+      "externalGates": "DEC06; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09K.01",
+      "title": "Core quiz and rubric policy",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [
+        "09E.01",
+        "09G.01"
+      ],
+      "dependencyNote": "09E.01, 09G.01",
+      "externalGates": "DEC03; G-QUIZ",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09K.02",
+      "title": "Rubric and quiz-template persistence",
+      "lane": "BE-M1",
+      "batch": "A1",
+      "dependencies": [
+        "09E.02"
+      ],
+      "dependencyNote": "09E.02",
+      "externalGates": "G-QUIZ; G-INTEGRATION",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09K.03",
+      "title": "Guided activity and question variants",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09B.02",
+        "09F.02",
+        "09G.02",
+        "09J.01",
+        "09H.02",
+        "09K.02"
+      ],
+      "dependencyNote": "09B.02, 09F.02, 09G.02, 09J.01, 09H.02, 09K.02",
+      "externalGates": "DEC03/06; G-SCOPE/G-QUIZ",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09K.04",
+      "title": "Deterministic four-direction exercise runtime",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09D.02",
+        "09H.03",
+        "09K.02"
+      ],
+      "dependencyNote": "09D.02, 09H.03, 09K.02",
+      "externalGates": "G-QUIZ",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09K.05",
+      "title": "Guided exercise and variant runtime",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09K.04",
+        "09R.14",
+        "09K.03",
+        "09F.03",
+        "09G.03",
+        "09J.02",
+        "09H.05"
+      ],
+      "dependencyNote": "09K.04, 09R.14, 09K.03, 09F.03, 09G.03, 09J.02, 09H.05",
+      "externalGates": "DEC03/06; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09L.01",
+      "title": "Checkpoint blueprint and evidence contract",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09K.03"
+      ],
+      "dependencyNote": "09K.03",
+      "externalGates": "DEC03/07; G-ASSESS",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09L.02",
+      "title": "Practice quiz scoring, feedback and history",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09K.04"
+      ],
+      "dependencyNote": "09K.04",
+      "externalGates": "G-QUIZ",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09L.03",
+      "title": "Independent held-out checkpoint runtime",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09K.05",
+        "09L.01"
+      ],
+      "dependencyNote": "09K.05, 09L.01",
+      "externalGates": "DEC03/07; G-ASSESS",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09M.01",
+      "title": "FSRS library and scheduling policy spike",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [
+        "09E.01"
+      ],
+      "dependencyNote": "09E.01",
+      "externalGates": "DEC11/02; approved isolated spike only",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09M.02",
+      "title": "Card definitions and review-policy content contract",
+      "lane": "BE-M1",
+      "batch": "A1",
+      "dependencies": [
+        "09E.02",
+        "09K.02",
+        "09M.01"
+      ],
+      "dependencyNote": "09E.02, 09K.02, 09M.01",
+      "externalGates": "G-MEM; G-INTEGRATION",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09M.03",
+      "title": "FSRS adapter and state schema",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09R.09",
+        "09M.01",
+        "09M.02"
+      ],
+      "dependencyNote": "09R.09, 09M.01, 09M.02",
+      "externalGates": "G-MEM; DEC11",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09M.04",
+      "title": "Atomic Review Event, opportunity and receipt transaction",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09M.03",
+        "09D.02"
+      ],
+      "dependencyNote": "09M.03, 09D.02",
+      "externalGates": "G-MEM; DEC11",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09M.05",
+      "title": "Due/relearning queue and scheduler history integration",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09M.04"
+      ],
+      "dependencyNote": "09M.04",
+      "externalGates": "G-MEM",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09N.01",
+      "title": "Basic learned and recall evidence definitions",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09D.03",
+        "09L.02",
+        "09I.03"
+      ],
+      "dependencyNote": "09D.03, 09L.02, 09I.03",
+      "externalGates": "DEC07; G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09N.02",
+      "title": "Objective-specific evidence and mastery projection",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09N.01",
+        "09L.03",
+        "09D.05"
+      ],
+      "dependencyNote": "09N.01, 09L.03, 09D.05",
+      "externalGates": "DEC07; G-ASSESS",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09O.01",
+      "title": "Optional weak-word targeted practice",
+      "lane": "M-OPT",
+      "batch": "A6",
+      "dependencies": [
+        "09N.01",
+        "09L.02",
+        "09C.01"
+      ],
+      "dependencyNote": "09N.01, 09L.02, 09C.01",
+      "externalGates": "optional after core approval",
+      "state": "OPTIONAL_DEFERRED"
+    },
+    {
+      "id": "09O.02",
+      "title": "Rule-based adaptive workload and targeted recommendation",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09C.03",
+        "09N.02"
+      ],
+      "dependencyNote": "09C.03, 09N.02",
+      "externalGates": "DEC01/07; G-SCOPE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09P.01",
+      "title": "Core accessibility and non-punitive interaction",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09D.03",
+        "09I.03",
+        "09L.02",
+        "09Q.01"
+      ],
+      "dependencyNote": "09D.03, 09I.03, 09L.02, 09Q.01",
+      "externalGates": "G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09P.02",
+      "title": "Optional local goals and reminders",
+      "lane": "M-OPT",
+      "batch": "A6",
+      "dependencies": [
+        "09P.01",
+        "09Q.01"
+      ],
+      "dependencyNote": "09P.01, 09Q.01",
+      "externalGates": "approved optional scope; DEC01 if goal changes",
+      "state": "OPTIONAL_DEFERRED"
+    },
+    {
+      "id": "09Q.01",
+      "title": "Local session results and daily history",
+      "lane": "M-M1",
+      "batch": "A5",
+      "dependencies": [
+        "09N.01",
+        "09M.05",
+        "09L.02"
+      ],
+      "dependencyNote": "09N.01, 09M.05, 09L.02",
+      "externalGates": "G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.01",
+      "title": "Companion contract, trust and resource design spike",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [
+        "09S.01",
+        "09E.01",
+        "09K.01",
+        "09M.01"
+      ],
+      "dependencyNote": "09S.01, 09E.01, 09K.01, 09M.01",
+      "externalGates": "DEC09/08; G-SCOPE; SPK05 design only",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09R.02",
+      "title": "Core definition companion build and artifact registry",
+      "lane": "BE-M1",
+      "batch": "A3",
+      "dependencies": [
+        "09S.05",
+        "09R.01"
+      ],
+      "dependencyNote": "09S.05, 09R.01",
+      "externalGates": "G-INTEGRATION; DEC09; G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.03",
+      "title": "Independent companion verifier and fixture interoperability",
+      "lane": "BE-M1",
+      "batch": "A3",
+      "dependencies": [
+        "09R.02"
+      ],
+      "dependencyNote": "09R.02",
+      "externalGates": "G-INTEGRATION; approved format",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.04",
+      "title": "Authorized distribution discovery and download",
+      "lane": "BE-M1",
+      "batch": "A3",
+      "dependencies": [
+        "09R.02",
+        "09R.03"
+      ],
+      "dependencyNote": "09R.02, 09R.03",
+      "externalGates": "G-INTEGRATION; DEC08/09; G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.05",
+      "title": "Offline entitlement and native trust threat spike",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [
+        "09R.01"
+      ],
+      "dependencyNote": "09R.01",
+      "externalGates": "DEC08; approved isolated spike only; SPK04",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09R.06",
+      "title": "Server offline-entitlement issuance contract",
+      "lane": "BE-M1",
+      "batch": "A3",
+      "dependencies": [
+        "09R.04",
+        "09R.05"
+      ],
+      "dependencyNote": "09R.04, 09R.05",
+      "externalGates": "G-INTEGRATION; DEC08 approved; security review",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.07",
+      "title": "M2 companion capability and compatibility extension",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09R.04",
+        "09S.07"
+      ],
+      "dependencyNote": "09R.04, 09S.07",
+      "externalGates": "DEC09; G-INTEGRATION",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.08",
+      "title": "SQLite/native storage, transaction and clock spike",
+      "lane": "M-SPIKE",
+      "batch": "A3",
+      "dependencies": [
+        "09S.06"
+      ],
+      "dependencyNote": "09S.06",
+      "externalGates": "mobile phase authorized; DEC08/12; SPK02/03/04",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.09",
+      "title": "Owner-local SQLite and session fencing foundation",
+      "lane": "M-M1",
+      "batch": "A3",
+      "dependencies": [
+        "09R.08"
+      ],
+      "dependencyNote": "09R.08",
+      "externalGates": "DEC08/12; G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.10",
+      "title": "Immutable content generation and atomic installer",
+      "lane": "M-M1",
+      "batch": "A3",
+      "dependencies": [
+        "09R.09",
+        "09R.03"
+      ],
+      "dependencyNote": "09R.09, 09R.03",
+      "externalGates": "DEC09; G-CORE; SPK05 runtime",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.11",
+      "title": "Offline entitlement runtime and identity lifecycle",
+      "lane": "M-M1",
+      "batch": "A3",
+      "dependencies": [
+        "09R.09",
+        "09R.10",
+        "09R.06"
+      ],
+      "dependencyNote": "09R.09, 09R.10, 09R.06",
+      "externalGates": "DEC08; G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.12",
+      "title": "Protected backup and restore spike",
+      "lane": "M-SPIKE",
+      "batch": "A3",
+      "dependencies": [
+        "09R.08",
+        "09R.09"
+      ],
+      "dependencyNote": "09R.08, 09R.09",
+      "externalGates": "DEC12; SPK07; NFR015 unresolved",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.13",
+      "title": "Local backup/restore and deletion recovery",
+      "lane": "M-RECOVERY",
+      "batch": "A3",
+      "dependencies": [
+        "09R.12",
+        "09R.11",
+        "09M.04"
+      ],
+      "dependencyNote": "09R.12, 09R.11, 09M.04",
+      "externalGates": "DEC12 approved; NFR015 public release gate",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.14",
+      "title": "Guided package installation extension",
+      "lane": "M-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09R.10",
+        "09S.08"
+      ],
+      "dependencyNote": "09R.10, 09S.08",
+      "externalGates": "DEC06/09; M2 approved",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09R.15",
+      "title": "Production storage, signing and retention readiness",
+      "lane": "PROD-GATE",
+      "batch": "A8",
+      "dependencies": [
+        "09S.06",
+        "09R.05"
+      ],
+      "dependencyNote": "09S.06, 09R.05",
+      "externalGates": "BE10/11 production authorization; DEC08/09; external infrastructure review",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.01",
+      "title": "Integration baseline and schema/lock inventory",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [],
+      "dependencyNote": "D0/D1 context; no code authorization",
+      "externalGates": "D0; G-INTEGRATION before dependent code",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09S.02",
+      "title": "Freeze candidate core shared definitions contract",
+      "lane": "BE-DESIGN",
+      "batch": "A0",
+      "dependencies": [
+        "09E.01",
+        "09G.01",
+        "09K.01",
+        "09M.01",
+        "09R.01"
+      ],
+      "dependencyNote": "09E.01, 09G.01, 09K.01, 09M.01, 09R.01",
+      "externalGates": "D0/D1; DEC02/03/09/11; G-MEM/G-QUIZ",
+      "state": "CANDIDATE_DELIVERED_NOT_ACCEPTED"
+    },
+    {
+      "id": "09S.03",
+      "title": "Core authoring draft and atomic apply API",
+      "lane": "BE-M1",
+      "batch": "A2",
+      "dependencies": [
+        "09E.02",
+        "09K.02",
+        "09M.02"
+      ],
+      "dependencyNote": "09E.02, 09K.02, 09M.02",
+      "externalGates": "G-INTEGRATION; DEC13; G-CORE",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.04",
+      "title": "Closure validation and editorial review evidence",
+      "lane": "BE-M1",
+      "batch": "A2",
+      "dependencies": [
+        "09S.03",
+        "09F.01",
+        "09H.01"
+      ],
+      "dependencyNote": "09S.03, 09F.01, 09H.01",
+      "externalGates": "G-INTEGRATION; DEC10/13",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.05",
+      "title": "Rights, publication and rollback transactions",
+      "lane": "BE-M1",
+      "batch": "A2",
+      "dependencies": [
+        "09S.04"
+      ],
+      "dependencyNote": "09S.04",
+      "externalGates": "G-INTEGRATION; DEC09/13",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.07",
+      "title": "M2 authoring and publication extension",
+      "lane": "BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09S.05",
+        "09D.01"
+      ],
+      "dependencyNote": "09S.05, 09D.01",
+      "externalGates": "DEC06/09/13; G-INTEGRATION",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.06",
+      "title": "Backend M1 contract freeze and handoff",
+      "lane": "GATE-BE",
+      "batch": "A2",
+      "dependencies": [
+        "09T.01"
+      ],
+      "dependencyNote": "09T.01",
+      "externalGates": "BE10/11 approved applicable integration/security/perf gate; D0/D1",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.08",
+      "title": "Backend M2 contract freeze and handoff",
+      "lane": "GATE-BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09T.02",
+        "09S.06"
+      ],
+      "dependencyNote": "09T.02, 09S.06",
+      "externalGates": "M2 approved; BE10/11 rerun on integrated head",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.09",
+      "title": "Admin Web core authoring and release workflows",
+      "lane": "ADMIN-M1",
+      "batch": "A4",
+      "dependencies": [
+        "09S.06"
+      ],
+      "dependencyNote": "09S.06",
+      "externalGates": "admin phase authorized; DEC13",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09S.10",
+      "title": "Admin Web guided-content authoring extension",
+      "lane": "ADMIN-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09S.08",
+        "09S.09"
+      ],
+      "dependencyNote": "09S.08, 09S.09",
+      "externalGates": "DEC06/13; admin phase authorized",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.01",
+      "title": "Independent backend M1 acceptance",
+      "lane": "QA-BE",
+      "batch": "A2",
+      "dependencies": [
+        "09R.04",
+        "09R.06"
+      ],
+      "dependencyNote": "09R.04, 09R.06",
+      "externalGates": "G-INTEGRATION; relevant G-*; actual QA available",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.02",
+      "title": "Independent backend guided-content acceptance",
+      "lane": "QA-BE-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09R.07",
+        "09T.01"
+      ],
+      "dependencyNote": "09R.07, 09T.01",
+      "externalGates": "DEC06 approved; reviewer available",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.03",
+      "title": "Independent mobile M1 core acceptance",
+      "lane": "QA-M",
+      "batch": "A8",
+      "dependencies": [
+        "09D.03",
+        "09I.03",
+        "09L.02",
+        "09Q.01",
+        "09P.01"
+      ],
+      "dependencyNote": "09D.03, 09I.03, 09L.02, 09Q.01, 09P.01",
+      "externalGates": "actual Android+iOS devices; approved policy; M1 scope",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.04",
+      "title": "Independent guided runtime acceptance",
+      "lane": "QA-M2",
+      "batch": "A7",
+      "dependencies": [
+        "09D.05",
+        "09N.02",
+        "09O.02",
+        "09T.03"
+      ],
+      "dependencyNote": "09D.05, 09N.02, 09O.02, 09T.03",
+      "externalGates": "M2 approved; conditional I.05 if promoted",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.05",
+      "title": "Linguistic, syllabus and rights acceptance",
+      "lane": "QA-CONTENT",
+      "batch": "A8",
+      "dependencies": [
+        "09T.01"
+      ],
+      "dependencyNote": "09T.01",
+      "externalGates": "reviewer and lawful source access; real data gate; conditional T.02 for M2",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.06",
+      "title": "Device performance and resource regression",
+      "lane": "QA-M",
+      "batch": "A8",
+      "dependencies": [
+        "09T.03"
+      ],
+      "dependencyNote": "09T.03",
+      "externalGates": "approved NFR measurement protocol; SPK08; iOS device required",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.07",
+      "title": "Security, operations and recovery release audit",
+      "lane": "QA-PROD",
+      "batch": "A8",
+      "dependencies": [
+        "09R.15",
+        "09T.03"
+      ],
+      "dependencyNote": "09R.15, 09T.03",
+      "externalGates": "NFR015 recovery or signed change; actual R.13 evidence if required; approved deployment",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.08",
+      "title": "Consolidated MVP go/no-go and release handoff",
+      "lane": "RELEASE-GATE",
+      "batch": "A8",
+      "dependencies": [
+        "09T.05",
+        "09T.06",
+        "09T.07",
+        "09S.09"
+      ],
+      "dependencyNote": "09T.05, 09T.06, 09T.07, 09S.09",
+      "externalGates": "conditional T.02/S.08/T.04/S.10 if M2 approved; optional approved scope evidence; full product gate",
+      "state": "BLOCKED_OR_NOT_RUN"
+    },
+    {
+      "id": "09T.09",
+      "title": "Exploratory educational pilot — conditional",
+      "lane": "RESEARCH",
+      "batch": "A8",
+      "dependencies": [
+        "09T.03"
+      ],
+      "dependencyNote": "09T.03",
+      "externalGates": "separate approval, consent and safe eligible data; conditional T.04 if guided pilot",
+      "state": "BLOCKED_OR_NOT_RUN"
+    }
+  ]
+}

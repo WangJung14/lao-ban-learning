@@ -48,8 +48,11 @@ jobs:
           if (($r.checks | Where-Object check -eq "integration-topology").status -ne "BLOCKED") { throw "Known branch split must remain blocked" }
           if (($r.checks | Where-Object check -eq "integration-checkout").status -ne "PASS") { throw "Pinned separate checkout must verify" }
           if ($env:RUNNER_OS -eq "Windows") {
-            & pwsh -NoProfile -File scripts/acceptance/acceptance.ps1 -IntegrationWorktree integration-runtime -Output "$env:RUNNER_TEMP/wrapper-report.json"
+            & pwsh -NoProfile -File scripts/acceptance/acceptance.ps1 -IntegrationWorktree "$pwd/integration-runtime" -Output "$env:RUNNER_TEMP/wrapper report.json"
             if ($LASTEXITCODE -ne 3) { throw "Expected Windows wrapper HOLD" }
+            $wr = Get-Content "$env:RUNNER_TEMP/wrapper report.json" -Raw | ConvertFrom-Json
+            if (($wr.checks | Where-Object check -eq "integration-checkout").status -ne "PASS") { throw "Wrapper argument forwarding failed" }
+            if ($wr.acceptance -ne "HOLD") { throw "Wrapper gate disposition failed" }
           }
           exit 0
       - uses: actions/upload-artifact@v4
