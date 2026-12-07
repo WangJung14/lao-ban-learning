@@ -25,6 +25,7 @@ jobs:
           python -m unittest discover -s scripts/offline -v
           node --check docs/spikes/09R.01/cf07/pinyin_audit.mjs
           node --check docs/spikes/09R.01/cf07/learning_check.mjs
+          node docs/spikes/09R.01/cf07/test_framing.mjs
           node docs/spikes/09S.02/cf03/verify.mjs
   storage-recovery:
     runs-on: ubuntu-latest

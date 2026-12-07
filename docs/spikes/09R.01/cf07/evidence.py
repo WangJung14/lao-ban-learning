@@ -17,7 +17,7 @@ def uid(s):
 def positive(x):return type(x) is int and x>0
 def sha(s):return isinstance(s,str) and len(s)==64 and all(c in "0123456789abcdef" for c in s)
 def reconcile(rows,audio_path,character_path):
-    raw,a=read(audio_path);_,c=read(character_path)
+    raw,a=read(audio_path);char_raw,c=read(character_path)
     byid={str(x["id"]):x for x in rows}
     chars={ch for x in rows for ch in x["hanzi"]}
     require(a["schemaVersion"]=="hybrid-verification-1" and c["schemaVersion"]=="character-coverage-1","REPORT_SCHEMA")
@@ -49,7 +49,7 @@ def reconcile(rows,audio_path,character_path):
         require(positive(e["revisionNo"]) and positive(e["assetRowVersion"]) and sha(e["sha256"]),"STROKE_PIN")
     require(dict(defaults)==a["verifiedDefaultCounts"],"DEFAULT_COUNTS")
     require(c["verified"]=={"charactersWithMetadataAndStroke":len(chars),"wordsWithLinksAndPreservedAudio":len(rows),"links":sum(len(x["hanzi"]) for x in rows)},"VERIFIED_COUNTS")
-    return {"status":"REPORT_CONSISTENCY_PASS","defaults":dict(defaults),"audioReportSha256":digest(raw),"characterReportSha256":digest(Path(character_path).read_bytes()),"warning":"Historical report reconciliation only; not a fresh byte or database verification and not legal clearance."}
+    return {"status":"REPORT_CONSISTENCY_PASS","defaults":dict(defaults),"audioReportSha256":digest(raw),"characterReportSha256":digest(char_raw),"warning":"Historical report reconciliation only; not a fresh byte or database verification and not legal clearance."}
 
 def compare_package(rows,path,expected_archive,expected_release,expected_content):
     result=verify(Path(path),expected_archive)
