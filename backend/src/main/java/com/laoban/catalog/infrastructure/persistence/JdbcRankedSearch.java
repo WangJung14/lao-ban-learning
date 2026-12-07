@@ -393,7 +393,8 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
                         org.springframework.transaction.support.TransactionSynchronizationManager
                                 .getCurrentTransactionIsolationLevel(),
                         java.sql.Connection.TRANSACTION_REPEATABLE_READ)) return null;
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT s.content_digest,v.name,v.version FROM visible_catalog_levels v
 JOIN catalog_release_seals s ON s.release_id=v.release_id AND s.kind='MANAGED'

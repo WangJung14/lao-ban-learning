@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.laoban.catalog.application.model.CatalogDtos.ResultPage;
 import com.laoban.catalog.application.model.CatalogDtos.SearchItem;
 import com.laoban.catalog.domain.CatalogException;
 import com.laoban.catalog.domain.CatalogSearch;
@@ -294,16 +295,16 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
             var expected = catalog.search(query, "ALL");
             assertThat(expected.items()).isEmpty();
             assertThat(expected.totalElements()).isPositive();
-            assertThat(tx.execute(s -> catalog.search(query, "ALL"))).isEqualTo(expected);
+            assertThat(cachedSearch(tx, catalog, query, "ALL")).isEqualTo(expected);
             assertThat(miss.count()).isEqualTo(1.0);
-            assertThat(tx.execute(s -> catalog.search(query, "ALL"))).isEqualTo(expected);
+            assertThat(cachedSearch(tx, catalog, query, "ALL")).isEqualTo(expected);
             assertThat(hit.count()).isEqualTo(1.0);
 
             var first = new CatalogSearch("fixture tie", null, null, 0, 1, RELEASE_A);
             var firstExpected = catalog.search(first, "ALL");
             assertThat(firstExpected.items()).hasSize(1);
-            assertThat(tx.execute(s -> catalog.search(first, "ALL"))).isEqualTo(firstExpected);
-            assertThat(tx.execute(s -> catalog.search(first, "ALL"))).isEqualTo(firstExpected);
+            assertThat(cachedSearch(tx, catalog, first, "ALL")).isEqualTo(firstExpected);
+            assertThat(cachedSearch(tx, catalog, first, "ALL")).isEqualTo(firstExpected);
             assertThat(hit.count()).isEqualTo(2.0);
 
             // A cached result must not survive current visibility denial.
@@ -318,25 +319,30 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
             assertThatThrownBy(() -> tx.execute(s -> catalog.search(first, "ALL")))
                     .isInstanceOf(CatalogException.class);
             jdbc.update("UPDATE catalog_releases SET status='PUBLISHED' WHERE id=?", RELEASE_A);
-            assertThat(tx.execute(s -> catalog.search(first, "ALL"))).isEqualTo(firstExpected);
+            assertThat(cachedSearch(tx, catalog, first, "ALL")).isEqualTo(firstExpected);
             assertThat(hit.count()).isEqualTo(3.0);
 
             // Different scope, type and page are independent keys. Legacy/global/topic
             // queries and non-RR reads are not eligible for reuse.
             var other = new CatalogSearch("fixture tie", null, null, 0, 1, RELEASE_B);
-            assertThat(tx.execute(s -> catalog.search(other, "ALL")))
+            assertThat(cachedSearch(tx, catalog, other, "ALL"))
                     .isEqualTo(catalog.search(other, "ALL"));
-            assertThat(tx.execute(s -> catalog.search(first, "WORD")))
+            assertThat(cachedSearch(tx, catalog, first, "WORD"))
                     .isEqualTo(catalog.search(first, "WORD"));
             assertThat(hit.count()).isEqualTo(3.0);
             var global = new CatalogSearch("fixture tie", null, null, 0, 1);
-            assertThat(tx.execute(s -> catalog.search(global, "ALL")))
+            assertThat(cachedSearch(tx, catalog, global, "ALL"))
                     .isEqualTo(catalog.search(global, "ALL"));
             assertThat(hit.count()).isEqualTo(3.0);
         } finally {
             io.micrometer.core.instrument.Metrics.removeRegistry(registry);
             registry.close();
         }
+    }
+
+    private static ResultPage<SearchItem> cachedSearch(
+            TransactionTemplate tx, JdbcDictionaryRepository catalog, CatalogSearch query, String type) {
+        return tx.execute(s -> catalog.search(query, type));
     }
 
     private record OracleRow(
