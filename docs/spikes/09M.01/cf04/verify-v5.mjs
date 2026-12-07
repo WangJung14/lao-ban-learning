@@ -61,4 +61,5 @@ assert.equal(utcDays(Date.parse('2026-12-07T16:59:59Z'),Date.parse('2026-12-07T1
 assert.equal(utcDays(Date.parse('2026-03-08T06:59:59Z'),Date.parse('2026-03-08T07:00:00Z')),0);
 rejects(()=>utcDays(start,start-1),'TIME');
 const timezoneCases=['2026-12-07T23:59:30Z','2026-12-07T16:59:30Z','2026-03-08T06:59:30Z'].map(t=>{const at=new Date(t),card=f.next(createEmptyCard(at),at,Rating.Good).card;return {at:+at,due:+card.due,stability:card.stability,difficulty:card.difficulty}});
+assert.equal(rollbackDifferences.length,36);for(const x of rollbackDifferences)assert.equal(x.rolledDue-x.originalDue,x.delay);
 console.log(JSON.stringify({status:'PASS_WITH_KNOWN_ROLLBACK_LIMITATION',rollbackDifferences,library:FSRSVersion,transitions,rejected,states:states.size,timezoneCases,scope:'actual v5 package; policy model; no SQLite/native device'}));
