@@ -1,0 +1,66 @@
+name: Task 09 CF-06 PostgreSQL research
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.01/cf06/**'
+      - '.github/workflows/task09-cf06-verification.yml'
+permissions:
+  contents: read
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: integration/backend/pom.xml
+      - name: Exact baseline and isolated Testcontainers research
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C integration rev-parse HEAD)" = '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          cp docs/spikes/09S.01/cf06/CF06PostgresResearchTest.java integration/backend/src/test/java/com/laoban/
+          cd integration/backend
+          mvn -B -Dtest=CF06PostgresResearchTest test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf06-live-inventory-and-test-results
+          path: |
+            integration/backend/target/cf06-evidence/
+            integration/backend/target/surefire-reports/
+  existing-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: integration/backend/pom.xml
+      - name: Existing migration and real publication concurrency regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C integration rev-parse HEAD)" = '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          cd integration/backend
+          mvn -B -Dtest=DatabaseMigrationCompatibilityTest,CatalogReleaseFoundationMigrationTest,ReleaseConcurrencyIntegrationTest test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf06-existing-regression
+          path: integration/backend/target/surefire-reports/
