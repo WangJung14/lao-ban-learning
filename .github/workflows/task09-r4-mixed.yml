@@ -30,6 +30,12 @@ jobs:
             early: true
           - words: 10000
             waves: 30
+            early: false
+          - words: 50000
+            waves: 30
+            early: false
+          - words: 10000
+            waves: 30
             early: true
           - words: 50000
             waves: 30
