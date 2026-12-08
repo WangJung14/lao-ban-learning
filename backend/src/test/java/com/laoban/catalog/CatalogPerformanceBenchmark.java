@@ -996,7 +996,7 @@ WHERE tablename='dictionary_search_keys' AND statistics_name='r4_key_scope_stats
                 """
 SELECT coalesce(sum(calls),0)::bigint FROM pg_stat_statements
 WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
-AND query ~* '^with needles' AND query LIKE '%EXISTS(SELECT 1 FROM scoped_projection)%'
+AND query ~* '^with needles' AND query ~* 'EXISTS[(]SELECT [^ ]+ FROM scoped_projection[)]'
 """,
                 Long.class);
     }
