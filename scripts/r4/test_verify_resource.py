@@ -264,6 +264,43 @@ class ResourceEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete guard parity"):
             check()
 
+    def test_window_evidence_requires_loads_hits_and_exact_parity(self):
+        self.sustained()
+        self.report.update(
+            windowExperiment=True,
+            pageWindowEnabled=True,
+            windowHits=300,
+            windowLoads=100,
+            rankingCalls=100,
+            windowBoundaryCases=9,
+        )
+
+        def check():
+            return verify(
+                self.report,
+                self.es,
+                "abc",
+                "standard",
+                5,
+                True,
+                capacity=True,
+                fault="transport",
+                page_window=True,
+            )
+
+        self.assertEqual(check()["rankingCalls"], 100)
+        self.report["windowBoundaryCases"] = 8
+        with self.assertRaisesRegex(ValueError, "boundary parity"):
+            check()
+        self.report["windowBoundaryCases"] = 9
+        self.report["rankingCalls"] = 101
+        with self.assertRaisesRegex(ValueError, "loads do not match"):
+            check()
+        self.report["rankingCalls"] = 100
+        self.report["windowHits"] = 0
+        with self.assertRaisesRegex(ValueError, "cache not exercised"):
+            check()
+
 
 if __name__ == "__main__":
     unittest.main()
