@@ -491,6 +491,21 @@ class CatalogPerformanceBenchmark {
         assertThat(sqlProbe).isNotNull();
         report.put("accepted", false);
         try {
+            var probeTicket = sqlProbe.register();
+            try {
+                sqlProbe.begin(probeTicket.token());
+                try {
+                    assertThat(jdbc.queryForObject("SELECT 1", Integer.class)).isEqualTo(1);
+                    assertThat(jdbc.queryForObject("SELECT ?", Integer.class, 2)).isEqualTo(2);
+                } finally {
+                    sqlProbe.finish(probeTicket.token());
+                }
+                var selfCheck = sqlProbe.await(probeTicket);
+                assertThat(selfCheck).isEqualTo(new RequestSqlProbe.Counts(2, 2, 0));
+                report.put("probeSelfCheck", selfCheck);
+            } finally {
+                sqlProbe.discard(probeTicket);
+            }
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT count(*) FROM visible_catalog_levels", Long.class))
@@ -695,7 +710,9 @@ class CatalogPerformanceBenchmark {
             report.put("accepted", true);
         } finally {
             json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
-            System.out.println("R4_MIXED " + json.writeValueAsString(report));
+            var summary = new LinkedHashMap<>(report);
+            summary.remove("requestSqlSamples");
+            System.out.println("R4_MIXED " + json.writeValueAsString(summary));
         }
     }
 
