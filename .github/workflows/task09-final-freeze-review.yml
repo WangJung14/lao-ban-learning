@@ -1,0 +1,28 @@
+name: Task 09 final freeze review integrity
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.02/final-freeze/**'
+      - '.github/workflows/task09-final-freeze-review.yml'
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check review packet without approving gates
+        run: python docs/spikes/09S.02/final-freeze/verify.py
+      - name: Confirm exact combined runtime unchanged without updating refs
+        run: |
+          set -euo pipefail
+          integration=5f6b862aa961df7717cbb3747ba3cda89970f56f
+          tree=$(git merge-tree --write-tree "$integration" HEAD)
+          git diff --exit-code "$integration" "$tree" -- backend mobile admin-web data-pipeline deploy
+          echo "combinedTree=$tree"

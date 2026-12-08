@@ -24,3 +24,15 @@ Hash backup manifest, DB dump, checkpoint and media files; preserve original, re
 Repeat actual cold/mixed and media authorization latency, per-request max SQL, outage sustained load and resource budget; pin workload/runner/config and exact head. No warm threshold changes. Run CF05 native matrix on real Android/iOS when signed build exists; no emulator or SDK compile counted as hardware proof. CF04 native runtime, SQLite durability, logout/account switch, reboot/time and key lifecycle. Security reviewer validates trust, rights and revocation.
 ## E. Independent review record
 For each gate: ID, exact head, environment, expected, actual, PASS/FAIL/BLOCKED/NOT_RUN, evidence reference, reviewer, date and residual risks. D0 decision approvals recorded per DEC; D1 contract/schema/API and transaction sign-off. No forced PASS or waiver. Actual approved data differs from initial baseline: stop and explicitly rebaseline denominator. Affected gates HOLD until accepted.
+
+## F. Final freeze review handoff (2026-12-08)
+See [freeze review](TASK_09_FINAL_CONSOLIDATED_ACCEPTANCE_DESIGN_FREEZE.md). R1–R3 historical CI is not actual local evidence. Use separate design and integration checkout; the example design pin before this handoff is 197aa3846c10761e1372e8df0af9cd9bf038ace8; use the actual new handoff HEAD after checking it against PR16. Integration pin 5f6b862aa961df7717cbb3747ba3cda89970f56f. Check both tracked-clean; do not change existing worktree or environment. Example for a fresh isolated path, from an existing clone:
+```powershell
+git fetch origin
+git worktree add --detach D:\LaoBan-integration-QA 5f6b862aa961df7717cbb3747ba3cda89970f56f
+# from design checkout, set paths from actual private evidence (not examples)
+$integrationPath = 'D:\LaoBan-integration-QA'
+.\scripts\acceptance\acceptance.ps1 -IntegrationWorktree $integrationPath -Source $raw -AudioReport $audioReport -CharacterReport $characterReport -MediaRoot $mediaRoot -ResearchTests -Output "$env:TEMP\laoban-acceptance-freeze-01.json"
+$LASTEXITCODE
+```
+Exit 3 HOLD is expected even if available checks pass; 2 failure. Missing files are BLOCKED, not invented. Use unique output filename. Do not run with placeholder variables until actual inputs known. Archive flags as README. Independent reviewer signs only observed evidence. Native build evidence remains NOT_RUN, gate policy amendment proposed not approved.
