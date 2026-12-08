@@ -153,6 +153,37 @@ class ResourceEvidenceTest(unittest.TestCase):
         self.assertEqual(result["dbCpuDelta"]["nr_throttled"], 1)
         self.assertEqual(result["productionVerdict"], "HOLD")
 
+    def test_work_mem_must_be_applied_and_reset(self):
+        self.sustained()
+        self.report.update(
+            scopedWorkMemMiB=8,
+            defaultWorkMem="4MB",
+            poolWorkMemAfter="4MB",
+            workMemApplied=200,
+        )
+
+        def check():
+            return verify(
+                self.report,
+                self.es,
+                "abc",
+                "standard",
+                5,
+                True,
+                capacity=True,
+                fault="transport",
+                work_mem_mib=8,
+            )
+
+        self.assertEqual(check()["workMemApplied"], 200)
+        self.report["poolWorkMemAfter"] = "8MB"
+        with self.assertRaisesRegex(ValueError, "leaked"):
+            check()
+        self.report["poolWorkMemAfter"] = "4MB"
+        self.report["workMemApplied"] = 0
+        with self.assertRaisesRegex(ValueError, "not applied"):
+            check()
+
     def test_sustained_rejects_missing_fault_and_short_load(self):
         self.sustained()
         self.report["elapsedSeconds"] = 119
