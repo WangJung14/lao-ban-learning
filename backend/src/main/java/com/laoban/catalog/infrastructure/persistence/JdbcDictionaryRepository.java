@@ -63,7 +63,10 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                     int scopedWorkMemMiB,
             @org.springframework.beans.factory.annotation.Value(
                             "${search.sql.scoped-exists-guard:false}")
-                    boolean scopedExistsGuard) {
+                    boolean scopedExistsGuard,
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.page-window-enabled:false}")
+                    boolean pageWindowEnabled) {
         this(
                 jdbc,
                 json,
@@ -74,7 +77,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 waitMillis,
                 maxWaiters,
                 scopedWorkMemMiB,
-                scopedExistsGuard);
+                scopedExistsGuard,
+                pageWindowEnabled);
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -83,7 +87,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
-        this(jdbc, json, elasticsearch, null, 0, false, 0, 0, 0, false);
+        this(jdbc, json, elasticsearch, null, 0, false, 0, 0, 0, false, false);
     }
 
     public JdbcDictionaryRepository(
@@ -98,7 +102,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 0,
                 0,
                 0,
-                scopedExistsGuard);
+                scopedExistsGuard,
+                false);
     }
 
     private JdbcDictionaryRepository(
@@ -111,7 +116,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             int waitMillis,
             int maxWaiters,
             int scopedWorkMemMiB,
-            boolean scopedExistsGuard) {
+            boolean scopedExistsGuard,
+            boolean pageWindowEnabled) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.search =
@@ -123,7 +129,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                         waitMillis,
                         maxWaiters,
                         scopedWorkMemMiB,
-                        scopedExistsGuard);
+                        scopedExistsGuard,
+                        pageWindowEnabled);
         this.elasticsearch = elasticsearch;
         this.sqlTransaction =
                 manager == null
