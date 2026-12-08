@@ -32,15 +32,20 @@ final class RequestSqlProbe {
     private final ConcurrentHashMap<String, Ticket> pending = new ConcurrentHashMap<>();
 
     Ticket register() {
-        var ticket = new Ticket(UUID.randomUUID().toString(), new CompletableFuture<>(),
-                new AtomicBoolean());
+        var ticket =
+                new Ticket(
+                        UUID.randomUUID().toString(),
+                        new CompletableFuture<>(),
+                        new AtomicBoolean());
         pending.put(ticket.token(), ticket);
         return ticket;
     }
 
     void begin(String token) {
         var ticket = pending.get(token);
-        if (current.get() != null || ticket == null || !ticket.claimed().compareAndSet(false, true)) {
+        if (current.get() != null
+                || ticket == null
+                || !ticket.claimed().compareAndSet(false, true)) {
             throw new IllegalStateException("Invalid or duplicate SQL probe scope");
         }
         current.set(new Counter());
@@ -77,11 +82,15 @@ final class RequestSqlProbe {
                             Object value = invoke(connection, method, args);
                             return switch (method.getName()) {
                                 case "prepareCall" ->
-                                        wrapStatement((CallableStatement) value,
-                                                CallableStatement.class, (String) args[0]);
+                                        wrapStatement(
+                                                (CallableStatement) value,
+                                                CallableStatement.class,
+                                                (String) args[0]);
                                 case "prepareStatement" ->
-                                        wrapStatement((PreparedStatement) value,
-                                                PreparedStatement.class, (String) args[0]);
+                                        wrapStatement(
+                                                (PreparedStatement) value,
+                                                PreparedStatement.class,
+                                                (String) args[0]);
                                 case "createStatement" ->
                                         wrapStatement((Statement) value, Statement.class, null);
                                 default -> value;
@@ -96,9 +105,10 @@ final class RequestSqlProbe {
                 (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "execute", "executeQuery", "executeUpdate", "executeLargeUpdate" -> {
-                            String sql = args != null && args.length > 0 && args[0] instanceof String
-                                    ? (String) args[0]
-                                    : preparedSql;
+                            String sql =
+                                    args != null && args.length > 0 && args[0] instanceof String
+                                            ? (String) args[0]
+                                            : preparedSql;
                             record(sql, false);
                         }
                         case "executeBatch", "executeLargeBatch" -> record(null, true);
