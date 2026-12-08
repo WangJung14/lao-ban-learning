@@ -1,0 +1,79 @@
+name: Task 09 D1 publication fence research
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.01/d1-fence/**'
+      - '.github/workflows/task09-d1-fence.yml'
+permissions:
+  contents: read
+jobs:
+  fence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: integration/backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install jsonschema==4.25.1
+      - name: Pin source, generate and validate synthetic manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python docs/spikes/09S.01/d1-fence/writer_inventory.py integration "$RUNNER_TEMP/d1-writer-inventory.json"
+          node docs/spikes/09S.02/final/full-probe.mjs "$RUNNER_TEMP/full.json"
+          node docs/spikes/09S.02/d1-manifest/probe.mjs prepare "$RUNNER_TEMP/full.json" "$RUNNER_TEMP/companion"
+          python docs/spikes/09S.02/d1-manifest/schema_check.py "$RUNNER_TEMP/companion"
+          python docs/spikes/09S.02/d1-manifest/zip_probe.py "$RUNNER_TEMP/companion" "$RUNNER_TEMP/companion.zip"
+          node docs/spikes/09S.02/d1-manifest/probe.mjs verify "$RUNNER_TEMP/full.json" "$RUNNER_TEMP/companion" "$RUNNER_TEMP/companion.zip"
+      - name: Actual PostgreSQL publication fence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C integration rev-parse HEAD)" = '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          cp docs/spikes/09S.01/cf06/CF06PostgresResearchTest.java integration/backend/src/test/java/com/laoban/
+          cp docs/spikes/09S.01/d1-fence/D1PublicationFenceTest.java integration/backend/src/test/java/com/laoban/
+          cd integration/backend
+          mvn -B -Dtest=D1PublicationFenceTest,CF06PostgresResearchTest -Dd1.manifest="$RUNNER_TEMP/companion/learning-manifest.json" test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d1-fence-evidence
+          path: |
+            ${{ runner.temp }}/d1-writer-inventory.json
+            integration/backend/target/surefire-reports/
+            integration/backend/target/cf06-evidence/
+  baseline-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - working-directory: backend
+        run: mvn -B -Dtest=DatabaseMigrationCompatibilityTest,CatalogReleaseFoundationMigrationTest,ReleaseConcurrencyIntegrationTest test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d1-baseline-regression
+          path: backend/target/surefire-reports/
