@@ -93,7 +93,10 @@ class CatalogPerformanceBenchmark {
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @Autowired MeterRegistry meters;
-    @Autowired(required = false) RequestSqlProbe sqlProbe;
+
+    @Autowired(required = false)
+    RequestSqlProbe sqlProbe;
+
     @LocalServerPort int port;
 
     private final UUID actor = UUID.randomUUID();
@@ -394,7 +397,11 @@ class CatalogPerformanceBenchmark {
 
     /** Same database, fixture, HTTP server, pool, container budget and runner for both modes. */
     private record MixedSample(
-            String kind, int page, int status, long nanos, byte[] body,
+            String kind,
+            int page,
+            int status,
+            long nanos,
+            byte[] body,
             RequestSqlProbe.Counts sql) {}
 
     private record MeasuredResponse(HttpResponse<byte[]> response, RequestSqlProbe.Counts sql) {}
@@ -429,7 +436,8 @@ class CatalogPerformanceBenchmark {
                 "selectReference", reference,
                 "aboveReference", above,
                 "referenceVerdict", above == 0 ? "WITHIN_REFERENCE" : "OVER_REFERENCE",
-                "batchExecutions", counts.stream().mapToLong(RequestSqlProbe.Counts::batchExecutions).sum());
+                "batchExecutions",
+                        counts.stream().mapToLong(RequestSqlProbe.Counts::batchExecutions).sum());
     }
 
     private Map<String, Object> measureSqlControls(
@@ -438,14 +446,28 @@ class CatalogPerformanceBenchmark {
         var scenarios =
                 List.of(
                         new Scenario("global", global, 5, 0),
-                        new Scenario("selective", "/api/v1/search?keyword=needleunique&" + scope, 5, 0),
+                        new Scenario(
+                                "selective", "/api/v1/search?keyword=needleunique&" + scope, 5, 0),
                         new Scenario("broad", "/api/v1/search?keyword=common&" + scope, 5, 0),
-                        new Scenario("missing", "/api/v1/search?keyword=absenttokenxyz&" + scope, 5, 0),
+                        new Scenario(
+                                "missing", "/api/v1/search?keyword=absenttokenxyz&" + scope, 5, 0),
                         new Scenario("browse", "/api/v1/words?" + scope, 5, 0),
                         new Scenario("wordsBroad", "/api/v1/words?keyword=common&" + scope, 5, 0),
-                        new Scenario("wordDetail", "/api/v1/words/" + fixture.word() + "?" + scope, 8, 0),
-                        new Scenario("characterDetail", "/api/v1/characters/" + fixture.character() + "?" + scope, 8, 0),
-                        new Scenario("reverse", "/api/v1/characters/" + fixture.character() + "/words?" + scope, 5, 0));
+                        new Scenario(
+                                "wordDetail",
+                                "/api/v1/words/" + fixture.word() + "?" + scope,
+                                8,
+                                0),
+                        new Scenario(
+                                "characterDetail",
+                                "/api/v1/characters/" + fixture.character() + "?" + scope,
+                                8,
+                                0),
+                        new Scenario(
+                                "reverse",
+                                "/api/v1/characters/" + fixture.character() + "/words?" + scope,
+                                5,
+                                0));
         var result = new LinkedHashMap<String, Object>();
         for (var scenario : scenarios) {
             var response = sendMeasured(client, scenario.path());
@@ -487,7 +509,9 @@ class CatalogPerformanceBenchmark {
                 "scope", "synthetic singleton release; cache-cold pages during missing ES index");
         report.put("perRequestMaxSql", "NOT_MEASURED");
         report.put("sqlMeasurement", "synchronous JDBC execute attempts; batch is one invocation");
-        report.put("sqlReferencePolicy", "historical mean SELECT budgets used as diagnostic max references only");
+        report.put(
+                "sqlReferencePolicy",
+                "historical mean SELECT budgets used as diagnostic max references only");
         assertThat(sqlProbe).isNotNull();
         report.put("accepted", false);
         try {
@@ -663,21 +687,40 @@ class CatalogPerformanceBenchmark {
             var sqlGroups = new LinkedHashMap<String, Object>();
             for (String kind : List.of("cold", "warm", "detail")) {
                 for (int status : List.of(200, 503)) {
-                    var counts = samples.stream()
-                            .filter(x -> x.kind().equals(kind) && x.status() == status)
-                            .map(MixedSample::sql)
-                            .toList();
+                    var counts =
+                            samples.stream()
+                                    .filter(x -> x.kind().equals(kind) && x.status() == status)
+                                    .map(MixedSample::sql)
+                                    .toList();
                     if (!counts.isEmpty()) {
-                        sqlGroups.put(kind + "-" + status, sqlSummary(counts, kind.equals("detail") ? 8 : 5));
+                        sqlGroups.put(
+                                kind + "-" + status,
+                                sqlSummary(counts, kind.equals("detail") ? 8 : 5));
                     }
                 }
             }
             report.put("requestSqlGroups", sqlGroups);
-            report.put("requestSqlSamples", samples.stream()
-                    .map(x -> Map.of("kind", x.kind(), "page", x.page(), "status", x.status(), "sql", x.sql()))
-                    .toList());
-            report.put("perRequestMaxSql", samples.stream().mapToLong(x -> x.sql().executions()).max().orElseThrow());
-            report.put("perRequestMaxSelect", samples.stream().mapToLong(x -> x.sql().selectCalls()).max().orElseThrow());
+            report.put(
+                    "requestSqlSamples",
+                    samples.stream()
+                            .map(
+                                    x ->
+                                            Map.of(
+                                                    "kind",
+                                                    x.kind(),
+                                                    "page",
+                                                    x.page(),
+                                                    "status",
+                                                    x.status(),
+                                                    "sql",
+                                                    x.sql()))
+                            .toList());
+            report.put(
+                    "perRequestMaxSql",
+                    samples.stream().mapToLong(x -> x.sql().executions()).max().orElseThrow());
+            report.put(
+                    "perRequestMaxSelect",
+                    samples.stream().mapToLong(x -> x.sql().selectCalls()).max().orElseThrow());
             assertThat(sqlProbe.pendingCount()).isZero();
             for (var sample : samples) {
                 var body = json.readTree(sample.body());
