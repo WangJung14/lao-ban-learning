@@ -792,11 +792,8 @@ class CatalogPerformanceBenchmark {
         result.put("jvmAvailableProcessors", Runtime.getRuntime().availableProcessors());
         result.put(
                 "dbSizeBytes",
-                jdbc.queryForObject(
-                        "SELECT pg_database_size(current_database())", Long.class));
-        result.put(
-                "dbMaxConnections",
-                jdbc.queryForObject("SHOW max_connections", Integer.class));
+                jdbc.queryForObject("SELECT pg_database_size(current_database())", Long.class));
+        result.put("dbMaxConnections", jdbc.queryForObject("SHOW max_connections", Integer.class));
         result.put("dbSharedBuffers", jdbc.queryForObject("SHOW shared_buffers", String.class));
         String activeIndex =
                 jdbc.queryForObject(
