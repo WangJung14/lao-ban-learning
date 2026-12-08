@@ -65,13 +65,14 @@ class D1PublicationFenceTest {
   j.execute("CREATE TABLE d1_research.outbox(publication_id uuid PRIMARY KEY REFERENCES d1_research.publication(id))");
  }
  @AfterAll static void finish(){CF06PostgresResearchTest.end();}
- record D(F base,UUID reviewer,UUID draft){}
+ record D(F base,UUID reviewer,UUID reviewerSession,UUID draft){}
  record Request(UUID id,long version,UUID expectedActive,String content,String context,String policy,String review,String validation,String rights){
   String payload()throws Exception {return hash(String.join("|","D1-PUBLISH-V2",Long.toString(version),String.valueOf(expectedActive),content,context,policy,review,validation,rights));}
  }
  static D fixtureD()throws Exception {
-  F f=fixture();UUID reviewer=u(),draft=u();
+  F f=fixture();UUID reviewer=u(),reviewerSession=u(),draft=u();
   j.update("INSERT INTO identity_users(id,email,password_hash,role,status,email_verified_at) VALUES (?,?,'fixture','ADMIN','ACTIVE',now())",reviewer,reviewer+"@example.test");
+  j.update("INSERT INTO identity_sessions(id,user_id,access_token_id,created_at,access_expires_at,refresh_expires_at) VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')",reviewerSession,reviewer,u());
   // Activate real managed catalog using actual V22/V25/V26/V29 guards.
   // No triggers disabled; projection is built by the existing Java repository.
   new TransactionTemplate(new DataSourceTransactionManager(ds)).executeWithoutResult(s->{
@@ -82,18 +83,19 @@ class D1PublicationFenceTest {
   });
   assertEquals(1,count("SELECT count(*) FROM offline_release_eligible WHERE release_id=? AND content_digest=?",f.release(),HASH));
   j.update("INSERT INTO "+S+"draft(id,level_id,catalog_release,catalog_digest,reviewer,editor,version,content_digest,context_digest,policy_digest) VALUES (?,?,?,?,?,?,7,?,?,?)",draft,f.level(),f.release(),HASH,reviewer,f.actor(),content,context,policy);
-  D d=new D(f,reviewer,draft);
-  try(Connection c=connection()){fenceD(c,d);review(c,d,true,7,content,context,policy,reviewSet,validation);c.commit();}
+  D d=new D(f,reviewer,reviewerSession,draft);
+  try(Connection c=connection()){assertEquals("OK",reviewCommand(c,d,true,7,content,context,policy,reviewSet,validation));c.commit();}
   return d;
  }
  // Identity rows sorted by database UUID order (not Java UUID.compareTo).
  // Lock all associations' asset IDs, not just defaults or distinct blob hashes.
- static void fenceD(Connection c,D d)throws SQLException {
+ static void fenceD(Connection c,D d)throws SQLException {fenceD(c,d,d.base.session());}
+ static void fenceD(Connection c,D d,UUID session)throws SQLException {
   F f=d.base;
   try(var p=prepared(c,"SELECT id FROM identity_users WHERE id IN (?,?) ORDER BY id FOR SHARE",f.actor(),d.reviewer);var rs=p.executeQuery()){
    int n=0;while(rs.next())n++;assertEquals(2,n);
   }
-  lock(c,"SELECT id FROM identity_sessions WHERE id=? FOR SHARE",f.session());
+  lock(c,"SELECT id FROM identity_sessions WHERE id=? FOR SHARE",session);
   lock(c,"SELECT id FROM curriculums WHERE id=? FOR SHARE",f.curriculum());
   lock(c,"SELECT id FROM levels WHERE id=? FOR UPDATE",f.level());
   lock(c,"SELECT id FROM catalog_releases WHERE id=? FOR UPDATE",f.release());
@@ -120,6 +122,18 @@ class D1PublicationFenceTest {
  }
  static void review(Connection c,D d,boolean approved,long v,String cd,String cx,String pol,String rs,String vd)throws SQLException{
   update(c,"INSERT INTO "+S+"review_decision(draft_id,version,reviewer,content_digest,context_digest,policy_digest,review_set,validation_digest,approved) VALUES (?,?,?,?,?,?,?,?,?)",d.draft,v,d.reviewer,cd,cx,pol,rs,vd,approved);
+ }
+ static String reviewCommand(Connection c,D d,boolean approved,long v,String cd,String cx,String pol,String rs,String vd)throws SQLException{
+  fenceD(c,d,d.reviewerSession);
+  if(!yes(one(c,"SELECT status='ACTIVE' AND role='ADMIN' FROM identity_users WHERE id=?",d.reviewer)))return "REVIEWER";
+  if(!yes(one(c,"SELECT revoked_at IS NULL AND access_expires_at>clock_timestamp() AND user_id=? FROM identity_sessions WHERE id=?",d.reviewer,d.reviewerSession)))return "REVIEWER_SESSION";
+  if(!yes(one(c,"SELECT NOT closed AND version=? AND reviewer=? AND editor<>reviewer AND content_digest=? AND context_digest=? AND policy_digest=? FROM "+S+"draft WHERE id=?",v,d.reviewer,cd,cx,pol,d.draft)))return "DRAFT_STALE";
+  // Caller is trusted validation/authoring server in this isolated probe.
+  review(c,d,approved,v,cd,cx,pol,rs,vd);return "OK";
+ }
+ static String editCommand(Connection c,D d,long v,String cd)throws SQLException{
+  fenceD(c,d);String auth=authorized(c,d);if(!auth.equals("OK"))return auth;
+  return update(c,"UPDATE "+S+"draft SET version=version+1,content_digest=? WHERE id=? AND version=? AND NOT closed",cd,d.draft,v)==1?"OK":"DRAFT_STALE";
  }
  static String authorized(Connection c,D d)throws SQLException {
   F f=d.base;
@@ -170,11 +184,13 @@ class D1PublicationFenceTest {
   for(String t:List.of("audit","outbox"))assertEquals(n,count("SELECT count(*) FROM "+S+t+" e JOIN "+S+"publication p ON p.id=e.publication_id WHERE p.draft_id=?",d.draft));
  }
  @FunctionalInterface interface Writer{void apply(Connection c)throws Exception;}
- static String raceD(D d,Request q,Writer first,boolean commit)throws Exception{
+ @FunctionalInterface interface Operation{String apply(Connection c)throws Exception;}
+ static String raceD(D d,Request q,Writer first,boolean commit)throws Exception{return raceOp(first,commit,c->publishD(c,d,q,false));}
+ static String raceOp(Writer first,boolean commit,Operation second)throws Exception{
   ExecutorService pool=Executors.newSingleThreadExecutor();CompletableFuture<Integer> pid=new CompletableFuture<>();
   try(Connection h=connection()){
    int blocker=((Number)one(h,"SELECT pg_backend_pid()")).intValue();first.apply(h);
-   Future<String> result=pool.submit(()->{try(Connection c=connection()){pid.complete(((Number)one(c,"SELECT pg_backend_pid()")).intValue());String out=publishD(c,d,q,false);c.commit();return out;}});
+   Future<String> result=pool.submit(()->{try(Connection c=connection()){pid.complete(((Number)one(c,"SELECT pg_backend_pid()")).intValue());String out=second.apply(c);c.commit();return out;}});
    int waiting=pid.get(3,TimeUnit.SECONDS);long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);boolean seen=false;
    while(System.nanoTime()<until){if(j.queryForObject("SELECT ?=ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiting)){seen=true;break;}Thread.sleep(20);}
    assertTrue(seen,"expected PostgreSQL blocking relationship");
@@ -190,15 +206,15 @@ class D1PublicationFenceTest {
  static String oneValue(String sql,Object arg){return j.queryForObject(sql,String.class,arg);}
  @Test void reviewRejectionWins()throws Exception{
   D d=fixtureD();Request q=req(d);
-  assertEquals("REVIEW_STALE",raceD(d,q,c->{fenceD(c,d);review(c,d,false,7,content,context,policy,reviewSet,validation);},true));assertEffects(d,0);
+  assertEquals("REVIEW_STALE",raceD(d,q,c->assertEquals("OK",reviewCommand(c,d,false,7,content,context,policy,reviewSet,validation)),true));assertEffects(d,0);
  }
  @Test void newReviewSameVersionDifferentDigestWins()throws Exception{
   D d=fixtureD();Request q=req(d);
-  assertEquals("REVIEW_STALE",raceD(d,q,c->{fenceD(c,d);review(c,d,true,7,content,context,policy,OTHER,validation);},true));assertEffects(d,0);
+  assertEquals("REVIEW_STALE",raceD(d,q,c->assertEquals("OK",reviewCommand(c,d,true,7,content,context,policy,OTHER,validation)),true));assertEffects(d,0);
  }
  @Test void editWins()throws Exception{
   D d=fixtureD();Request q=req(d);
-  assertEquals("DRAFT_STALE",raceD(d,q,c->{fenceD(c,d);update(c,"UPDATE "+S+"draft SET version=8,content_digest=? WHERE id=?",OTHER,d.draft);},true));assertEffects(d,0);
+  assertEquals("DRAFT_STALE",raceD(d,q,c->assertEquals("OK",editCommand(c,d,7,OTHER)),true));assertEffects(d,0);
  }
  @Test void reviewRollbackPreservesPrevious()throws Exception{
   D d=fixtureD();Request q=req(d);
@@ -279,5 +295,35 @@ class D1PublicationFenceTest {
   D a=fixtureD(),b=fixtureD();Request q=req(b);ExecutorService pool=Executors.newSingleThreadExecutor();
   try(Connection h=connection()){fenceD(h,a);assertEquals("OK",pool.submit(()->runD(b,q,false)).get(5,TimeUnit.SECONDS));h.rollback();}finally{pool.shutdownNow();}
   assertEffects(a,0);assertEffects(b,1);
+ }
+ @Test void publishWinsAgainstGuardedEdit()throws Exception{
+  D d=fixtureD();Request q=req(d);
+  assertEquals("DRAFT_STALE",raceOp(c->assertEquals("OK",publishD(c,d,q,false)),true,c->editCommand(c,d,7,OTHER)));assertEffects(d,1);
+ }
+ @Test void publishWinsAgainstGuardedReview()throws Exception{
+  D d=fixtureD();Request q=req(d);
+  assertEquals("DRAFT_STALE",raceOp(c->assertEquals("OK",publishD(c,d,q,false)),true,c->reviewCommand(c,d,false,7,content,context,policy,reviewSet,validation)));assertEffects(d,1);
+  assertEquals(1,count("SELECT count(*) FROM "+S+"review_decision WHERE draft_id=?",d.draft));
+ }
+ @Test void revokedReviewerSessionCannotCreateDecision()throws Exception{
+  D d=fixtureD();j.update("UPDATE identity_sessions SET revoked_at=now() WHERE id=?",d.reviewerSession);
+  try(Connection c=connection()){assertEquals("REVIEWER_SESSION",reviewCommand(c,d,false,7,content,context,policy,reviewSet,validation));c.rollback();}
+  assertEquals(1,count("SELECT count(*) FROM "+S+"review_decision WHERE draft_id=?",d.draft));
+  // Historical approval remains valid while reviewer role active; session needed
+  // to create new review, not to keep already committed review valid.
+  assertEquals("OK",runD(d,req(d),false));assertEffects(d,1);
+ }
+ @Test void replacementPublicationExactActiveAndMonotonicActivation()throws Exception{
+  D a=fixtureD();Request qa=req(a);assertEquals("OK",runD(a,qa,false));
+  UUID prior=j.queryForObject("SELECT publication_id FROM "+S+"active WHERE level_id=?",UUID.class,a.base.level());
+  D b=new D(a.base,a.reviewer,a.reviewerSession,u());
+  j.update("INSERT INTO "+S+"draft(id,level_id,catalog_release,catalog_digest,reviewer,editor,version,content_digest,context_digest,policy_digest) VALUES (?,?,?,?,?,?,7,?,?,?)",b.draft,b.base.level(),b.base.release(),HASH,b.reviewer,b.base.actor(),content,context,policy);
+  try(Connection c=connection()){assertEquals("OK",reviewCommand(c,b,true,7,content,context,policy,reviewSet,validation));c.commit();}
+  Request qb=req(b);assertEquals("ACTIVE_STALE",runD(b,qb,false));
+  assertEquals("OK",runD(b,new Request(qb.id,7,prior,content,context,policy,reviewSet,validation,qb.rights),false));
+  assertEquals(2L,j.queryForObject("SELECT activation_sequence FROM "+S+"active WHERE level_id=?",Long.class,a.base.level()));
+  assertNotEquals(prior,j.queryForObject("SELECT publication_id FROM "+S+"active WHERE level_id=?",UUID.class,a.base.level()));
+  assertEquals(2,count("SELECT count(*) FROM "+S+"publication WHERE level_id=?",a.base.level()));
+  assertEquals("REPLAY",runD(a,qa,false)); // historical receipt only, not active entitlement
  }
 }
