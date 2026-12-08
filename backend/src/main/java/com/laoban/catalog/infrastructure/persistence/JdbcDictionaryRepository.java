@@ -58,8 +58,12 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                     int waitMillis,
             @org.springframework.beans.factory.annotation.Value("${search.sql.cold-max-waiters:0}")
                     int maxWaiters,
-            @org.springframework.beans.factory.annotation.Value("${search.sql.scoped-work-mem-mib:0}")
-                    int scopedWorkMemMiB) {
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.scoped-work-mem-mib:0}")
+                    int scopedWorkMemMiB,
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.scoped-exists-guard:false}")
+                    boolean scopedExistsGuard) {
         this(
                 jdbc,
                 json,
@@ -69,7 +73,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 earlyAdmission,
                 waitMillis,
                 maxWaiters,
-                scopedWorkMemMiB);
+                scopedWorkMemMiB,
+                scopedExistsGuard);
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -78,7 +83,12 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
-        this(jdbc, json, elasticsearch, null, 0, false, 0, 0, 0);
+        this(jdbc, json, elasticsearch, null, 0, false, 0, 0, 0, false);
+    }
+
+    public JdbcDictionaryRepository(
+            JdbcTemplate jdbc, ObjectMapper json, boolean scopedExistsGuard) {
+        this(jdbc, json, null, null, 0, false, 0, 0, 0, scopedExistsGuard);
     }
 
     private JdbcDictionaryRepository(
@@ -90,7 +100,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             boolean earlyAdmission,
             int waitMillis,
             int maxWaiters,
-            int scopedWorkMemMiB) {
+            int scopedWorkMemMiB,
+            boolean scopedExistsGuard) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.search =
