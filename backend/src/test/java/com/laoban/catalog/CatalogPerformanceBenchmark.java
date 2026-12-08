@@ -1012,7 +1012,8 @@ class CatalogPerformanceBenchmark {
                             new CatalogSearch("common", null, null, page, 20, release), "ALL");
             var response = sendMeasured(client, global + "&page=" + page).response();
             assertThat(response.statusCode()).isEqualTo(200);
-            assertThat(json.readTree(response.body())).isEqualTo(json.valueToTree(expected));
+            assertThat(json.readTree(response.body()))
+                    .isEqualTo(json.readTree(json.writeValueAsString(expected)));
             checked++;
         }
         var expected =
@@ -1021,7 +1022,8 @@ class CatalogPerformanceBenchmark {
                 sendMeasured(client, global.replace("size=20", "size=100") + "&page=499")
                         .response();
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(json.readTree(response.body())).isEqualTo(json.valueToTree(expected));
+        assertThat(json.readTree(response.body()))
+                    .isEqualTo(json.readTree(json.writeValueAsString(expected)));
         return checked + 1;
     }
 
