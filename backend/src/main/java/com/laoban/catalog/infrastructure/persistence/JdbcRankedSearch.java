@@ -30,6 +30,7 @@ final class JdbcRankedSearch {
     private final JdbcTemplate jdbc;
     private final CatalogReadSupport support;
     private final ManagedSearchPageCache pages = new ManagedSearchPageCache();
+    private final RankingSingleFlight flights = new RankingSingleFlight();
 
     private final ColdSearchAdmission coldAdmission;
     private final boolean earlyAdmission;
@@ -130,6 +131,15 @@ final class JdbcRankedSearch {
         this.scopedWorkMemMiB = scopedWorkMemMiB;
         this.scopedExistsGuard = scopedExistsGuard;
         this.pageWindowEnabled = pageWindowEnabled;
+    }
+
+    <T> T withWindowFlight(CatalogSearch q, String type, java.util.function.Supplier<T> work) {
+        if (!pageWindowEnabled || q.releaseId() != null || q.topicId() != null || q.size() != 20) {
+            return work.get();
+        }
+        CatalogSearch window = windowQuery(q);
+        if (pages.hasGlobalCandidate(window, type)) return work.get();
+        return flights.execute(window, type, work);
     }
 
     /** Reserve before the SQL transaction only for likely cold unscoped requests. */
@@ -359,7 +369,7 @@ WHERE k.normalizer_version=2 AND k.release_id=?
                             + (scopedExistsGuard
                                     ? " AND EXISTS(SELECT 1 FROM scoped_projection)"
                                     : " AND k.release_id=(SELECT release_id FROM"
-                                          + " scoped_projection)")
+                                            + " scoped_projection)")
                             + """
     AND k.grams @> dictionary_search_query_grams(q.needle)
     AND strpos(k.key_value,q.needle)>0
@@ -527,12 +537,7 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
     private CatalogSearch windowQuery(CatalogSearch query) {
         if (!pageWindowEnabled || query.size() != 20 || query.topicId() != null) return query;
         return new CatalogSearch(
-                query.keyword(),
-                query.levelId(),
-                null,
-                query.page() / 5,
-                100,
-                query.releaseId());
+                query.keyword(), query.levelId(), null, query.page() / 5, 100, query.releaseId());
     }
 
     static RankedPage windowSlice(CatalogSearch query, RankedPage window) {
