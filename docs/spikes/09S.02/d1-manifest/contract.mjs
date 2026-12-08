@@ -6,7 +6,8 @@ import {canonical} from '../cf03/model.mjs';
 import {parseRaw} from '../cf03/boundary.mjs';
 import {finalClosure} from '../final/profile.mjs';
 import {loadFramed,framingNames} from '../../09R.01/cf07/framing.mjs';
-import {openEnvelope,verifyArtifactBytes} from '../../09R.05/cf05/security.mjs';
+import {publicationBindings} from '../r1/bindings.mjs';
+import {combinedBudget,openEnvelope,verifyArtifactBytes} from '../../09R.05/cf05/security.mjs';
 export const CAP=33554432, RECORD=262144;
 export const sha=b=>createHash('sha256').update(b).digest('hex');
 export const digest=x=>sha(Buffer.from(canonical(x)));
@@ -55,13 +56,14 @@ export function validateReviews(c,ctx,binding,ledger,editorId){
 export function draftContentDigest(c,ctx){
  return digest({purpose:'LEARNING_DRAFT_V2_CANDIDATE',definitions:c,contextDigest:contextDigest(ctx)});
 }
-export function validatePublication(c,ctx,binding,ledger,editorId,inventory,policyPins,approval){
+export function validatePublication(c,ctx,binding,ledger,editorId,inventory,policyPins,approval,rights){
  if(finalClosure(c,ctx,inventory)!=='OK')fail('CLOSURE');
  const review=validateReviews(c,ctx,binding,ledger,editorId);
  if(!policies(policyPins)||c.readings.some(r=>r.normalizationVersion!==policyPins.normalization)||c.rubrics.some(r=>r.normalizationVersion!==policyPins.normalization)||c.templates.some(t=>t.generatorVersion!==policyPins.generator)||c.policies.some(p=>p.policyVersion!==policyPins.scheduler))fail('POLICY_PIN');
- const expected={purpose:'LEARNING_VALIDATION_V2_CANDIDATE',...binding,contentDigest:draftContentDigest(c,ctx),reviewSetDigest:review.digest,policyVersions:policyPins};
- if(!approval||!exact(approval,['payload','reviewerId','decision','active'])||!id(approval.reviewerId)||approval.reviewerId===editorId||approval.active!==true||approval.decision!=='APPROVED'||!eq(approval.payload,expected))fail('VALIDATION_STALE');
- return {contentDigest:expected.contentDigest,reviewSetDigest:review.digest,validationDigest:digest(approval),policyVersions:policyPins,reviewCount:review.count};
+ const contentDigest=draftContentDigest(c,ctx);
+ const pins={...rights,contentDigest,reviewSetDigest:review.digest,policyVersions:policyPins};
+ const p=publicationBindings(binding,pins,approval,editorId);
+ return {...p,contentDigest,reviewSetDigest:review.digest,policyVersions:policyPins,reviewCount:review.count};
 }
 export const manifestKeys=['kind','schemaVersion','packageId','learningReleaseId','contentVersion','dependency','contextDigest','contentDigest','reviewSetDigest','validationDigest','capabilities','minAppVersion','policyVersions','createdAt','frameManifestSha256','entries'];
 export const paths=['manifest.json',...framingNames]; // manifest.json is CF07 inner frame
@@ -83,10 +85,7 @@ export function negotiate(request,m){
  if(cmp<0||!request.supportedFormats.includes(2)||!request.capabilities.includes(capability)||!eq(request.policyVersions,m.policyVersions))fail('INCOMPATIBLE');
  return true;
 }
-export function combinedBudget(catalog,companion){
- if(!positive(catalog)||!positive(companion)||catalog>CAP||companion>CAP||catalog+companion>CAP)fail('BUDGET');
- return catalog+companion;
-}
+export {combinedBudget};
 export function readCanonical(raw){
  if(!Buffer.isBuffer(raw)||raw.length>RECORD)fail('RAW_BOUND');
  const s=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw),x=parseRaw(s);
@@ -103,7 +102,7 @@ export function verifyDistribution({rawDescriptor,ring,now,request,dir,archive,t
  const d=openEnvelope(rawDescriptor,'LEARNING_DISTRIBUTION',ring);
  if(!Number.isSafeInteger(now)||now<d.issuedAt||now>=d.expiresAt)fail('DESCRIPTOR_TIME');
  if(!trustedCatalog||!eq(d.dependency,trustedCatalog.dependency)||!eq(d.catalog,trustedCatalog.artifact)||trustedCatalog.rightsAllowed!==true)fail('CATALOG_PIN');
- if(!trustedPublication||trustedPublication.rightsAllowed!==true||trustedPublication.learningReleaseId!==d.learningReleaseId||trustedPublication.activationSequence!==d.activationSequence||trustedPublication.rightsDigest!==d.companion.rightsDigest)fail('PUBLICATION_PIN');
+ if(!trustedPublication||trustedPublication.rightsAllowed!==true||trustedPublication.learningReleaseId!==d.learningReleaseId||trustedPublication.activationSequence!==d.activationSequence||trustedPublication.learningRightsDigest!==d.companion.rightsDigest||trustedPublication.report.catalogRightsDigest!==d.catalog.rightsDigest)fail('PUBLICATION_PIN');
  const raw=bounded(dir,'learning-manifest.json',RECORD);
  verifyArtifactBytes(d.companion,archive,raw);
  const m=readCanonical(raw),declared=manifestShape(m);

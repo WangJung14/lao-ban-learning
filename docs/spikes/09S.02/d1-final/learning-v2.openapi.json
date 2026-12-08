@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lao Ban Learning — V2 design acceptance candidate",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "Design-only. No registered routes. V2 learning namespace only; existing Catalog, Identity and Offline v1 unchanged. D0/D1/G-INTEGRATION HOLD. Technical and independent approval required."
   },
   "security": [
@@ -4076,7 +4076,8 @@
             ],
             "additionalProperties": false
           }
-        ]
+        ],
+        "description": "Semantic invariant: exactly one server-derived subject per item and one per nested bundle; no duplicate or foreign subject; digest computed over exact persisted body excluding its own review."
       },
       "DraftRightsV2": {
         "type": "object",
@@ -5051,7 +5052,28 @@
           "status",
           "offlineAllowed"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "RESTRICTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "offlineAllowed": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
       },
       "RightsV2": {
         "type": "object",
@@ -6463,7 +6485,8 @@
               }
             }
           }
-        ]
+        ],
+        "description": "Semantic invariant in addition to schema: totalIssues >= issues.length; truncated iff totalIssues > issues.length; valid iff zero issues. Invalid reports never carry report digest."
       },
       "Version": {
         "type": "string",
@@ -6505,7 +6528,36 @@
           "state",
           "currentReview"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "enum": [
+                    "APPROVED",
+                    "REJECTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "currentReview": {
+                  "$ref": "#/components/schemas/ReviewEvidence"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "currentReview": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ],
+        "description": "PENDING/STALE expose no current decision; historical evidence is not current. APPROVED/REJECTED require server-bound decision evidence."
       }
     }
   }

@@ -10,6 +10,8 @@ const hex=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
 const version=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(x);
 const instant=x=>Number.isSafeInteger(x)&&x>=0;
 const seq=x=>instant(x)&&x>0;
+export const PILOT_LEASE_MS=259200000, PACKAGE_CAP=33554432;
+export function combinedBudget(catalog,companion){if(!seq(catalog)||!seq(companion)||catalog>PACKAGE_CAP||companion>PACKAGE_CAP||catalog+companion>PACKAGE_CAP)fail('BUDGET');return catalog+companion;}
 const bytes=(s,max)=>{if(typeof s!=='string'||s.length>Math.ceil(max*4/3)||!s.length||!/^[A-Za-z0-9_-]+$/.test(s))fail('ENCODING');const b=Buffer.from(s,'base64url');if(b.length>max||b.toString('base64url')!==s)fail('ENCODING');return b};
 const sha=b=>createHash('sha256').update(b).digest('hex');
 export const digest=x=>sha(Buffer.from(canonical(x),'utf8'));
@@ -25,8 +27,10 @@ export function validateClaims(p,purpose){
  if(!tail||!exact(p,[...common,...tail])||p.schemaVersion!==1||p.purpose!==purpose||p.issuer!=='laoban-test'||p.audience!=='laoban-mobile-test'||p.environment!=='test'||!version(p.keyId)||!instant(p.issuedAt)||!instant(p.expiresAt)||p.expiresAt<=p.issuedAt)fail('CLAIMS');
  if(purpose==='LEARNING_DISTRIBUTION'){
   if(!id(p.levelId)||!id(p.learningReleaseId)||!seq(p.activationSequence)||!exact(p.dependency,['levelId','releaseId','contentDigest'])||p.levelId!==p.dependency.levelId||!id(p.dependency.releaseId)||!hex(p.dependency.contentDigest)||!artifact(p.catalog)||!artifact(p.companion)||p.catalog.contentDigest!==p.dependency.contentDigest||p.catalog.packageId===p.companion.packageId)fail('DESCRIPTOR');
+  combinedBudget(p.catalog.expandedBytes,p.companion.expandedBytes);
  }else{
   const s=p.scope;if(!['grantId','ownerId','sessionFamilyId','installId'].every(k=>id(p[k]))||!hex(p.deviceKeyThumbprint)||!version(p.policyVersion)||!instant(p.notBefore)||p.notBefore<p.issuedAt||p.notBefore>=p.expiresAt||!seq(p.grantSequence)||!equal(p.permittedActions,['CORE_LEARNING'])||!exact(s,scopeKeys)||!['levelId','catalogReleaseId','learningReleaseId'].every(k=>id(s[k]))||!['catalogContentDigest','learningContentDigest','descriptorDigest','rightsDigest'].every(k=>hex(s[k]))||!seq(s.activationSequence))fail('GRANT');
+  if(p.expiresAt-p.issuedAt>PILOT_LEASE_MS)fail('LEASE_CAP');
  }
  return p;
 }
@@ -50,7 +54,7 @@ export function openEnvelope(raw,purpose,ring){
  return p;
 }
 export function scopeFor(d){return {levelId:d.levelId,catalogReleaseId:d.dependency.releaseId,catalogContentDigest:d.catalog.contentDigest,learningReleaseId:d.learningReleaseId,learningContentDigest:d.companion.contentDigest,descriptorDigest:digest(d),activationSequence:d.activationSequence,rightsDigest:digest({catalog:d.catalog.rightsDigest,companion:d.companion.rightsDigest})};}
-export function leaseEnd(now,limits){if(!instant(now)||!Array.isArray(limits)||limits.length!==4||limits.some(x=>!instant(x)))fail('LIMIT');const end=Math.min(...limits);if(end<=now)fail('LIMIT');return end;}
+export function leaseEnd(now,limits){if(!instant(now)||!Array.isArray(limits)||limits.length!==4||limits.some(x=>!instant(x)))fail('LIMIT');if(!instant(now+PILOT_LEASE_MS))fail('LIMIT');const end=Math.min(now+PILOT_LEASE_MS,...limits);if(end<=now)fail('LIMIT');return end;}
 const challengeFields=['challengeId','nonce','ownerId','sessionFamilyId','installId','deviceKeyThumbprint','descriptorDigest','policyVersion','issuedAt','expiresAt'];
 export function newChallenge(binding,now,expiresAt){const c={...binding,nonce:randomBytes(32).toString('hex'),issuedAt:now,expiresAt};if(!exact(c,challengeFields)||!['challengeId','ownerId','sessionFamilyId','installId'].every(k=>id(c[k]))||!['nonce','deviceKeyThumbprint','descriptorDigest'].every(k=>hex(c[k]))||!version(c.policyVersion)||!instant(now)||!instant(expiresAt)||expiresAt<=now)fail('CHALLENGE');return c;}
 export function deviceProof(challenge,privateKey){return sign('sha256',message('DEVICE_PROOF',Buffer.from(canonical(challenge))),privateKey).toString('base64url');}

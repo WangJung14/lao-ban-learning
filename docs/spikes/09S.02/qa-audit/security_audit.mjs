@@ -1,5 +1,5 @@
 // Reproduce candidate gaps, not a deployed vulnerability or production exploit.
-// Expected observations are fail-open behavior in isolated research helpers.
+// R1 regression: historical fail-open behavior must now reject.
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {canonical} from '../cf03/model.mjs';
@@ -19,7 +19,11 @@ function attempt(desc,days){
  return authorize({grantRaw:canonical(envelope(g,gk.privateKey)),descriptorRaw:canonical(envelope(desc,dk.privateKey)),ring,registry,observation:{mono:110,wall:now+10,continuity:anchor.continuity,keyPossessed:true,continuityVerified:true},policy,expectedAction:'CORE_LEARNING'});
 }
 assert.equal(attempt(d,3).epoch,1); // control
-assert.equal(attempt(d,4).epoch,1); // signed but exceeds approved pilot duration
-assert.equal(leaseEnd(now,[now+4*day,now+5*day,now+6*day,now+7*day]),now+4*day); // caller-dependent limit
-assert.equal(attempt({...d,catalog:art(4,'a',cap),companion:art(5,'e',cap)},3).epoch,1); // packageVerified injected, not actual install
-console.log(JSON.stringify({status:'FINDINGS_REPRODUCED',control:'3-day grant accepted',observations:[{id:'QA09-01',actual:'4-day signed grant accepted; leaseEnd caller-supplied cap',expected:'enforce explicit approved pilot ceiling at issuer and acceptance boundary'},{id:'QA09-02',actual:'64 MiB aggregate claims accepted by CF05 authorize with injected packageVerified=true',expected:'combined cap invariant or explicit verified registry contract; D1 distribution separately checks cap'}],scope:'host research only; trusted test keys and injected registry; no real user data'}));
+assert.throws(()=>attempt(d,4),{message:'LEASE_CAP'});
+assert.throws(()=>attempt(d,3+1/day),{message:'LEASE_CAP'});
+assert.equal(leaseEnd(now,[now+4*day,now+5*day,now+6*day,now+7*day]),now+3*day);
+assert.equal(leaseEnd(now,[now+day,now+5*day,now+6*day,now+7*day]),now+day); // caller-dependent limit
+assert.equal(attempt({...d,catalog:art(4,'a',cap-1),companion:art(5,'e',1)},3).epoch,1);
+assert.throws(()=>attempt({...d,catalog:art(4,'a',cap),companion:art(5,'e',1)},3),{message:'BUDGET'});
+assert.throws(()=>attempt({...d,catalog:art(4,'a',cap),companion:art(5,'e',cap)},3),{message:'BUDGET'}); // packageVerified injected, not actual install
+console.log(JSON.stringify({status:'REGRESSION_PASS',checks:8,findings:['QA09-01','QA09-02'],scope:'signed host fixture and explicit issuer cap; not real native registry'}));

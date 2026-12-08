@@ -1,0 +1,54 @@
+name: Task 09 R1 digest parity
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.02/r1/**'
+      - '.github/workflows/task09-r1-digest-parity.yml'
+permissions:
+  contents: read
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: integration/backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - working-directory: integration/backend
+        run: mvn -B dependency:build-classpath -Dmdep.outputFile="${{ runner.temp }}/classpath.txt"
+      - name: Three runtime canonical digest parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          node docs/spikes/09S.02/r1/verify.mjs "$RUNNER_TEMP/r1"
+          python docs/spikes/09S.02/d1/parity.py "$RUNNER_TEMP/r1" > "$RUNNER_TEMP/python.txt"
+          cp="$(cat "$RUNNER_TEMP/classpath.txt")"
+          mkdir -p "$RUNNER_TEMP/java"
+          javac -cp "$cp" -d "$RUNNER_TEMP/java" docs/spikes/09S.02/d1/Parity.java
+          java -cp "$RUNNER_TEMP/java:$cp" Parity "$RUNNER_TEMP/r1" > "$RUNNER_TEMP/java.txt"
+          diff -u "$RUNNER_TEMP/r1/node.txt" "$RUNNER_TEMP/python.txt"
+          diff -u "$RUNNER_TEMP/r1/node.txt" "$RUNNER_TEMP/java.txt"
+          cat "$RUNNER_TEMP/r1/node.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-digest-parity
+          path: |
+            ${{ runner.temp }}/r1/node.txt
+            ${{ runner.temp }}/python.txt
+            ${{ runner.temp }}/java.txt
