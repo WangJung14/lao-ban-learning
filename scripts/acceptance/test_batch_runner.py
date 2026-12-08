@@ -7,7 +7,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from batch_runner import (
-    REGISTER, build_report, check_register, verify_object, write_report,
+    REGISTER,
+    build_report,
+    check_register,
+    verify_object,
+    write_report,
 )
 
 
@@ -22,11 +26,24 @@ class RunnerTest(unittest.TestCase):
             check_register(data)
 
     def test_missing_inputs_never_pass(self):
-        args = SimpleNamespace(source=None, audio_report=None, character_report=None,
-                               media_root=None, archive=None, archive_sha256=None, integration_worktree=None,
-                               release_id=None, content_digest=None, research_tests=False)
-        with patch("batch_runner.git_value", side_effect=["a" * 40, ""]), patch(
-            "batch_runner.run_command", return_value=(0, "a2c22b28cd17826fa5d71565a3f5b8c2d0386509")
+        args = SimpleNamespace(
+            source=None,
+            audio_report=None,
+            character_report=None,
+            media_root=None,
+            archive=None,
+            archive_sha256=None,
+            integration_worktree=None,
+            release_id=None,
+            content_digest=None,
+            research_tests=False,
+        )
+        with (
+            patch("batch_runner.git_value", side_effect=["a" * 40, ""]),
+            patch(
+                "batch_runner.run_command",
+                return_value=(0, "a2c22b28cd17826fa5d71565a3f5b8c2d0386509"),
+            ),
         ):
             report = build_report(args)
         self.assertEqual(report["acceptance"], "HOLD")

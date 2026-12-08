@@ -1,4 +1,5 @@
 """Independent bounded archive verification for the V2 research staging fixture."""
+
 import hashlib
 import json
 import stat
@@ -9,9 +10,19 @@ from pathlib import Path
 CAP = 33554432
 MANIFEST = "learning-manifest.json"
 NAMES = ["manifest.json", "header.json"] + [
-    k + ".ndjson" for k in (
-        "targets", "readings", "rubrics", "templates", "cards", "policies",
-        "compatibility", "words", "occurrences", "assets", "attestations"
+    k + ".ndjson"
+    for k in (
+        "targets",
+        "readings",
+        "rubrics",
+        "templates",
+        "cards",
+        "policies",
+        "compatibility",
+        "words",
+        "occurrences",
+        "assets",
+        "attestations",
     )
 ]
 
@@ -35,7 +46,11 @@ def verify(path, expected_manifest):
         require(sum(x.file_size for x in rows) <= CAP)
         for x in rows:
             require(not x.is_dir() and not stat.S_ISLNK(x.external_attr >> 16))
-            require(not x.flag_bits & 1 and x.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED))
+            require(
+                not x.flag_bits & 1
+                and x.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+            )
+
         def bounded(name, n):
             info = z.getinfo(name)
             require(info.file_size == n)
@@ -43,6 +58,7 @@ def verify(path, expected_manifest):
                 data = f.read(n + 1)
             require(len(data) == n)
             return data
+
         info = z.getinfo(MANIFEST)
         require(info.file_size <= 262144)
         raw = bounded(MANIFEST, info.file_size)
@@ -62,7 +78,9 @@ def main(directory, output):
     expanded = verify(output, pin)
     failures = 0
     for name, extra in (
-        ("extra", "extra.txt"), ("traversal", "../outside"), ("duplicate", "header.json")
+        ("extra", "extra.txt"),
+        ("traversal", "../outside"),
+        ("duplicate", "header.json"),
     ):
         bad = output.with_name(name + ".zip")
         with zipfile.ZipFile(bad, "x") as z:
@@ -81,8 +99,16 @@ def main(directory, output):
         failures += 1
     else:
         raise AssertionError("accepted wrong pin")
-    print(json.dumps({"status": "PASS", "entries": len(NAMES) + 1,
-                      "expandedBytes": expanded, "negativeZipCases": failures}))
+    print(
+        json.dumps(
+            {
+                "status": "PASS",
+                "entries": len(NAMES) + 1,
+                "expandedBytes": expanded,
+                "negativeZipCases": failures,
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

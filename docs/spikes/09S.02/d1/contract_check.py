@@ -2,6 +2,7 @@
 
 No new route or approval; legacy V1 manifest/negotiation remains distinct.
 """
+
 import json
 from pathlib import Path
 import sys
@@ -24,7 +25,7 @@ def walk(x):
             ref = x["$ref"]
             prefix = "./core-candidate.schema.json#/$defs/"
             assert ref.startswith(prefix), ref
-            assert ref[len(prefix):] in legacy["$defs"], ref
+            assert ref[len(prefix) :] in legacy["$defs"], ref
             refs += 1
         for value in x.values():
             walk(value)
@@ -39,7 +40,9 @@ for path, methods in api["paths"].items():
         assert method in ("get", "post")
         assert op["operationId"] not in ops
         ops.add(op["operationId"])
-        assert not any(s in path for s in ("/progress", "/attempts", "/mastery", "/review-events"))
+        assert not any(
+            s in path for s in ("/progress", "/attempts", "/mastery", "/review-events")
+        )
         assert op.get("security")
         assert any(code.startswith("2") for code in op["responses"])
         placeholders = {s.split("}")[0] for s in path.split("{")[1:]}
@@ -52,10 +55,24 @@ for path, methods in api["paths"].items():
 assert legacy["$defs"]["CoreDefinitions"]["properties"]["schemaVersion"]["const"] == 1
 assert v2["$defs"]["CoreDefinitions"]["properties"]["schemaVersion"]["const"] == 2
 assert legacy["$defs"]["Manifest"]["properties"]["schemaVersion"]["const"] == 1
-assert legacy["$defs"]["AppNegotiation"]["properties"]["supportedFormats"]["items"]["const"] == 1
+assert (
+    legacy["$defs"]["AppNegotiation"]["properties"]["supportedFormats"]["items"][
+        "const"
+    ]
+    == 1
+)
 fixture = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 validator(v2, "CoreDefinitions").validate(fixture["input"])
 validator(v2, "TrustContext").validate(fixture["ctx"])
-print(json.dumps({"status":"PASS", "legacyOperations":len(ops), "externalRefs":refs,
-                  "v2ClosureShape":"PASS", "wireV2":"NOT_APPROVED",
-                  "scope":"reference/shape checks, not full OpenAPI conformance or runtime"}))
+print(
+    json.dumps(
+        {
+            "status": "PASS",
+            "legacyOperations": len(ops),
+            "externalRefs": refs,
+            "v2ClosureShape": "PASS",
+            "wireV2": "NOT_APPROVED",
+            "scope": "reference/shape checks, not full OpenAPI conformance or runtime",
+        }
+    )
+)

@@ -1,4 +1,5 @@
 """Independent restricted JSON profile, not a general RFC 8785 implementation."""
+
 import hashlib
 import json
 import sys
@@ -50,23 +51,29 @@ def canonical(x, depth=0):
     if type(x) is list:
         return "[" + ",".join(canonical(v, depth + 1) for v in x) + "]"
     if type(x) is dict:
-        return "{" + ",".join(
-            string(k) + ":" + canonical(x[k], depth + 1)
-            for k in sorted(x, key=lambda s: s.encode("utf-16-be"))
-        ) + "}"
+        return (
+            "{"
+            + ",".join(
+                string(k) + ":" + canonical(x[k], depth + 1)
+                for k in sorted(x, key=lambda s: s.encode("utf-16-be"))
+            )
+            + "}"
+        )
     fail()
 
 
 def parse(raw):
     if len(raw) > MAX:
         fail()
-    return canonical(json.loads(
-        raw.decode("utf-8", "strict"),
-        object_pairs_hook=pairs,
-        parse_int=integer,
-        parse_float=fail,
-        parse_constant=fail,
-    )).encode("utf-8")
+    return canonical(
+        json.loads(
+            raw.decode("utf-8", "strict"),
+            object_pairs_hook=pairs,
+            parse_int=integer,
+            parse_float=fail,
+            parse_constant=fail,
+        )
+    ).encode("utf-8")
 
 
 def check(raw):

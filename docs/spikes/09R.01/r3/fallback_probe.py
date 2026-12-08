@@ -1,4 +1,5 @@
 """Candidate admission model only, not actual PG latency or production limiter."""
+
 import concurrent.futures
 import json
 import threading
@@ -11,6 +12,7 @@ release = threading.Event()
 lock = threading.Lock()
 active = 0
 peak = 0
+
 
 def admitted(work):
     global active, peak
@@ -28,10 +30,12 @@ def admitted(work):
     finally:
         gate.release()
 
+
 def hold():
     started.wait(timeout=5)
     assert release.wait(5)
     return "OK"
+
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=20) as pool:
     first = [pool.submit(admitted, hold) for _ in range(2)]
@@ -43,8 +47,12 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=20) as pool:
         release.set()
     assert [f.result(timeout=5) for f in first] == ["OK", "OK"]
 assert peak == 2 and active == 0
+
+
 def error():
     raise RuntimeError("database failure")
+
+
 try:
     admitted(error)
 except RuntimeError:
@@ -52,4 +60,14 @@ except RuntimeError:
 else:
     raise AssertionError("error lost")
 assert admitted(lambda: "OK") == "OK"
-print(json.dumps({"status":"PASS","workers":20,"peakAdmitted":peak,"busy":18,"scope":"host admission model only; no PG queries, HTTP, latency or actual load-shedding policy"}))
+print(
+    json.dumps(
+        {
+            "status": "PASS",
+            "workers": 20,
+            "peakAdmitted": peak,
+            "busy": 18,
+            "scope": "host admission model only; no PG queries, HTTP, latency or actual load-shedding policy",
+        }
+    )
+)
