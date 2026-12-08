@@ -95,7 +95,6 @@ class ResourceEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "protected request"):
             self.evaluate()
 
-
     def sustained(self):
         self.report.update(
             waves=120,
