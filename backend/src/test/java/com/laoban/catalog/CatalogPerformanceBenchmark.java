@@ -670,6 +670,8 @@ class CatalogPerformanceBenchmark {
         var before = poolSnapshot(pool);
         var dbBefore = dbResources();
         long esBefore = route("es_success");
+        double cacheHitsBefore = sqlCacheCount("hit");
+        double cacheMissesBefore = sqlCacheCount("miss");
         long cpuBefore = processCpu(),
                 heapBefore = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
         var points = new ArrayList<PoolPoint>();
@@ -709,6 +711,8 @@ class CatalogPerformanceBenchmark {
                         : (dbAfter.cpuNanos() - dbBefore.cpuNanos()) / 1e9);
         row.put("dbMemoryAfterBytes", dbAfter.memoryBytes());
         row.put("esSuccesses", route("es_success") - esBefore);
+        row.put("sqlPageCacheHits", sqlCacheCount("hit") - cacheHitsBefore);
+        row.put("sqlPageCacheMisses", sqlCacheCount("miss") - cacheMissesBefore);
         row.put(
                 "parityErrors",
                 samples.stream().filter(s -> "PARITY_MISMATCH".equals(s.failure())).count());
@@ -718,6 +722,12 @@ class CatalogPerformanceBenchmark {
                         + " "
                         + json.writeValueAsString(row));
         return row;
+    }
+
+    private static double sqlCacheCount(String outcome) {
+        return io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.page_cache", "outcome", outcome)
+                .count();
     }
 
     private Fixture seed(int words, int chars) {

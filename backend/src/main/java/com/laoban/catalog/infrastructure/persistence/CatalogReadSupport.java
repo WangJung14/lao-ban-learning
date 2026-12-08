@@ -95,7 +95,7 @@ AND EXISTS(SELECT 1 FROM release_word_topics m JOIN release_words w
 
     private List<Reading> readings(String raw) {
         try {
-            return json.readValue(raw, new TypeReference<List<Reading>>() {});
+            return List.copyOf(json.readValue(raw, new TypeReference<List<Reading>>() {}));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("Invalid stored readings", e);
         }
