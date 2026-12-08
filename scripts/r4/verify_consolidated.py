@@ -5,6 +5,7 @@ import json
 import subprocess
 import tempfile
 from pathlib import Path
+from subprocess import SubprocessError
 
 WORKFLOWS = {
     "project": "ci.yml",
@@ -126,7 +127,7 @@ def audit(repo, sha, base):
     def check(name, action):
         try:
             checks[name] = {"status": "PASS", "evidence": action()}
-        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        except (ValueError, KeyError, TypeError, OSError, SubprocessError) as exc:
             checks[name] = {"status": "HOLD", "reason": str(exc)}
 
     def lineage():
