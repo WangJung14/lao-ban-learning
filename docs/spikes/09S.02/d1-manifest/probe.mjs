@@ -13,9 +13,11 @@ const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const {input:c,ctx}=JSON.parse(readFileSync(fixture,'utf8'));
 const editorId=id(1),reviewerId=id(2),binding={draftId:id(3),draftVersion:7,dependency:c.dependency,contextDigest:contextDigest(ctx)};
 const policyVersions={normalization:c.readings[0].normalizationVersion,quiz:'test-quiz-1',generator:c.templates[0].generatorVersion,scheduler:c.policies[0].policyVersion};
-const ledger=new Map();let n=100;
+const ledger=new Map(),bodyRows=[];let n=100;
 function approve(kind,subject,row){
  const reviewId=id(n++),record={reviewId,reviewerId,decision:'APPROVED',active:true,payload:reviewPayload(binding,kind,subject,row)};
+ const {review:ignored,...body}=row;
+ bodyRows.push({body:JSON.parse(JSON.stringify(body)),record});
  ledger.set(reviewId,record);row.review={reviewId,reviewDigest:digest(record)};
 }
 for(const k of ['targets','readings','rubrics','templates','cards','policies','compatibility'])for(const row of c[k]){
@@ -42,6 +44,8 @@ if(mode==='prepare'){
  const inner=Buffer.from(canonical({schemaVersion:1,entries}));writeFileSync(join(dir,'manifest.json'),inner);
  const m={kind:'LEARNING',schemaVersion:2,packageId:id(10),learningReleaseId:id(11),contentVersion:'test-v2',dependency:c.dependency,contextDigest:binding.contextDigest,...Object.fromEntries(['contentDigest','reviewSetDigest','validationDigest'].map(k=>[k,pub[k]])),capabilities:[capability],minAppVersion:{android:{major:1,minor:2,patch:0},ios:{major:1,minor:3,patch:0}},policyVersions,createdAt:'2026-12-07T00:00:00.000Z',frameManifestSha256:sha(inner),entries:[{path:'manifest.json',sha256:sha(inner),sizeBytes:inner.length},...entries.map(({count,...e})=>e)]};
  manifestShape(m);writeFileSync(join(dir,'learning-manifest.json'),canonical(m));
+ // Optional research-only sidecar OUTSIDE the distributable ZIP.
+ if(zip)writeFileSync(zip,JSON.stringify({binding,editorId,reviewerId,rights,report,approval,publication:pub,rows:bodyRows}));
  console.log(JSON.stringify({prepared:true,reviewRecords:pub.reviewCount,targets:c.targets.length,templates:c.templates.length,contentDigest:pub.contentDigest}));
 }else{
  const m=JSON.parse(readFileSync(join(dir,'learning-manifest.json'),'utf8')),raw=readFileSync(join(dir,'learning-manifest.json')),archive=readFileSync(zip);
