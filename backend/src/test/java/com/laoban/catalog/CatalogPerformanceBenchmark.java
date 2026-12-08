@@ -770,7 +770,7 @@ class CatalogPerformanceBenchmark {
             report.put("sqlControls", measureSqlControls(client, fixture, global));
             assertThat(sqlProbe.pendingCount()).isZero();
             if (resources) {
-                report.put("resourceSizing", resourceSizing());
+                report.put("resourceSizing", resourceSizing(client));
             }
             report.put("accepted", true);
         } finally {
@@ -781,7 +781,7 @@ class CatalogPerformanceBenchmark {
         }
     }
 
-    private Map<String, Object> resourceSizing() {
+    private Map<String, Object> resourceSizing(HttpClient client) throws Exception {
         var result = new LinkedHashMap<String, Object>();
         result.put("dbMemoryLimit", dbFile("/sys/fs/cgroup/memory.max"));
         result.put("dbMemoryPeak", numericFile("/sys/fs/cgroup/memory.peak"));
@@ -798,6 +798,16 @@ class CatalogPerformanceBenchmark {
                 "dbMaxConnections",
                 jdbc.queryForObject("SHOW max_connections", Integer.class));
         result.put("dbSharedBuffers", jdbc.queryForObject("SHOW shared_buffers", String.class));
+        String activeIndex =
+                jdbc.queryForObject(
+                        "SELECT index_name FROM dictionary_index_outbox WHERE release_id=?"
+                                + " AND state='READY'",
+                        String.class,
+                        release);
+        var stats = esRequest(client, "GET", "/" + activeIndex + "/_stats/store");
+        result.put(
+                "esPrimaryStoreBytes",
+                stats.path("_all").path("primaries").path("store").path("size_in_bytes").asLong());
         return result;
     }
 
