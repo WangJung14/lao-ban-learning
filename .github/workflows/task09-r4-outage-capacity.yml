@@ -18,16 +18,31 @@ jobs:
         include:
           - cold: 2
             wait: 0
-          - cold: 3
-            wait: 0
-          - cold: 4
-            wait: 0
-          - cold: 2
-            wait: 250
+            round: 1
           - cold: 3
             wait: 250
+            round: 1
           - cold: 2
             wait: 500
+            round: 1
+          - cold: 2
+            wait: 0
+            round: 2
+          - cold: 3
+            wait: 250
+            round: 2
+          - cold: 2
+            wait: 500
+            round: 2
+          - cold: 2
+            wait: 0
+            round: 3
+          - cold: 3
+            wait: 250
+            round: 3
+          - cold: 2
+            wait: 500
+            round: 3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -90,9 +105,39 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-capacity-cold-${{ matrix.cold }}-wait-${{ matrix.wait }}
+          name: r4-capacity-cold-${{ matrix.cold }}-wait-${{ matrix.wait }}-round-${{ matrix.round }}
           path: |
             backend/target/r4/
             backend/target/surefire-reports/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  evaluate:
+    needs: capacity
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit tests for selection evaluator
+        run: python -m unittest discover -s scripts/r4 -p test_select_capacity.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r4-capacity-cold-*
+          path: capacity-evidence
+      - name: Evaluate all repeated configurations without approving production
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          REQUIRED_JOBS: ${{ needs.capacity.result }}
+        run: |
+          mkdir -p capacity-result
+          python scripts/r4/select_capacity.py --root capacity-evidence --sha "$SOURCE_SHA" --required-jobs "$REQUIRED_JOBS" --output capacity-result/selection.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-capacity-selection
+          path: capacity-result/
           if-no-files-found: error
           retention-days: 14
