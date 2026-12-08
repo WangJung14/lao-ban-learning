@@ -96,5 +96,91 @@ class ResourceEvidenceTest(unittest.TestCase):
             self.evaluate()
 
 
+    def sustained(self):
+        self.report.update(
+            waves=120,
+            sustained=True,
+            fault="transport",
+            elapsedSeconds=130,
+            esSuccessDuringFault=0,
+            remoteFailures=3,
+            circuitOrBusy=20,
+            recoveryMs=30000,
+            dbSqlExecutionMs=4000,
+            sqlHotspots=[{"query_id": "1", "total_ms": 4000}],
+            fallbackPlans={"first": {}, "deep": {}},
+            dbCpuStatBeforeWorkload=(
+                "usage_usec 100\nnr_periods 1\nnr_throttled 0\nthrottled_usec 0"
+            ),
+            dbCpuStatAfterWorkload=(
+                "usage_usec 200\nnr_periods 2\nnr_throttled 1\nthrottled_usec 20"
+            ),
+            capacityExperiment=True,
+            waitMs=0,
+            maxWaiters=0,
+            queueCounts={
+                "queued": 0,
+                "queue_admitted": 0,
+                "queue_timeout": 0,
+                "queue_interrupted": 0,
+            },
+        )
+        self.report["resourceSizing"].update(
+            dbMemoryLimit=str(2048 * MIB),
+            dbCpuQuota="200000 100000",
+            jvmMaxHeapBytes=768 * MIB,
+            jvmAvailableProcessors=2,
+        )
+        self.es.update({"memory.max": str(2048 * MIB), "cpu.max": "200000 100000"})
+        for group in self.report["groups"].values():
+            for key in ("attempted", "ok", "busy"):
+                group[key] *= 4
+            group["p95SuccessMs"] = group["p95AllMs"]
+        self.report["requestSqlSamples"] *= 4
+
+    def test_sustained_transport_evidence(self):
+        self.sustained()
+        result = verify(
+            self.report,
+            self.es,
+            "abc",
+            "standard",
+            5,
+            True,
+            capacity=True,
+            fault="transport",
+        )
+        self.assertEqual(result["dbCpuDelta"]["nr_throttled"], 1)
+        self.assertEqual(result["productionVerdict"], "HOLD")
+
+    def test_sustained_rejects_missing_fault_and_short_load(self):
+        self.sustained()
+        self.report["elapsedSeconds"] = 119
+        with self.assertRaisesRegex(ValueError, "too short"):
+            verify(
+                self.report,
+                self.es,
+                "abc",
+                "standard",
+                5,
+                True,
+                capacity=True,
+                fault="transport",
+            )
+        self.report["elapsedSeconds"] = 120
+        self.report["remoteFailures"] = 0
+        with self.assertRaisesRegex(ValueError, "no remote failures"):
+            verify(
+                self.report,
+                self.es,
+                "abc",
+                "standard",
+                5,
+                True,
+                capacity=True,
+                fault="transport",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
