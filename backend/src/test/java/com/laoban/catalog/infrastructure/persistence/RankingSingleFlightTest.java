@@ -6,7 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.laoban.catalog.domain.CatalogSearch;
 
 import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -16,6 +19,18 @@ import java.util.concurrent.TimeUnit;
 
 class RankingSingleFlightTest {
     private final CatalogSearch window = new CatalogSearch("common", null, null, 0, 100);
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
+    @BeforeEach
+    void registerMetrics() {
+        Metrics.addRegistry(registry);
+    }
+
+    @AfterEach
+    void removeMetrics() {
+        Metrics.removeRegistry(registry);
+        registry.close();
+    }
 
     @Test
     void followerRunsOwnWorkAfterLeaderCompletes() throws Exception {
@@ -84,8 +99,8 @@ class RankingSingleFlightTest {
         }
     }
 
-    private static double count(String outcome) {
-        return Metrics.counter("laoban.dictionary.sql.single_flight", "outcome", outcome).count();
+    private double count(String outcome) {
+        return registry.counter("laoban.dictionary.sql.single_flight", "outcome", outcome).count();
     }
 
     private static void await(CountDownLatch latch) {
