@@ -53,8 +53,20 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                     int maxColdInFlight,
             @org.springframework.beans.factory.annotation.Value(
                             "${search.sql.early-admission:false}")
-                    boolean earlyAdmission) {
-        this(jdbc, json, elasticsearch.getIfAvailable(), manager, maxColdInFlight, earlyAdmission);
+                    boolean earlyAdmission,
+            @org.springframework.beans.factory.annotation.Value("${search.sql.cold-wait-ms:0}")
+                    int waitMillis,
+            @org.springframework.beans.factory.annotation.Value("${search.sql.cold-max-waiters:0}")
+                    int maxWaiters) {
+        this(
+                jdbc,
+                json,
+                elasticsearch.getIfAvailable(),
+                manager,
+                maxColdInFlight,
+                earlyAdmission,
+                waitMillis,
+                maxWaiters);
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -63,7 +75,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
-        this(jdbc, json, elasticsearch, null, 0, false);
+        this(jdbc, json, elasticsearch, null, 0, false, 0, 0);
     }
 
     private JdbcDictionaryRepository(
@@ -72,10 +84,14 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             ElasticsearchRankedSearch elasticsearch,
             org.springframework.transaction.PlatformTransactionManager manager,
             int maxColdInFlight,
-            boolean earlyAdmission) {
+            boolean earlyAdmission,
+            int waitMillis,
+            int maxWaiters) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
-        this.search = new JdbcRankedSearch(jdbc, support, maxColdInFlight, earlyAdmission);
+        this.search =
+                new JdbcRankedSearch(
+                        jdbc, support, maxColdInFlight, earlyAdmission, waitMillis, maxWaiters);
         this.elasticsearch = elasticsearch;
         this.sqlTransaction =
                 manager == null
