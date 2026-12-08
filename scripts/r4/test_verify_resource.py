@@ -211,6 +211,59 @@ class ResourceEvidenceTest(unittest.TestCase):
                 fault="transport",
             )
 
+    def test_cardinality_evidence_requires_guard_and_statistics(self):
+        self.sustained()
+        self.report.update(
+            cardinalityExperiment=True,
+            scopedExistsGuard=True,
+            extendedStats=True,
+            existsGuardCalls=240,
+            statisticsEvidence={
+                "columns": [
+                    {"column_name": name, "target": 1000}
+                    for name in ("grams", "key_value", "channel", "release_id")
+                ],
+                "extended": [{"statistics_name": "r4_key_scope_stats"}],
+            },
+            pairedGuardParityCases=45,
+            pairedGuardPlans={
+                name: {}
+                for name in (
+                    "equality-first",
+                    "equality-deep",
+                    "exists-first",
+                    "exists-deep",
+                )
+            },
+        )
+
+        def check():
+            return verify(
+                self.report,
+                self.es,
+                "abc",
+                "standard",
+                5,
+                True,
+                capacity=True,
+                fault="transport",
+                exists_guard=True,
+                extended_stats=True,
+            )
+
+        self.assertEqual(check()["pairedGuardParityCases"], 45)
+        self.report["existsGuardCalls"] = 0
+        with self.assertRaisesRegex(ValueError, "not exercised"):
+            check()
+        self.report["existsGuardCalls"] = 240
+        self.report["statisticsEvidence"]["columns"][0]["target"] = 100
+        with self.assertRaisesRegex(ValueError, "wrong statistics target"):
+            check()
+        self.report["statisticsEvidence"]["columns"][0]["target"] = 1000
+        self.report["pairedGuardParityCases"] = 44
+        with self.assertRaisesRegex(ValueError, "incomplete guard parity"):
+            check()
+
 
 if __name__ == "__main__":
     unittest.main()
