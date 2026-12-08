@@ -45,7 +45,7 @@ jobs:
           $r = Get-Content "$env:RUNNER_TEMP/batch-report.json" -Raw | ConvertFrom-Json
           if ($r.acceptance -ne "HOLD" -or ($r.checks | Where-Object status -eq "FAIL")) { throw "Incorrect evidence report" }
           if (($r.checks | Where-Object check -eq "media-bytes").status -ne "BLOCKED") { throw "Missing media must block" }
-          if (($r.checks | Where-Object check -eq "integration-topology").status -ne "BLOCKED") { throw "Known branch split must remain blocked" }
+          if (($r.checks | Where-Object check -eq "integration-topology").status -ne "PASS") { throw "Authorized integration ancestry must verify" }
           if (($r.checks | Where-Object check -eq "integration-checkout").status -ne "PASS") { throw "Pinned separate checkout must verify" }
           if ($env:RUNNER_OS -eq "Windows") {
             & pwsh -NoProfile -File scripts/acceptance/acceptance.ps1 -IntegrationWorktree "$pwd/integration-runtime" -Output "$env:RUNNER_TEMP/wrapper report.json"

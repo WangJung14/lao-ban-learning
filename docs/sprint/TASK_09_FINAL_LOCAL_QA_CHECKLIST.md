@@ -36,3 +36,6 @@ $integrationPath = 'D:\LaoBan-integration-QA'
 $LASTEXITCODE
 ```
 Exit 3 HOLD is expected even if available checks pass; 2 failure. Missing files are BLOCKED, not invented. Use unique output filename. Do not run with placeholder variables until actual inputs known. Archive flags as README. Independent reviewer signs only observed evidence. Native build evidence remains NOT_RUN, gate policy amendment proposed not approved.
+
+## G. Authorized reconciliation — 2026-12-08
+Merge commit `9033adf154836ede78778138292219154ed150ee` includes exact PR15 pin; use current verified PR16 HEAD for the design worktree. Topology PASS is ancestry only. All original gates and independent acceptance remain HOLD. Do not reset or switch the existing local working copy; use a second detached design worktree if needed. Local runner remains read-only, exit 3 HOLD. Never use production data for restore or destructive tests.

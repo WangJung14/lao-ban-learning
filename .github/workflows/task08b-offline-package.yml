@@ -1,7 +1,7 @@
 name: Task 08B Offline Package Acceptance
 on:
   push:
-    branches: [feature/offline-content-package]
+    branches: [feature/offline-content-package, docs/task09-pedagogical-foundation]
   workflow_dispatch:
 permissions:
   contents: read
