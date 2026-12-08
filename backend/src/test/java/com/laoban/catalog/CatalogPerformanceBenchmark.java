@@ -103,6 +103,7 @@ class CatalogPerformanceBenchmark {
         registry.add(
                 "search.sql.scoped-work-mem-mib", () -> Integer.getInteger("r4.workMemMiB", 0));
         registry.add("search.sql.scoped-exists-guard", () -> Boolean.getBoolean("r4.existsGuard"));
+        registry.add("search.sql.page-window-enabled", () -> Boolean.getBoolean("r4.pageWindow"));
         registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
@@ -578,6 +579,15 @@ class CatalogPerformanceBenchmark {
         } else {
             assertThat(existsGuard || extendedStats).isFalse();
         }
+        boolean windowExperiment = Boolean.getBoolean("r4.windowExperiment");
+        boolean pageWindow = Boolean.getBoolean("r4.pageWindow");
+        if (windowExperiment) {
+            assertThat(sustained && !cardinality && workMemMiB == 0).isTrue();
+            report.put("windowExperiment", true);
+            report.put("pageWindowEnabled", pageWindow);
+        } else {
+            assertThat(pageWindow).isFalse();
+        }
         report.put("sustained", sustained);
         report.put("fault", fault);
         report.put("earlyAdmission", early);
@@ -697,6 +707,8 @@ class CatalogPerformanceBenchmark {
             var dbBefore = dbResources();
             String cpuStatBefore = sustained ? dbFile("/sys/fs/cgroup/cpu.stat") : null;
             double memoryBefore = workMemApplied();
+            double windowHitsBefore = windowCount("hit");
+            double windowLoadsBefore = windowCount("load");
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
             var samples = new ArrayList<MixedSample>();
@@ -762,6 +774,19 @@ class CatalogPerformanceBenchmark {
                 report.put("dbCpuStatBeforeWorkload", cpuStatBefore);
                 report.put("dbCpuStatAfterWorkload", dbFile("/sys/fs/cgroup/cpu.stat"));
                 report.put("sqlHotspots", sqlHotspots());
+                if (windowExperiment) {
+                    double hits = windowCount("hit") - windowHitsBefore;
+                    double loads = windowCount("load") - windowLoadsBefore;
+                    report.put("windowHits", hits);
+                    report.put("windowLoads", loads);
+                    report.put("rankingCalls", rankingCalls());
+                    if (pageWindow) {
+                        assertThat(hits).isPositive();
+                        assertThat(loads).isPositive();
+                    } else {
+                        assertThat(hits + loads).isZero();
+                    }
+                }
                 if (cardinality) {
                     report.put("existsGuardCalls", scopedGuardCalls());
                     if (existsGuard) assertThat(scopedGuardCalls()).isPositive();
@@ -798,7 +823,7 @@ class CatalogPerformanceBenchmark {
             if (waitMs == 0) {
                 assertThat(queueCounts.values()).allMatch(count -> count == 0);
             } else {
-                assertThat(queueCounts.get("queued")).isPositive();
+                if (!pageWindow) assertThat(queueCounts.get("queued")).isPositive();
                 assertThat(queueCounts.get("queue_interrupted")).isZero();
                 assertThat(queueCounts.get("queued"))
                         .isEqualTo(
@@ -897,6 +922,9 @@ class CatalogPerformanceBenchmark {
             assertThat(rejected).isLessThan(waves * 16L);
             assertThat(coldAdmissionCount("rejected") - rejectedBefore)
                     .isEqualTo((double) rejected);
+            if (windowExperiment) {
+                report.put("windowBoundaryCases", verifyWindowBoundaries(client, global));
+            }
             if (fault.equals("missing")) {
                 worker.poll();
             } else {
@@ -955,6 +983,43 @@ class CatalogPerformanceBenchmark {
             summary.remove("requestSqlSamples");
             System.out.println("R4_MIXED " + json.writeValueAsString(summary));
         }
+    }
+
+    private int verifyWindowBoundaries(HttpClient client, String global) throws Exception {
+        var baseline = new JdbcDictionaryRepository(jdbc, json, false);
+        int checked = 0;
+        for (int page : List.of(0, 1, 4, 5, 2498, 2499, 2500, 2504)) {
+            var expected =
+                    baseline.search(
+                            new CatalogSearch("common", null, null, page, 20, release), "ALL");
+            var response = sendMeasured(client, global + "&page=" + page).response();
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(response.body())).isEqualTo(json.valueToTree(expected));
+            checked++;
+        }
+        var expected =
+                baseline.search(new CatalogSearch("common", null, null, 499, 100, release), "ALL");
+        var response =
+                sendMeasured(client, global.replace("size=20", "size=100") + "&page=499").response();
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(response.body())).isEqualTo(json.valueToTree(expected));
+        return checked + 1;
+    }
+
+    private long rankingCalls() {
+        return jdbc.queryForObject(
+                """
+SELECT coalesce(sum(calls),0)::bigint FROM pg_stat_statements
+WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+AND query ~* '^with needles'
+""",
+                Long.class);
+    }
+
+    private static double windowCount(String outcome) {
+        return io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.page_window", "outcome", outcome)
+                .count();
     }
 
     private void configureCardinalityStats() {
