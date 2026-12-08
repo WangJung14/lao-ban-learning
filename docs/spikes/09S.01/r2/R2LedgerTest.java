@@ -113,6 +113,7 @@ class R2LedgerTest {
   String auth=fence(c,actor,session,"PUBLISHER");if(!auth.equals("OK"))return auth;
   if(yes(one(c,"SELECT closed FROM "+S+"draft WHERE id=?",draft)))return "CLOSED";
   String rs=reviewSet(c);if(!reviewPin.equals(rs))return "REVIEW_STALE";
+  if(!yes(one(c,"SELECT EXISTS(SELECT 1 FROM "+S+"duty d JOIN identity_users u ON u.id=d.actor WHERE d.draft_id=? AND d.actor=? AND d.duty='RIGHTS' AND u.status='ACTIVE' AND u.role='ADMIN')",draft,rightsActor)))return "RIGHTS_STALE";
   String learning;
   try(var p=prepared(c,"SELECT * FROM "+S+"rights WHERE draft_id=? ORDER BY seq DESC LIMIT 1",draft);var row=p.executeQuery()){
    if(!row.next()||!row.getBoolean("allowed")||!"CLEARED".equals(row.getString("status"))||!content.equals(row.getString("content_digest"))||!rightsActor.equals(row.getObject("actor")))return "RIGHTS_STALE";
@@ -219,5 +220,23 @@ class R2LedgerTest {
    assertEquals("STALE",consume(c,d,publisher,publisherSession,"ENTITLEMENT"));c.rollback();
   }
   assertEquals(0,count("SELECT count(*) FROM "+S+"issued WHERE nonce_id=?",d.nonce));
+ }
+ @Test void rightsDutyRevokedBeforePublication()throws Exception{
+  try(Connection c=connection()){update(c,"UPDATE identity_users SET role='USER' WHERE id=?",rightsActor);assertEquals("RIGHTS_STALE",publish(c,publisher,publisherSession,u()));c.rollback();}
+ }
+ @Test void concurrentRightsWriterRollbackPreservesApproval()throws Exception{
+  ExecutorService pool=Executors.newSingleThreadExecutor();CompletableFuture<Integer> pid=new CompletableFuture<>();
+  try(Connection c=connection()){
+   assertEquals("OK",fence(c,rightsActor,rightsSession,"RIGHTS"));
+   int blocker=((Number)one(c,"SELECT pg_backend_pid()")).intValue();
+   update(c,"INSERT INTO "+S+"rights(id,draft_id,actor,content_digest,status,allowed) VALUES (?,?,?,?,'RESTRICTED',false)",u(),draft,rightsActor,content);
+   Future<String> f=pool.submit(()->{try(Connection other=connection()){
+    pid.complete(((Number)one(other,"SELECT pg_backend_pid()")).intValue());
+    String result=publish(other,publisher,publisherSession,u());other.rollback();return result;}});
+   int waiter=pid.get(3,TimeUnit.SECONDS);long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);boolean blocked=false;
+   while(System.nanoTime()<until){if(j.queryForObject("SELECT ?=ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiter)){blocked=true;break;}Thread.sleep(20);}
+   assertTrue(blocked,"expected common draft lock");c.rollback();assertEquals("OK",f.get(15,TimeUnit.SECONDS));
+  }finally{pool.shutdownNow();}
+  assertEquals(0,count("SELECT count(*) FROM "+S+"publication"));
  }
 }

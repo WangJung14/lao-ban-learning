@@ -2,7 +2,7 @@
 // Persistence, authorization and trusted live registry are server responsibilities.
 import {createPublicKey,randomBytes,sign,verify} from 'node:crypto';
 import {canonical} from '../../09S.02/cf03/model.mjs';
-import {thumbprint,newChallenge,consumeChallenge,digest,trustedBounds} from '../cf05/security.mjs';
+import {thumbprint} from '../cf05/security.mjs';
 const fail=c=>{throw Error(c)}, exact=(x,ks)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k));
 const id=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
@@ -43,17 +43,22 @@ function timeShape(p){
 export function signTime(p,key){timeShape(p);if(key.asymmetricKeyType!=='ed25519')fail('KEY_TYPE');return {payload:p,signature:sign(null,msg('TIME_ANCHOR',p),key).toString('base64url')}}
 export function acceptTime(response,pending,ring,measurement,policy,previous){
  if(pending.consumed)fail('REPLAY');
+ if(!policy||!time(policy.maxRtt)||policy.maxRtt===0||policy.maxRtt>TIME_TTL)fail('TIME_POLICY');
  if(!exact(response,['payload','signature']))fail('TIME_SHAPE');
  const p=response.payload;timeShape(p);
  for(const k of ['ownerId','sessionFamilyId','installId','deviceKeyThumbprint','grantDigest','requestNonce'])if(p[k]!==pending[k])fail('TIME_BINDING');
  const key=ring.get(p.keyId);
- if(!key||key.purpose!=='TIME_ANCHOR'||key.status!=='ACTIVE'||key.publicKey.asymmetricKeyType!=='ed25519'||p.serverAt<key.notBefore||p.expiresAt>key.expiresAt)fail('TIME_KEY');
+ if(!key||key.purpose!=='TIME_ANCHOR'||key.status!=='ACTIVE'||key.publicKey.asymmetricKeyType!=='ed25519'||!time(key.notBefore)||!time(key.expiresAt)||p.serverAt<key.notBefore||p.expiresAt>key.expiresAt)fail('TIME_KEY');
  const sig=decode(response.signature,64);
  if(sig.length!==64||!verify(null,msg('TIME_ANCHOR',p),key.publicKey,sig))fail('TIME_SIGNATURE');
  if(!measurement||!time(pending.sentMono)||!time(measurement.receivedMono)||measurement.receivedMono<pending.sentMono||!pending.continuity||measurement.continuity!==pending.continuity)fail('RECONNECT');
  const rtt=measurement.receivedMono-pending.sentMono;
  if(rtt>policy.maxRtt||rtt>=p.expiresAt-p.serverAt||!time(p.serverAt+rtt))fail('RECONNECT');
- if(previous&&(p.serverAt<previous.lastAccepted||measurement.receivedMono<previous.lastMono||previous.continuity!==pending.continuity))fail('RECONNECT');
+ if(previous){
+  if(!time(previous.serverAt)||!time(previous.monoAt)||!time(previous.lastAccepted)||!time(previous.lastMono)||pending.sentMono<previous.lastMono||previous.lastMono<previous.monoAt||previous.continuity!==pending.continuity)fail('RECONNECT');
+  const lower=previous.serverAt+(pending.sentMono-previous.monoAt);
+  if(!time(lower)||p.serverAt<Math.max(previous.lastAccepted,lower))fail('RECONNECT');
+ }
  const anchor={serverAt:p.serverAt,monoAt:measurement.receivedMono,rtt,lastMono:measurement.receivedMono,lastAccepted:p.serverAt,continuity:pending.continuity};
  // The request nonce and anchor must be committed together by durable client CAS.
  return {consumed:true,anchor};

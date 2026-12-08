@@ -38,4 +38,7 @@ bad(()=>check(resp,pending,new Map([['time-current',{...ring.get('time-current')
 bad(()=>check(resp,pending,ring,{...measurement,continuity:'reboot'}),'RECONNECT');
 bad(()=>check(resp,pending,ring,{...measurement,receivedMono:151}),'RECONNECT');
 bad(()=>check(resp,pending,ring,measurement,{...result.anchor,lastAccepted:now+1}),'RECONNECT');
+bad(()=>acceptTime(resp,pending,ring,measurement,{maxRtt:NaN},null),'TIME_POLICY');
+bad(()=>check(resp,pending,new Map([['time-current',{...ring.get('time-current'),notBefore:undefined}]])),'TIME_KEY');
+bad(()=>check(resp,{...pending,sentMono:200},ring,{...measurement,receivedMono:220},result.anchor),'RECONNECT');
 console.log(JSON.stringify({status:'PASS',checks,scope:'host P256 enrollment proof and Ed25519 time key/nonce binding; no actual hardware attestation or durable native integration'}));
