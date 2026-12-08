@@ -43,7 +43,9 @@ class ColdSearchAdmissionTest {
                                                 }))
                         .isInstanceOfSatisfying(
                                 CatalogException.class,
-                                e -> assertThat(e.kind()).isEqualTo(CatalogException.Kind.UNAVAILABLE));
+                                e ->
+                                        assertThat(e.kind())
+                                                .isEqualTo(CatalogException.Kind.UNAVAILABLE));
             } finally {
                 release.countDown();
             }

@@ -413,11 +413,14 @@ class CatalogPerformanceBenchmark {
         report.put("datasetWords", words);
         report.put("poolSize", 5);
         report.put("coldLimit", 2);
-        report.put("scope", "synthetic singleton release; cache-cold pages during missing ES index");
+        report.put(
+                "scope", "synthetic singleton release; cache-cold pages during missing ES index");
         report.put("perRequestMaxSql", "NOT_MEASURED");
         report.put("accepted", false);
         try {
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM visible_catalog_levels", Long.class))
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM visible_catalog_levels", Long.class))
                     .isEqualTo(1L);
             var orderedIds =
                     jdbc.queryForList(
@@ -485,8 +488,7 @@ class CatalogPerformanceBenchmark {
                     for (int i = 0; i < 20; i++) {
                         String kind = i < 16 ? "cold" : i < 18 ? "warm" : "detail";
                         int page = i < 16 ? wave * 16 + i + 1 : 0;
-                        String request =
-                                kind.equals("detail") ? detail : global + "&page=" + page;
+                        String request = kind.equals("detail") ? detail : global + "&page=" + page;
                         tasks.add(
                                 executor.submit(
                                         () -> {
@@ -560,7 +562,8 @@ class CatalogPerformanceBenchmark {
             }
             long rejected = samples.stream().filter(x -> x.status() == 503).count();
             assertThat(rejected).isPositive().isLessThan(80);
-            assertThat(coldAdmissionCount("rejected") - rejectedBefore).isEqualTo((double) rejected);
+            assertThat(coldAdmissionCount("rejected") - rejectedBefore)
+                    .isEqualTo((double) rejected);
             worker.poll();
             esBefore = route("es_success");
             var recovered = send(client, global);

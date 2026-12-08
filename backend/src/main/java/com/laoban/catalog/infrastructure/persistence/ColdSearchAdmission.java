@@ -22,7 +22,8 @@ final class ColdSearchAdmission {
         if (permits == null) return work.get();
         if (!permits.tryAcquire()) {
             metric("rejected");
-            throw new CatalogException(CatalogException.Kind.UNAVAILABLE, "Search temporarily busy");
+            throw new CatalogException(
+                    CatalogException.Kind.UNAVAILABLE, "Search temporarily busy");
         }
         try {
             metric("admitted");
