@@ -89,7 +89,11 @@ class CatalogPerformanceBenchmark {
         registry.add("DB_USERNAME", db::getUsername);
         registry.add("DB_PASSWORD", db::getPassword);
         registry.add("search.index.reader.enabled", () -> Boolean.getBoolean("r0716.paired"));
-        registry.add("search.index.reader.url", () -> "http://127.0.0.1:19210");
+        registry.add(
+                "search.index.reader.url",
+                () -> Boolean.getBoolean("r4.sustained")
+                        ? "http://127.0.0.1:19211"
+                        : "http://127.0.0.1:19210");
         registry.add("search.index.worker.enabled", () -> false);
         registry.add("search.sql.max-cold-in-flight", () -> Integer.getInteger("r4.coldLimit", 0));
         registry.add("search.sql.early-admission", () -> Boolean.getBoolean("r4.earlyAdmission"));
@@ -542,7 +546,18 @@ class CatalogPerformanceBenchmark {
         report.put("capacityExperiment", capacity);
         boolean early = Boolean.getBoolean("r4.earlyAdmission");
         int waves = Integer.getInteger("r4.waves", 5);
-        assertThat(waves).isBetween(5, 30);
+        boolean sustained = Boolean.getBoolean("r4.sustained");
+        String fault = System.getProperty("r4.fault", "missing");
+        if (sustained) {
+            assertThat(capacity).isTrue();
+            assertThat(waves).isEqualTo(120);
+            assertThat(fault).isIn("missing", "transport", "slow");
+        } else {
+            assertThat(waves).isBetween(5, 30);
+            assertThat(fault).isEqualTo("missing");
+        }
+        report.put("sustained", sustained);
+        report.put("fault", fault);
         report.put("earlyAdmission", early);
         report.put("waves", waves);
         report.put(
@@ -615,7 +630,13 @@ class CatalogPerformanceBenchmark {
             assertThat(json.readTree(accelerated.body())).isEqualTo(json.readTree(cold.body()));
             assertThat(route("es_success") - esBefore).isEqualTo(1);
             assertThat(index).matches("laoban-dict-v1-" + release + "-[0-9a-f-]{36}");
-            esRequest(client, "DELETE", "/" + index);
+            double remoteBefore = route("remote_or_integrity_failure");
+            double circuitBefore = route("circuit_or_busy");
+            if (fault.equals("missing")) {
+                esRequest(client, "DELETE", "/" + index);
+            } else {
+                setFault(fault);
+            }
             var fallbackMeasured = sendMeasured(client, global);
             var fallback = fallbackMeasured.response();
             report.put("fallbackSql", fallbackMeasured.sql());
@@ -626,7 +647,7 @@ class CatalogPerformanceBenchmark {
                                     "SELECT state FROM dictionary_index_outbox WHERE release_id=?",
                                     String.class,
                                     release))
-                    .isEqualTo("PENDING");
+                    .isEqualTo(fault.equals("missing") ? "PENDING" : "READY");
             awaitFullPool(pool);
             awaitIdle(pool);
             resetStats();
@@ -656,6 +677,7 @@ class CatalogPerformanceBenchmark {
                         () -> points.add(poolPoint(pool)), 0, 50, TimeUnit.MILLISECONDS);
                 // Every cold page is unique; do not prewarm or discard rejected requests.
                 for (int wave = 0; wave < waves; wave++) {
+                    long waveStarted = System.nanoTime();
                     var ready = new CountDownLatch(20);
                     var go = new CountDownLatch(1);
                     var tasks = new ArrayList<java.util.concurrent.Future<MixedSample>>();
@@ -686,6 +708,11 @@ class CatalogPerformanceBenchmark {
                         go.countDown();
                     }
                     for (var task : tasks) samples.add(task.get(20, TimeUnit.SECONDS));
+                    if (sustained) {
+                        long remaining = TimeUnit.SECONDS.toNanos(1)
+                                - (System.nanoTime() - waveStarted);
+                        if (remaining > 0) TimeUnit.NANOSECONDS.sleep(remaining);
+                    }
                 }
             } finally {
                 sampler.shutdownNow();
@@ -695,6 +722,16 @@ class CatalogPerformanceBenchmark {
             awaitIdle(pool);
             var dbAfter = dbResources();
             report.put("aggregateSelectCalls", selectCalls());
+            if (sustained) {
+                report.put("dbSqlExecutionMs", sqlExecutionMs());
+                report.put("sqlHotspots", sqlHotspots());
+                report.put("remoteFailures", route("remote_or_integrity_failure") - remoteBefore);
+                report.put("circuitOrBusy", route("circuit_or_busy") - circuitBefore);
+                if (!fault.equals("missing")) {
+                    assertThat(route("remote_or_integrity_failure") - remoteBefore).isPositive();
+                    assertThat(route("circuit_or_busy") - circuitBefore).isPositive();
+                }
+            }
             report.put("poolMetrics", poolMetrics(poolBefore, poolSnapshot(pool), points));
             report.put("jvmCpuNanos", processCpu() - cpuBefore);
             report.put("dbMemoryAfterBytes", dbAfter.memoryBytes());
@@ -816,9 +853,22 @@ class CatalogPerformanceBenchmark {
             assertThat(rejected).isLessThan(waves * 16L);
             assertThat(coldAdmissionCount("rejected") - rejectedBefore)
                     .isEqualTo((double) rejected);
-            worker.poll();
+            if (fault.equals("missing")) {
+                worker.poll();
+            } else {
+                setFault("healthy");
+            }
             esBefore = route("es_success");
+            long recoveryStart = System.nanoTime();
             var recoveredMeasured = sendMeasured(client, global);
+            if (sustained && !fault.equals("missing")) {
+                while (route("es_success") == esBefore
+                        && System.nanoTime() - recoveryStart < TimeUnit.SECONDS.toNanos(45)) {
+                    Thread.sleep(1000);
+                    recoveredMeasured = sendMeasured(client, global);
+                }
+            }
+            report.put("recoveryMs", (System.nanoTime() - recoveryStart) / 1e6);
             var recovered = recoveredMeasured.response();
             report.put("recoveredSql", recoveredMeasured.sql());
             assertThat(recovered.statusCode()).isEqualTo(200);
@@ -830,13 +880,46 @@ class CatalogPerformanceBenchmark {
             if (resources) {
                 report.put("resourceSizing", resourceSizing(client));
             }
+            if (sustained) {
+                var plans = new LinkedHashMap<String, JsonNode>();
+                plans.put("first", explain("common", 0));
+                plans.put("deep", explain("common", 1900));
+                report.put("fallbackPlans", summarizePlans(words, plans));
+                json.writerWithDefaultPrettyPrinter()
+                        .writeValue(output.resolveSibling("fallback-plans.json").toFile(), plans);
+            }
             report.put("accepted", true);
         } finally {
+            if (sustained && !fault.equals("missing")) setFault("healthy");
             json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
             var summary = new LinkedHashMap<>(report);
             summary.remove("requestSqlSamples");
             System.out.println("R4_MIXED " + json.writeValueAsString(summary));
         }
+    }
+
+    private static void setFault(String fault) throws Exception {
+        Path path = Path.of(System.getProperty("r4.faultFile"));
+        Path next = path.resolveSibling(path.getFileName() + ".next");
+        Files.writeString(next, fault);
+        Files.move(
+                next,
+                path,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private List<Map<String, Object>> sqlHotspots() {
+        return jdbc.queryForList(
+                """
+SELECT queryid::text AS query_id,calls,total_exec_time AS total_ms,
+       mean_exec_time AS mean_ms,shared_blks_hit,shared_blks_read,temp_blks_written,
+       CASE WHEN query ~* '^with needles' THEN 'RANKING' ELSE 'OTHER_SELECT' END AS category
+FROM pg_stat_statements
+WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+  AND query ~* '^(select|with)' AND query NOT ILIKE '%pg_stat_statements%'
+ORDER BY total_exec_time DESC LIMIT 10
+""");
     }
 
     private Map<String, Object> resourceSizing(HttpClient client) throws Exception {
