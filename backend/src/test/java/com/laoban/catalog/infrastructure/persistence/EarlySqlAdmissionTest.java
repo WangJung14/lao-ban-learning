@@ -38,7 +38,8 @@ class EarlySqlAdmissionTest {
                                             throw new IllegalStateException("Transaction failed");
                                         }))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(search.withEarlyAdmission(global, "ALL", reserved -> reserved)).isTrue();
+        boolean reused = search.withEarlyAdmission(global, "ALL", reserved -> reserved);
+        assertThat(reused).isTrue();
     }
 
     @Test
@@ -46,15 +47,17 @@ class EarlySqlAdmissionTest {
         var search = new JdbcRankedSearch(null, null, 1, true);
         var scoped = new CatalogSearch("common", null, null, 0, 20, UUID.randomUUID());
         var topic = new CatalogSearch("common", null, UUID.randomUUID(), 0, 20);
-        assertThat(search.withEarlyAdmission(scoped, "ALL", reserved -> reserved)).isFalse();
-        assertThat(search.withEarlyAdmission(topic, "ALL", reserved -> reserved)).isFalse();
-        assertThat(
-                        new JdbcRankedSearch(null, null, 0, true)
-                                .withEarlyAdmission(global, "ALL", reserved -> reserved))
-                .isFalse();
-        assertThat(
-                        new JdbcRankedSearch(null, null, 1, false)
-                                .withEarlyAdmission(global, "ALL", reserved -> reserved))
-                .isFalse();
+        boolean scopedReserved = search.withEarlyAdmission(scoped, "ALL", reserved -> reserved);
+        boolean topicReserved = search.withEarlyAdmission(topic, "ALL", reserved -> reserved);
+        boolean disabledLimit =
+                new JdbcRankedSearch(null, null, 0, true)
+                        .withEarlyAdmission(global, "ALL", reserved -> reserved);
+        boolean disabledEarly =
+                new JdbcRankedSearch(null, null, 1, false)
+                        .withEarlyAdmission(global, "ALL", reserved -> reserved);
+        assertThat(scopedReserved).isFalse();
+        assertThat(topicReserved).isFalse();
+        assertThat(disabledLimit).isFalse();
+        assertThat(disabledEarly).isFalse();
     }
 }
