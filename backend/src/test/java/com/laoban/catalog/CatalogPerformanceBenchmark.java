@@ -102,8 +102,7 @@ class CatalogPerformanceBenchmark {
         registry.add("search.sql.cold-max-waiters", () -> Integer.getInteger("r4.maxWaiters", 0));
         registry.add(
                 "search.sql.scoped-work-mem-mib", () -> Integer.getInteger("r4.workMemMiB", 0));
-        registry.add(
-                "search.sql.scoped-exists-guard", () -> Boolean.getBoolean("r4.existsGuard"));
+        registry.add("search.sql.scoped-exists-guard", () -> Boolean.getBoolean("r4.existsGuard"));
         registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
