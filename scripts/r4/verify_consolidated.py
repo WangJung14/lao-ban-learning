@@ -78,9 +78,7 @@ def verify_full(data, sha):
     require(data["rows"] == 101 and data["failedRows"] == 0, "FULL rows failed")
     require(data["baselineOk"] is True and data["controlsOk"] is True, "controls")
     require(data["warmVerdict"] == "WARM_TARGETS_MET", "warm target")
-    require(
-        data["scopedVerdict"] == "SCOPED_WARM_TARGETS_MET", "scoped target"
-    )
+    require(data["scopedVerdict"] == "SCOPED_WARM_TARGETS_MET", "scoped target")
 
 
 def verify_mixed(data, sha, words, waves, early):
@@ -128,7 +126,13 @@ def audit(repo, sha, base):
     def check(name, action):
         try:
             checks[name] = {"status": "PASS", "evidence": action()}
-        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            OSError,
+            subprocess.SubprocessError,
+        ) as exc:
             checks[name] = {"status": "HOLD", "reason": str(exc)}
 
     def lineage():
