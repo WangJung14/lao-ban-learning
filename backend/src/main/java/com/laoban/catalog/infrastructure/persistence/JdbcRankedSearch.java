@@ -35,6 +35,7 @@ final class JdbcRankedSearch {
     private final boolean earlyAdmission;
     private final int scopedWorkMemMiB;
     private final boolean scopedExistsGuard;
+    private final boolean pageWindowEnabled;
 
     JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support) {
         this(jdbc, support, 0);
@@ -90,6 +91,28 @@ final class JdbcRankedSearch {
             int maxWaiters,
             int scopedWorkMemMiB,
             boolean scopedExistsGuard) {
+        this(
+                jdbc,
+                support,
+                maxColdInFlight,
+                earlyAdmission,
+                waitMillis,
+                maxWaiters,
+                scopedWorkMemMiB,
+                scopedExistsGuard,
+                false);
+    }
+
+    JdbcRankedSearch(
+            JdbcTemplate jdbc,
+            CatalogReadSupport support,
+            int maxColdInFlight,
+            boolean earlyAdmission,
+            int waitMillis,
+            int maxWaiters,
+            int scopedWorkMemMiB,
+            boolean scopedExistsGuard,
+            boolean pageWindowEnabled) {
         if (scopedWorkMemMiB != 0
                 && ((scopedWorkMemMiB != 8 && scopedWorkMemMiB != 16)
                         || !earlyAdmission
@@ -106,6 +129,7 @@ final class JdbcRankedSearch {
         this.earlyAdmission = earlyAdmission;
         this.scopedWorkMemMiB = scopedWorkMemMiB;
         this.scopedExistsGuard = scopedExistsGuard;
+        this.pageWindowEnabled = pageWindowEnabled;
     }
 
     /** Reserve before the SQL transaction only for likely cold unscoped requests. */
@@ -114,7 +138,7 @@ final class JdbcRankedSearch {
                 || !coldAdmission.enabled()
                 || q.releaseId() != null
                 || q.topicId() != null
-                || pages.hasGlobalCandidate(q, type)) return work.apply(false);
+                || pages.hasGlobalCandidate(windowQuery(q), type)) return work.apply(false);
         return coldAdmission.executeEarly(() -> work.apply(true));
     }
 
@@ -462,11 +486,23 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         // A second visible release (even legacy) must keep cross-release deduplication.
         CatalogSearch effective = singletonScope(q);
         var cacheKey = cacheKey(effective, type);
+        CatalogSearch rankedQuery = cacheKey == null ? effective : windowQuery(effective);
+        boolean window = !rankedQuery.equals(effective);
+        if (window) {
+            cacheKey =
+                    new ManagedSearchPageCache.Key(
+                            rankedQuery,
+                            type,
+                            cacheKey.digest(),
+                            cacheKey.levelName(),
+                            cacheKey.version());
+        }
         if (cacheKey != null) {
             var cached = pages.get(cacheKey);
             if (cached != null) {
                 cacheMetric("hit");
-                return cached;
+                if (window) windowMetric("hit");
+                return window ? windowSlice(effective, cached) : cached;
             }
             cacheMetric("miss");
         }
@@ -481,10 +517,34 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         }
         var result =
                 reserved
-                        ? query(effective, type)
-                        : coldAdmission.execute(() -> query(effective, type));
+                        ? query(rankedQuery, type)
+                        : coldAdmission.execute(() -> query(rankedQuery, type));
+        if (window) windowMetric("load");
         if (cacheKey != null) pages.put(cacheKey, result);
-        return result;
+        return window ? windowSlice(effective, result) : result;
+    }
+
+    private CatalogSearch windowQuery(CatalogSearch query) {
+        if (!pageWindowEnabled || query.size() != 20 || query.topicId() != null) return query;
+        return new CatalogSearch(
+                query.keyword(),
+                query.levelId(),
+                null,
+                query.page() / 5,
+                100,
+                query.releaseId());
+    }
+
+    static RankedPage windowSlice(CatalogSearch query, RankedPage window) {
+        int from = Math.min((query.page() % 5) * 20, window.items().size());
+        int to = Math.min(from + 20, window.items().size());
+        return new RankedPage(window.items().subList(from, to), window.total());
+    }
+
+    private static void windowMetric(String outcome) {
+        io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.page_window", "outcome", outcome)
+                .increment();
     }
 
     private static boolean repeatableRead() {
