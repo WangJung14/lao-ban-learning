@@ -28,7 +28,7 @@ jobs:
       - name: Check Java formatting (no automatic fixes)
         working-directory: .
         env:
-          FORMAT_BASE: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/feature/offline-content-package' || github.ref == 'refs/heads/docs/task09-pedagogical-foundation') && 'origin/develop') || '' }}
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/feature/offline-content-package' || github.ref == 'refs/heads/docs/task09-pedagogical-foundation') && 'origin/develop') || (github.ref == 'refs/heads/feature/task09-r4-performance' && 'origin/docs/task09-pedagogical-foundation') || '' }}
         run: bash scripts/check-java-format.sh
       - name: Ensure FFmpeg for media QA
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)

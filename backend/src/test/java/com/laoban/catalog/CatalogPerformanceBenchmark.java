@@ -75,6 +75,7 @@ class CatalogPerformanceBenchmark {
         registry.add("search.index.reader.enabled", () -> Boolean.getBoolean("r0716.paired"));
         registry.add("search.index.reader.url", () -> "http://127.0.0.1:19210");
         registry.add("search.index.worker.enabled", () -> false);
+        registry.add("search.sql.max-cold-in-flight", () -> Integer.getInteger("r4.coldLimit", 0));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
                 () -> Integer.getInteger("r07.poolSize", 5));
@@ -143,6 +144,11 @@ class CatalogPerformanceBenchmark {
             jdbc.execute("ALTER INDEX dictionary_search_grams_idx SET (fastupdate=on)");
         }
         var fixture = seed(words, chars);
+        if (Boolean.getBoolean("r4.mixed")) {
+            jdbc.execute("ANALYZE");
+            measureR4Mixed(words, pool, fixture);
+            return;
+        }
         if (Boolean.getBoolean("r0716.paired")) {
             jdbc.execute("ANALYZE");
             measurePaired(words, chars, warm, seconds, pool, fixture);
@@ -382,6 +388,212 @@ class CatalogPerformanceBenchmark {
     }
 
     /** Same database, fixture, HTTP server, pool, container budget and runner for both modes. */
+    private record MixedSample(String kind, int page, int status, long nanos, byte[] body) {}
+
+    private void measureR4Mixed(int words, HikariDataSource pool, Fixture fixture)
+            throws Exception {
+        assertThat(words).isIn(10000, 50000);
+        assertThat(Boolean.getBoolean("r0716.paired")).isTrue();
+        assertThat(Integer.getInteger("r4.coldLimit", 0)).isEqualTo(2);
+        assertThat(pool.getMaximumPoolSize()).isEqualTo(5);
+        var client =
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(5))
+                        .version(HttpClient.Version.HTTP_1_1)
+                        .build();
+        assertThat(esRequest(client, "GET", "/").path("cluster_name").asText())
+                .isEqualTo("laoban-r0710-spike");
+        String global = "/api/v1/search?keyword=common&size=20";
+        String detail = "/api/v1/words/" + fixture.word() + "?releaseId=" + release;
+        var report = new LinkedHashMap<String, Object>();
+        Path output = Path.of("target", "r4", "mixed-" + words + ".json");
+        Files.createDirectories(output.getParent());
+        assertThat(Files.exists(output)).isFalse();
+        report.put("sha", System.getenv().getOrDefault("R07_SOURCE_SHA", "local-record-sha"));
+        report.put("datasetWords", words);
+        report.put("poolSize", 5);
+        report.put("coldLimit", 2);
+        report.put("scope", "synthetic singleton release; cache-cold pages during missing ES index");
+        report.put("perRequestMaxSql", "NOT_MEASURED");
+        report.put("accepted", false);
+        try {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM visible_catalog_levels", Long.class))
+                    .isEqualTo(1L);
+            var orderedIds =
+                    jdbc.queryForList(
+                            "SELECT md5('r07-word-'||i)::uuid FROM generate_series(2,?::integer) i"
+                                    + " ORDER BY 1",
+                            UUID.class,
+                            words);
+            long coldStarted = System.nanoTime();
+            var cold = send(client, global);
+            report.put("firstColdPageMs", (System.nanoTime() - coldStarted) / 1e6);
+            assertThat(cold.statusCode()).isEqualTo(200);
+            assertMixedPage(json.readTree(cold.body()), orderedIds, 0, words);
+            var detailExpected = send(client, detail);
+            assertThat(detailExpected.statusCode()).isEqualTo(200);
+            var worker =
+                    new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
+                            new com.laoban.catalog.infrastructure.search.DictionaryIndexOutbox(
+                                    jdbc, json),
+                            json,
+                            "http://127.0.0.1:19210",
+                            "");
+            worker.poll();
+            String index =
+                    jdbc.queryForObject(
+                            "SELECT index_name FROM dictionary_index_outbox WHERE release_id=?"
+                                    + " AND state='READY'",
+                            String.class,
+                            release);
+            long esBefore = route("es_success");
+            var accelerated = send(client, global);
+            assertThat(accelerated.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(accelerated.body())).isEqualTo(json.readTree(cold.body()));
+            assertThat(route("es_success") - esBefore).isEqualTo(1);
+            assertThat(index).matches("laoban-dict-v1-" + release + "-[0-9a-f-]{36}");
+            esRequest(client, "DELETE", "/" + index);
+            var fallback = send(client, global);
+            assertThat(fallback.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(fallback.body())).isEqualTo(json.readTree(cold.body()));
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT state FROM dictionary_index_outbox WHERE release_id=?",
+                                    String.class,
+                                    release))
+                    .isEqualTo("PENDING");
+            awaitFullPool(pool);
+            awaitIdle(pool);
+            resetStats();
+            double admittedBefore = coldAdmissionCount("admitted");
+            double rejectedBefore = coldAdmissionCount("rejected");
+            var poolBefore = poolSnapshot(pool);
+            var dbBefore = dbResources();
+            long cpuBefore = processCpu();
+            var points = new ArrayList<PoolPoint>();
+            var samples = new ArrayList<MixedSample>();
+            var sampler = Executors.newSingleThreadScheduledExecutor();
+            long started = System.nanoTime();
+            try (var executor = Executors.newFixedThreadPool(20)) {
+                sampler.scheduleAtFixedRate(
+                        () -> points.add(poolPoint(pool)), 0, 50, TimeUnit.MILLISECONDS);
+                // Every cold page is unique; do not prewarm or discard rejected requests.
+                for (int wave = 0; wave < 5; wave++) {
+                    var ready = new CountDownLatch(20);
+                    var go = new CountDownLatch(1);
+                    var tasks = new ArrayList<java.util.concurrent.Future<MixedSample>>();
+                    for (int i = 0; i < 20; i++) {
+                        String kind = i < 16 ? "cold" : i < 18 ? "warm" : "detail";
+                        int page = i < 16 ? wave * 16 + i + 1 : 0;
+                        String request =
+                                kind.equals("detail") ? detail : global + "&page=" + page;
+                        tasks.add(
+                                executor.submit(
+                                        () -> {
+                                            ready.countDown();
+                                            go.await();
+                                            long start = System.nanoTime();
+                                            var response = send(client, request);
+                                            return new MixedSample(
+                                                    kind,
+                                                    page,
+                                                    response.statusCode(),
+                                                    System.nanoTime() - start,
+                                                    response.body());
+                                        }));
+                    }
+                    try {
+                        assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                    } finally {
+                        go.countDown();
+                    }
+                    for (var task : tasks) samples.add(task.get(20, TimeUnit.SECONDS));
+                }
+            } finally {
+                sampler.shutdownNow();
+                assertThat(sampler.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+            }
+            report.put("elapsedSeconds", (System.nanoTime() - started) / 1e9);
+            awaitIdle(pool);
+            var dbAfter = dbResources();
+            report.put("aggregateSelectCalls", selectCalls());
+            report.put("poolMetrics", poolMetrics(poolBefore, poolSnapshot(pool), points));
+            report.put("jvmCpuNanos", processCpu() - cpuBefore);
+            report.put("dbMemoryAfterBytes", dbAfter.memoryBytes());
+            report.put(
+                    "dbCpuSeconds",
+                    dbBefore.cpuNanos() == null || dbAfter.cpuNanos() == null
+                            ? null
+                            : (dbAfter.cpuNanos() - dbBefore.cpuNanos()) / 1e9);
+            report.put("admitted", coldAdmissionCount("admitted") - admittedBefore);
+            report.put("rejected", coldAdmissionCount("rejected") - rejectedBefore);
+            var groups = new LinkedHashMap<String, Object>();
+            for (String kind : List.of("cold", "warm", "detail")) {
+                var rows = samples.stream().filter(x -> x.kind().equals(kind)).toList();
+                var durations = rows.stream().map(MixedSample::nanos).sorted().toList();
+                groups.put(
+                        kind,
+                        Map.of(
+                                "attempted",
+                                rows.size(),
+                                "ok",
+                                rows.stream().filter(x -> x.status() == 200).count(),
+                                "busy",
+                                rows.stream().filter(x -> x.status() == 503).count(),
+                                "p95AllMs",
+                                durations.get((int) Math.ceil(durations.size() * .95) - 1) / 1e6));
+            }
+            report.put("groups", groups);
+            assertThat(samples).hasSize(100);
+            for (var sample : samples) {
+                var body = json.readTree(sample.body());
+                if (sample.kind().equals("detail")) {
+                    assertThat(sample.status()).isEqualTo(200);
+                    assertThat(body).isEqualTo(json.readTree(detailExpected.body()));
+                } else if (sample.status() == 200) {
+                    assertMixedPage(body, orderedIds, sample.page(), words);
+                } else {
+                    assertThat(sample.kind()).isEqualTo("cold");
+                    assertThat(sample.status()).isEqualTo(503);
+                    assertThat(body.path("code").asText()).isEqualTo("RELEASE_UNAVAILABLE");
+                }
+            }
+            long rejected = samples.stream().filter(x -> x.status() == 503).count();
+            assertThat(rejected).isPositive().isLessThan(80);
+            assertThat(coldAdmissionCount("rejected") - rejectedBefore).isEqualTo((double) rejected);
+            worker.poll();
+            esBefore = route("es_success");
+            var recovered = send(client, global);
+            assertThat(recovered.statusCode()).isEqualTo(200);
+            assertMixedPage(json.readTree(recovered.body()), orderedIds, 0, words);
+            assertThat(route("es_success") - esBefore).isEqualTo(1);
+            report.put("recoveryVerified", true);
+            report.put("accepted", true);
+        } finally {
+            json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
+            System.out.println("R4_MIXED " + json.writeValueAsString(report));
+        }
+    }
+
+    private void assertMixedPage(JsonNode result, List<UUID> ids, int page, int words) {
+        assertThat(result.path("totalElements").asLong()).isEqualTo(words - 1L);
+        assertThat(result.path("page").asInt()).isEqualTo(page);
+        assertThat(result.path("items").size()).isEqualTo(20);
+        for (int i = 0; i < 20; i++) {
+            var item = result.path("items").get(i);
+            assertThat(item.path("id").asText()).isEqualTo(ids.get(page * 20 + i).toString());
+            assertThat(item.path("releaseId").asText()).isEqualTo(release.toString());
+            assertThat(item.path("revisionNo").asInt()).isEqualTo(1);
+            assertThat(item.path("matchType").asText()).isEqualTo("VI_PREFIX");
+        }
+    }
+
+    private static double coldAdmissionCount(String outcome) {
+        return io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.cold_admission", "outcome", outcome)
+                .count();
+    }
+
     private void measurePaired(
             int words, int chars, int warm, int seconds, HikariDataSource pool, Fixture fixture)
             throws Exception {
