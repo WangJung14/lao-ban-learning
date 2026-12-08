@@ -21,14 +21,44 @@ def counters(value):
 
 
 def verify(
-    report, es, sha, profile, pool, early, cold_limit=2, wait_ms=0, capacity=False
+    report,
+    es,
+    sha,
+    profile,
+    pool,
+    early,
+    cold_limit=2,
+    wait_ms=0,
+    capacity=False,
+    fault=None,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
     require(report["accepted"] is True, "benchmark correctness failed")
     require(report["recoveryVerified"] is True, "recovery not verified")
     require(report["datasetWords"] == 50000, "wrong dataset")
-    require(report["waves"] == 30, "wrong waves")
+    waves = 120 if fault else 30
+    require(report["waves"] == waves, "wrong waves")
+    if fault:
+        require(capacity and report["sustained"] is True, "wrong sustained scope")
+        require(report["fault"] == fault, "wrong fault")
+        require(report["elapsedSeconds"] >= 120, "workload too short")
+        require(report["esSuccessDuringFault"] == 0, "ES succeeded during fault")
+        if fault != "missing":
+            require(report["remoteFailures"] > 0, "no remote failures observed")
+            require(report["circuitOrBusy"] > 0, "no circuit or bulkhead observed")
+        require(report["recoveryMs"] > 0, "missing recovery measurement")
+        require(report["dbSqlExecutionMs"] > 0, "missing SQL execution time")
+        require(bool(report["sqlHotspots"]), "missing SQL hotspots")
+        require(set(report["fallbackPlans"]) == {"first", "deep"}, "missing plans")
+        before = counters(report["dbCpuStatBeforeWorkload"])
+        after = counters(report["dbCpuStatAfterWorkload"])
+        throttle = {
+            key: after[key] - before[key]
+            for key in ("usage_usec", "nr_periods", "nr_throttled", "throttled_usec")
+        }
+        require(all(value >= 0 for value in throttle.values()), "CPU counter reset")
+        require(throttle["usage_usec"] > 0, "no DB CPU usage")
     require(report["poolSize"] == pool, "wrong pool")
     require(report["coldLimit"] == cold_limit, "wrong admission limit")
     if capacity:
@@ -75,7 +105,9 @@ def verify(
     require(p["connectionTimeouts"] == 0, "connection timeout")
     require(p["maxTotal"] == pool and p["maxActive"] <= pool, "pool mismatch")
     groups = report["groups"]
-    for kind, expected in (("cold", 480), ("warm", 60), ("detail", 60)):
+    for kind, expected in (
+        ("cold", 16 * waves), ("warm", 2 * waves), ("detail", 2 * waves)
+    ):
         g = groups[kind]
         require(g["attempted"] == expected, "wrong request count")
         require(g["ok"] + g["busy"] == expected, "unexpected HTTP outcome")
@@ -85,7 +117,7 @@ def verify(
     cold = groups["cold"]
     require(cold["ok"] > 0, "all cold requests rejected")
     rows = report["requestSqlSamples"]
-    require(len(rows) == 600, "missing per-request SQL evidence")
+    require(len(rows) == 20 * waves, "missing per-request SQL evidence")
     require(
         report["perRequestMaxSql"] == max(row["sql"]["executions"] for row in rows),
         "SQL maximum does not match raw samples",
@@ -102,7 +134,7 @@ def verify(
             v["aboveReference"] == 0 for v in report["requestSqlGroups"].values()
         ),
     }
-    return {
+    result = {
         "sha": sha,
         "profile": profile,
         "pool": pool,
@@ -127,6 +159,21 @@ def verify(
         "productionVerdict": "HOLD",
         "scope": "bounded synthetic 30-wave missing-index screening, not soak",
     }
+    if fault:
+        result.update(
+            scope="120 paced closed-loop bursts, not open-loop or production soak",
+            fault=fault,
+            elapsedSeconds=report["elapsedSeconds"],
+            coldSuccessPerSecond=cold["ok"] / report["elapsedSeconds"],
+            remoteFailures=report["remoteFailures"],
+            circuitOrBusy=report["circuitOrBusy"],
+            recoveryMs=report["recoveryMs"],
+            dbCpuDelta=throttle,
+            dbSqlExecutionMs=report["dbSqlExecutionMs"],
+            sqlHotspots=report["sqlHotspots"],
+            fallbackPlans=report["fallbackPlans"],
+        )
+    return result
 
 
 def main():
@@ -139,6 +186,7 @@ def main():
     parser.add_argument("--cold-limit", type=int, choices=[2, 3, 4], default=2)
     parser.add_argument("--wait-ms", type=int, choices=[0, 250, 500], default=0)
     parser.add_argument("--capacity", action="store_true")
+    parser.add_argument("--fault", choices=["missing", "transport", "slow"])
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -163,6 +211,7 @@ def main():
             args.cold_limit,
             args.wait_ms,
             args.capacity,
+            args.fault,
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
