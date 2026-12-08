@@ -54,6 +54,7 @@ search:
     scoped-work-mem-mib: ${SEARCH_SQL_SCOPED_WORK_MEM_MIB:0}
     scoped-exists-guard: ${SEARCH_SQL_SCOPED_EXISTS_GUARD:false}
     page-window-enabled: ${SEARCH_SQL_PAGE_WINDOW_ENABLED:false}
+    single-flight-enabled: ${SEARCH_SQL_SINGLE_FLIGHT_ENABLED:false}
   index:
     worker:
       enabled: ${SEARCH_INDEX_WORKER_ENABLED:false}
