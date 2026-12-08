@@ -40,6 +40,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     private final JdbcRankedSearch search;
     private final ElasticsearchRankedSearch elasticsearch;
     private final org.springframework.transaction.support.TransactionTemplate sqlTransaction;
+    private boolean singleFlightEnabled;
 
     @Autowired
     public JdbcDictionaryRepository(
@@ -66,7 +67,10 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                     boolean scopedExistsGuard,
             @org.springframework.beans.factory.annotation.Value(
                             "${search.sql.page-window-enabled:false}")
-                    boolean pageWindowEnabled) {
+                    boolean pageWindowEnabled,
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.single-flight-enabled:false}")
+                    boolean singleFlightEnabled) {
         this(
                 jdbc,
                 json,
@@ -79,6 +83,10 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 scopedWorkMemMiB,
                 scopedExistsGuard,
                 pageWindowEnabled);
+        if (singleFlightEnabled && (!pageWindowEnabled || !earlyAdmission || maxColdInFlight < 1)) {
+            throw new IllegalArgumentException("Single-flight requires bounded early page windows");
+        }
+        this.singleFlightEnabled = singleFlightEnabled;
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -157,8 +165,11 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     }
 
     private JdbcRankedSearch.RankedPage sqlRanked(CatalogSearch q, String type) {
-        return search.withEarlyAdmission(
-                q, type, reserved -> sql(() -> search.ranked(q, type, reserved)));
+        java.util.function.Supplier<JdbcRankedSearch.RankedPage> work =
+                () ->
+                        search.withEarlyAdmission(
+                                q, type, reserved -> sql(() -> search.ranked(q, type, reserved)));
+        return singleFlightEnabled ? search.withWindowFlight(q, type, work) : work.get();
     }
 
     JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {
