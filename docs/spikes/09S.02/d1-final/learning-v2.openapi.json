@@ -259,7 +259,7 @@
     "/api/v2/admin/learning/drafts/{id}/definitions": {
       "get": {
         "operationId": "listDraftDefinitions",
-        "description": "Stable collection/ref order, cursor bound to draft version; stale cursor 409.",
+        "description": "Stable collection/ref order, cursor bound to draft version; stale cursor 409. Each item exposes server-derived body digest and per-subject review state including nested bundles; never synthesize a digest client-side from the unreviewed projection.",
         "x-required-duty": "ADMIN_EDITOR_OR_REVIEWER",
         "x-implementation-status": "HOLD",
         "security": [
@@ -814,7 +814,7 @@
     "/api/v2/admin/learning/drafts/{id}/validate": {
       "post": {
         "operationId": "validateDraft",
-        "description": "Read pinned snapshot, full closure and rights checks; invalid report has no publishable validation digest. Expensive IO outside final fence.",
+        "description": "Read pinned snapshot, full closure and rights checks. A valid report has validationReportDigest, not the approval digest. Invalid report has null report digest and bounded issues. Expensive IO outside final fence.",
         "x-required-duty": "ADMIN_EDITOR_OR_REVIEWER",
         "x-implementation-status": "HOLD",
         "security": [
@@ -947,7 +947,7 @@
     "/api/v2/admin/learning/drafts/{id}/validation-reviews": {
       "post": {
         "operationId": "approveValidation",
-        "description": "Separate latest validation approval; binds server-generated validation digest, reviewer different from editor.",
+        "description": "Separate approval of exact validationReportDigest; approved receipt returns a distinct validationDigest (approval binding used by manifest). Rejection returns null approval digest. Canonical report/approval mapping remains HOLD.",
         "x-required-duty": "ADMIN_REVIEWER",
         "x-implementation-status": "HOLD",
         "security": [
@@ -1080,7 +1080,7 @@
     "/api/v2/admin/learning/drafts/{id}/publish": {
       "post": {
         "operationId": "publishDraft",
-        "description": "Atomic close, release, active pointer, receipt, audit and outbox. Fresh review, rights and active CAS.",
+        "description": "Atomic close, release, active pointer, receipt, audit and outbox. Fresh review, rights and active CAS. Bind both report and approval digests; never treat an unapproved report as publication authorization.",
         "x-required-duty": "ADMIN_PUBLISHER",
         "x-implementation-status": "HOLD",
         "security": [
@@ -3910,21 +3910,19 @@
               "value": {
                 "$ref": "#/components/schemas/AuthorTarget"
               },
-              "review": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ReviewEvidence"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
               }
             },
             "required": [
               "collection",
               "value",
-              "review"
+              "reviewSubjects"
             ],
             "additionalProperties": false
           },
@@ -3937,21 +3935,19 @@
               "value": {
                 "$ref": "#/components/schemas/AuthorReading"
               },
-              "review": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ReviewEvidence"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
               }
             },
             "required": [
               "collection",
               "value",
-              "review"
+              "reviewSubjects"
             ],
             "additionalProperties": false
           },
@@ -3964,21 +3960,19 @@
               "value": {
                 "$ref": "#/components/schemas/AuthorRubric"
               },
-              "review": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ReviewEvidence"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
               }
             },
             "required": [
               "collection",
               "value",
-              "review"
+              "reviewSubjects"
             ],
             "additionalProperties": false
           },
@@ -3991,21 +3985,19 @@
               "value": {
                 "$ref": "#/components/schemas/AuthorTemplate"
               },
-              "review": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ReviewEvidence"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 9
               }
             },
             "required": [
               "collection",
               "value",
-              "review"
+              "reviewSubjects"
             ],
             "additionalProperties": false
           },
@@ -4018,21 +4010,19 @@
               "value": {
                 "$ref": "#/components/schemas/AuthorCard"
               },
-              "review": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ReviewEvidence"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
               }
             },
             "required": [
               "collection",
               "value",
-              "review"
+              "reviewSubjects"
             ],
             "additionalProperties": false
           },
@@ -4045,21 +4035,19 @@
               "value": {
                 "$ref": "#/components/schemas/AuthorPolicy"
               },
-              "review": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ReviewEvidence"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
               }
             },
             "required": [
               "collection",
               "value",
-              "review"
+              "reviewSubjects"
             ],
             "additionalProperties": false
           },
@@ -4072,21 +4060,19 @@
               "value": {
                 "$ref": "#/components/schemas/AuthorCompatibility"
               },
-              "review": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ReviewEvidence"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
               }
             },
             "required": [
               "collection",
               "value",
-              "review"
+              "reviewSubjects"
             ],
             "additionalProperties": false
           }
@@ -4656,6 +4642,9 @@
               "scheduler"
             ],
             "additionalProperties": false
+          },
+          "validationReportDigest": {
+            "$ref": "#/components/schemas/Digest"
           }
         },
         "required": [
@@ -4669,7 +4658,8 @@
           "reviewSetDigest",
           "rightsDigest",
           "expectedValidationDecisionId",
-          "policyVersions"
+          "policyVersions",
+          "validationReportDigest"
         ],
         "additionalProperties": false
       },
@@ -6216,9 +6206,6 @@
           "expectedDraftVersion": {
             "$ref": "#/components/schemas/Revision"
           },
-          "validationDigest": {
-            "$ref": "#/components/schemas/Digest"
-          },
           "result": {
             "enum": [
               "APPROVED",
@@ -6229,12 +6216,15 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          },
+          "validationReportDigest": {
+            "$ref": "#/components/schemas/Digest"
           }
         },
         "required": [
           "requestId",
           "expectedDraftVersion",
-          "validationDigest",
+          "validationReportDigest",
           "result",
           "evidenceRef"
         ],
@@ -6246,9 +6236,6 @@
           "decisionId": {
             "$ref": "#/components/schemas/Id"
           },
-          "validationDigest": {
-            "$ref": "#/components/schemas/Digest"
-          },
           "result": {
             "enum": [
               "APPROVED",
@@ -6257,23 +6244,8 @@
           },
           "draftVersion": {
             "$ref": "#/components/schemas/Revision"
-          }
-        },
-        "required": [
-          "decisionId",
-          "validationDigest",
-          "result",
-          "draftVersion"
-        ],
-        "additionalProperties": false
-      },
-      "ValidationV2": {
-        "type": "object",
-        "properties": {
-          "valid": {
-            "type": "boolean"
           },
-          "contentDigest": {
+          "validationReportDigest": {
             "$ref": "#/components/schemas/Digest"
           },
           "validationDigest": {
@@ -6285,6 +6257,50 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "required": [
+          "decisionId",
+          "validationReportDigest",
+          "result",
+          "draftVersion",
+          "validationDigest"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "result": {
+                  "const": "APPROVED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "validationDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "validationDigest": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ValidationV2": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
           },
           "issues": {
             "type": "array",
@@ -6375,12 +6391,22 @@
               "scheduler"
             ],
             "additionalProperties": false
+          },
+          "validationReportDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "valid",
           "contentDigest",
-          "validationDigest",
+          "validationReportDigest",
           "issues",
           "totalIssues",
           "truncated",
@@ -6403,9 +6429,6 @@
             },
             "then": {
               "properties": {
-                "validationDigest": {
-                  "$ref": "#/components/schemas/Digest"
-                },
                 "reviewSetDigest": {
                   "$ref": "#/components/schemas/Digest"
                 },
@@ -6420,16 +6443,22 @@
                 },
                 "truncated": {
                   "const": false
+                },
+                "validationReportDigest": {
+                  "$ref": "#/components/schemas/Digest"
                 }
               }
             },
             "else": {
               "properties": {
-                "validationDigest": {
-                  "type": "null"
-                },
                 "totalIssues": {
                   "minimum": 1
+                },
+                "validationReportDigest": {
+                  "type": "null"
+                },
+                "issues": {
+                  "minItems": 1
                 }
               }
             }
@@ -6441,6 +6470,42 @@
         "minLength": 1,
         "maxLength": 80,
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "ReviewSubjectView": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ReviewSubject"
+          },
+          "bodyDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "state": {
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "STALE"
+            ]
+          },
+          "currentReview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "bodyDigest",
+          "state",
+          "currentReview"
+        ],
+        "additionalProperties": false
       }
     }
   }

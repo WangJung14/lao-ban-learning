@@ -82,13 +82,21 @@ review={"requestId":u,"expectedDraftVersion":1,"dependency":manifest["dependency
 check("ReviewV2",review);reject("ReviewV2",{**review,"reviewerId":u});reject("ReviewV2",{**review,"reviewDigest":h})
 rights={"requestId":u,"contentDigest":h,"expectedDecisionId":None,"offlineAllowed":True,"status":"CLEARED","evidenceRef":"synthetic"}
 check("RightsV2",rights);reject("RightsV2",{**rights,"status":"RESTRICTED"})
-publish={"requestId":u,"expectedDraftVersion":1,"expectedActiveReleaseId":None,"validationDigest":h,"reason":"synthetic","contentDigest":h,"contextDigest":h,"reviewSetDigest":h,"rightsDigest":h,"expectedValidationDecisionId":u,"policyVersions":manifest["policyVersions"]}
+publish={"requestId":u,"expectedDraftVersion":1,"expectedActiveReleaseId":None,"validationDigest":h,"validationReportDigest":h,"reason":"synthetic","contentDigest":h,"contextDigest":h,"reviewSetDigest":h,"rightsDigest":h,"expectedValidationDecisionId":u,"policyVersions":manifest["policyVersions"]}
 check("PublishV2",publish)
-for k in ("requestId","expectedActiveReleaseId","rightsDigest","expectedValidationDecisionId"):
+for k in ("requestId","expectedActiveReleaseId","rightsDigest","expectedValidationDecisionId","validationReportDigest"):
     bad=copy.deepcopy(publish);bad.pop(k);reject("PublishV2",bad)
-validation={"valid":True,"contentDigest":h,"validationDigest":h,"issues":[],"totalIssues":0,"truncated":False,"draftVersion":1,"dependency":manifest["dependency"],"contextDigest":h,"reviewSetDigest":h,"rightsDigest":h,"policyVersions":manifest["policyVersions"]}
+validation={"valid":True,"contentDigest":h,"validationReportDigest":h,"issues":[],"totalIssues":0,"truncated":False,"draftVersion":1,"dependency":manifest["dependency"],"contextDigest":h,"reviewSetDigest":h,"rightsDigest":h,"policyVersions":manifest["policyVersions"]}
 check("ValidationV2",validation);reject("ValidationV2",{**validation,"valid":False,"totalIssues":1})
-check("ValidationV2",{**validation,"valid":False,"validationDigest":None,"totalIssues":1})
+check("ValidationV2",{**validation,"valid":False,"validationReportDigest":None,"totalIssues":1,"issues":[{"code":"INVALID_CONTENT","reference":"target","message":"synthetic"}]})
+reject("ValidationV2",{**validation,"valid":False,"validationReportDigest":None,"totalIssues":1})
+va={"requestId":u,"expectedDraftVersion":1,"validationReportDigest":h,"result":"APPROVED","evidenceRef":"synthetic"}
+check("ValidationApproval",va);reject("ValidationApproval",{**va,"validationDigest":h})
+receipt={"decisionId":u,"validationReportDigest":h,"validationDigest":"b"*64,"result":"APPROVED","draftVersion":1}
+check("ValidationApprovalReceipt",receipt);reject("ValidationApprovalReceipt",{**receipt,"result":"REJECTED"});reject("ValidationApprovalReceipt",{**receipt,"validationDigest":None})
+check("ValidationApprovalReceipt",{**receipt,"result":"REJECTED","validationDigest":None})
+view={"collection":"targets","value":target,"reviewSubjects":[{"item":{"kind":"targets","subject":target["ref"]},"bodyDigest":h,"state":"PENDING","currentReview":None}]}
+check("DraftItem",view);reject("DraftItem",{**view,"reviewSubjects":[]})
 challenge={"descriptorDigest":h,"installId":u,"deviceKeyThumbprint":h,"policyVersion":"test","devicePublicKeySpkiBase64url":"YWJj"}
 check("ChallengeRequest",challenge);reject("ChallengeRequest",{**challenge,"ownerId":u})
 check("TimeRequest",{"installId":u,"grantDigest":h,"requestNonce":h})
