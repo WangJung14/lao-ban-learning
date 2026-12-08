@@ -112,7 +112,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                         earlyAdmission,
                         waitMillis,
                         maxWaiters,
-                        scopedWorkMemMiB);
+                        scopedWorkMemMiB,
+                        scopedExistsGuard);
         this.elasticsearch = elasticsearch;
         this.sqlTransaction =
                 manager == null
