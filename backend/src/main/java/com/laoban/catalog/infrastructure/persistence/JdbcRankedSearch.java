@@ -47,9 +47,22 @@ final class JdbcRankedSearch {
             CatalogReadSupport support,
             int maxColdInFlight,
             boolean earlyAdmission) {
+        this(jdbc, support, maxColdInFlight, earlyAdmission, 0, 0);
+    }
+
+    JdbcRankedSearch(
+            JdbcTemplate jdbc,
+            CatalogReadSupport support,
+            int maxColdInFlight,
+            boolean earlyAdmission,
+            int waitMillis,
+            int maxWaiters) {
+        if (waitMillis > 0 && !earlyAdmission) {
+            throw new IllegalArgumentException("SQL cold wait requires early admission");
+        }
         this.jdbc = jdbc;
         this.support = support;
-        this.coldAdmission = new ColdSearchAdmission(maxColdInFlight);
+        this.coldAdmission = new ColdSearchAdmission(maxColdInFlight, waitMillis, maxWaiters);
         this.earlyAdmission = earlyAdmission;
     }
 
