@@ -50,8 +50,11 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             org.springframework.transaction.PlatformTransactionManager manager,
             @org.springframework.beans.factory.annotation.Value(
                             "${search.sql.max-cold-in-flight:0}")
-                    int maxColdInFlight) {
-        this(jdbc, json, elasticsearch.getIfAvailable(), manager, maxColdInFlight);
+                    int maxColdInFlight,
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.early-admission:false}")
+                    boolean earlyAdmission) {
+        this(jdbc, json, elasticsearch.getIfAvailable(), manager, maxColdInFlight, earlyAdmission);
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -60,7 +63,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
-        this(jdbc, json, elasticsearch, null, 0);
+        this(jdbc, json, elasticsearch, null, 0, false);
     }
 
     private JdbcDictionaryRepository(
@@ -68,10 +71,11 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             ObjectMapper json,
             ElasticsearchRankedSearch elasticsearch,
             org.springframework.transaction.PlatformTransactionManager manager,
-            int maxColdInFlight) {
+            int maxColdInFlight,
+            boolean earlyAdmission) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
-        this.search = new JdbcRankedSearch(jdbc, support, maxColdInFlight);
+        this.search = new JdbcRankedSearch(jdbc, support, maxColdInFlight, earlyAdmission);
         this.elasticsearch = elasticsearch;
         this.sqlTransaction =
                 manager == null
@@ -97,12 +101,14 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 : Objects.requireNonNull(sqlTransaction.execute(status -> work.get()));
     }
 
+    private JdbcRankedSearch.RankedPage sqlRanked(CatalogSearch q, String type) {
+        return search.withEarlyAdmission(q, type, reserved -> sql(() -> search.ranked(q, type, reserved)));
+    }
+
     JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {
         return elasticsearch == null
-                ? sql(() -> search.ranked(q, type))
-                : elasticsearch
-                        .trySearch(q, type)
-                        .orElseGet(() -> sql(() -> search.ranked(q, type)));
+                ? sqlRanked(q, type)
+                : elasticsearch.trySearch(q, type).orElseGet(() -> sqlRanked(q, type));
     }
 
     public ResultPage<SearchItem> search(CatalogSearch q, String type) {

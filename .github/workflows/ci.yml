@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import', 'feature/offline-content-package', 'docs/task09-pedagogical-foundation', 'feature/task09-r4-performance']
+    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import', 'feature/offline-content-package', 'docs/task09-pedagogical-foundation', 'feature/task09-r4-performance', 'feature/task09-r4-early-admission']
 permissions:
   contents: read
 concurrency:
@@ -28,7 +28,7 @@ jobs:
       - name: Check Java formatting (no automatic fixes)
         working-directory: .
         env:
-          FORMAT_BASE: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/feature/offline-content-package' || github.ref == 'refs/heads/docs/task09-pedagogical-foundation') && 'origin/develop') || (github.ref == 'refs/heads/feature/task09-r4-performance' && 'origin/docs/task09-pedagogical-foundation') || '' }}
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || ((github.ref == 'refs/heads/feature/offline-content-package' || github.ref == 'refs/heads/docs/task09-pedagogical-foundation') && 'origin/develop') || (github.ref == 'refs/heads/feature/task09-r4-performance' && 'origin/docs/task09-pedagogical-foundation') || (github.ref == 'refs/heads/feature/task09-r4-early-admission' && 'origin/feature/task09-r4-performance') || '' }}
         run: bash scripts/check-java-format.sh
       - name: Ensure FFmpeg for media QA
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)

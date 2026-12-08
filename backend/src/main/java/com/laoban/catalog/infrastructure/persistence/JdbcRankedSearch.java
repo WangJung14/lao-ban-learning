@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** SQL-only candidate filtering, ranking, deduplication and pagination. */
@@ -31,15 +32,35 @@ final class JdbcRankedSearch {
     private final ManagedSearchPageCache pages = new ManagedSearchPageCache();
 
     private final ColdSearchAdmission coldAdmission;
+    private final boolean earlyAdmission;
 
     JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support) {
         this(jdbc, support, 0);
     }
 
     JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support, int maxColdInFlight) {
+        this(jdbc, support, maxColdInFlight, false);
+    }
+
+    JdbcRankedSearch(
+            JdbcTemplate jdbc,
+            CatalogReadSupport support,
+            int maxColdInFlight,
+            boolean earlyAdmission) {
         this.jdbc = jdbc;
         this.support = support;
         this.coldAdmission = new ColdSearchAdmission(maxColdInFlight);
+        this.earlyAdmission = earlyAdmission;
+    }
+
+    /** Reserve before the SQL transaction only for likely cold unscoped requests. */
+    <T> T withEarlyAdmission(CatalogSearch q, String type, Function<Boolean, T> work) {
+        if (!earlyAdmission
+                || !coldAdmission.enabled()
+                || q.releaseId() != null
+                || q.topicId() != null
+                || pages.hasGlobalCandidate(q, type)) return work.apply(false);
+        return coldAdmission.executeEarly(() -> work.apply(true));
     }
 
     record Hit(SearchItem item, Word word, CharacterSummary character) {}
@@ -372,7 +393,7 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         }
     }
 
-    RankedPage ranked(CatalogSearch q, String type) {
+    RankedPage ranked(CatalogSearch q, String type, boolean reserved) {
         support.requireScope(q.releaseId());
         requireSearchProjection(q);
         // Only narrow global ranking in the same live repeatable-read snapshot.
@@ -387,7 +408,9 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             }
             cacheMetric("miss");
         }
-        var result = coldAdmission.execute(() -> query(effective, type));
+        // A stale scheduling hint still requires a real permit on a cache miss.
+        // An early reservation is held across the transaction, not acquired twice.
+        var result = reserved ? query(effective, type) : coldAdmission.execute(() -> query(effective, type));
         if (cacheKey != null) pages.put(cacheKey, result);
         return result;
     }

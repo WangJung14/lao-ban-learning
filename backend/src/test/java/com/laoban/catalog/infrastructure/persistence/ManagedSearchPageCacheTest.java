@@ -36,6 +36,23 @@ class ManagedSearchPageCacheTest {
     }
 
     @Test
+    void globalSchedulingHintMatchesQueryShapeWithoutAuthorizingOrRefreshingLru() {
+        var cache = new ManagedSearchPageCache();
+        var global = new CatalogSearch("common", null, null, 0, 20);
+        assertThat(cache.hasGlobalCandidate(global, "ALL")).isFalse();
+        for (int i = 0; i < ManagedSearchPageCache.MAX_PAGES; i++) {
+            cache.put(key(i), new JdbcRankedSearch.RankedPage(List.of(), i));
+        }
+        assertThat(cache.hasGlobalCandidate(global, "ALL")).isTrue();
+        assertThat(cache.hasGlobalCandidate(global, "WORD")).isFalse();
+        assertThat(cache.hasGlobalCandidate(key(0).query(), "ALL")).isFalse();
+        assertThat(cache.hasGlobalCandidate(new CatalogSearch("common", UUID.randomUUID(), null, 0, 20), "ALL")).isFalse();
+        assertThat(cache.hasGlobalCandidate(new CatalogSearch("common", null, UUID.randomUUID(), 0, 20), "ALL")).isFalse();
+        cache.put(key(64), new JdbcRankedSearch.RankedPage(List.of(), 64));
+        assertThat(cache.hasGlobalCandidate(global, "ALL")).isFalse();
+    }
+
+    @Test
     void refusesOversizedTextWithoutEvictingExistingPage() {
         var cache = new ManagedSearchPageCache();
         cache.put(key(0), new JdbcRankedSearch.RankedPage(List.of(), 0));

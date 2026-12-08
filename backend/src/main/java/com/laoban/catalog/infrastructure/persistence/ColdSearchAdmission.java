@@ -18,15 +18,29 @@ final class ColdSearchAdmission {
         permits = maximum == 0 ? null : new Semaphore(maximum);
     }
 
+    boolean enabled() {
+        return permits != null;
+    }
+
     <T> T execute(Supplier<T> work) {
+        return execute(work, false);
+    }
+
+    <T> T executeEarly(Supplier<T> work) {
+        return execute(work, true);
+    }
+
+    private <T> T execute(Supplier<T> work, boolean early) {
         if (permits == null) return work.get();
         if (!permits.tryAcquire()) {
             metric("rejected");
+            if (early) metric("early_rejected");
             throw new CatalogException(
                     CatalogException.Kind.UNAVAILABLE, "Search temporarily busy");
         }
         try {
             metric("admitted");
+            if (early) metric("early_admitted");
             return work.get();
         } finally {
             permits.release();

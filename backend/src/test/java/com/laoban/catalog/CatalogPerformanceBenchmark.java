@@ -76,6 +76,7 @@ class CatalogPerformanceBenchmark {
         registry.add("search.index.reader.url", () -> "http://127.0.0.1:19210");
         registry.add("search.index.worker.enabled", () -> false);
         registry.add("search.sql.max-cold-in-flight", () -> Integer.getInteger("r4.coldLimit", 0));
+        registry.add("search.sql.early-admission", () -> Boolean.getBoolean("r4.earlyAdmission"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
                 () -> Integer.getInteger("r07.poolSize", 5));
@@ -413,6 +414,11 @@ class CatalogPerformanceBenchmark {
         report.put("datasetWords", words);
         report.put("poolSize", 5);
         report.put("coldLimit", 2);
+        boolean early = Boolean.getBoolean("r4.earlyAdmission");
+        int waves = Integer.getInteger("r4.waves", 5);
+        assertThat(waves).isBetween(5, 30);
+        report.put("earlyAdmission", early);
+        report.put("waves", waves);
         report.put(
                 "scope", "synthetic singleton release; cache-cold pages during missing ES index");
         report.put("perRequestMaxSql", "NOT_MEASURED");
@@ -470,6 +476,8 @@ class CatalogPerformanceBenchmark {
             resetStats();
             double admittedBefore = coldAdmissionCount("admitted");
             double rejectedBefore = coldAdmissionCount("rejected");
+            double earlyRejectedBefore = coldAdmissionCount("early_rejected");
+            double earlyAdmittedBefore = coldAdmissionCount("early_admitted");
             var poolBefore = poolSnapshot(pool);
             var dbBefore = dbResources();
             long cpuBefore = processCpu();
@@ -481,7 +489,7 @@ class CatalogPerformanceBenchmark {
                 sampler.scheduleAtFixedRate(
                         () -> points.add(poolPoint(pool)), 0, 50, TimeUnit.MILLISECONDS);
                 // Every cold page is unique; do not prewarm or discard rejected requests.
-                for (int wave = 0; wave < 5; wave++) {
+                for (int wave = 0; wave < waves; wave++) {
                     var ready = new CountDownLatch(20);
                     var go = new CountDownLatch(1);
                     var tasks = new ArrayList<java.util.concurrent.Future<MixedSample>>();
@@ -529,6 +537,17 @@ class CatalogPerformanceBenchmark {
                             : (dbAfter.cpuNanos() - dbBefore.cpuNanos()) / 1e9);
             report.put("admitted", coldAdmissionCount("admitted") - admittedBefore);
             report.put("rejected", coldAdmissionCount("rejected") - rejectedBefore);
+            double earlyRejected = coldAdmissionCount("early_rejected") - earlyRejectedBefore;
+            double earlyAdmitted = coldAdmissionCount("early_admitted") - earlyAdmittedBefore;
+            report.put("earlyRejected", earlyRejected);
+            report.put("earlyAdmitted", earlyAdmitted);
+            if (early) {
+                assertThat(earlyRejected).isPositive();
+                assertThat(earlyAdmitted).isPositive();
+            } else {
+                assertThat(earlyRejected).isZero();
+                assertThat(earlyAdmitted).isZero();
+            }
             var groups = new LinkedHashMap<String, Object>();
             for (String kind : List.of("cold", "warm", "detail")) {
                 var rows = samples.stream().filter(x -> x.kind().equals(kind)).toList();
@@ -546,7 +565,7 @@ class CatalogPerformanceBenchmark {
                                 durations.get((int) Math.ceil(durations.size() * .95) - 1) / 1e6));
             }
             report.put("groups", groups);
-            assertThat(samples).hasSize(100);
+            assertThat(samples).hasSize(waves * 20);
             for (var sample : samples) {
                 var body = json.readTree(sample.body());
                 if (sample.kind().equals("detail")) {
@@ -561,7 +580,7 @@ class CatalogPerformanceBenchmark {
                 }
             }
             long rejected = samples.stream().filter(x -> x.status() == 503).count();
-            assertThat(rejected).isPositive().isLessThan(80);
+            assertThat(rejected).isPositive().isLessThan(waves * 16L);
             assertThat(coldAdmissionCount("rejected") - rejectedBefore)
                     .isEqualTo((double) rejected);
             worker.poll();

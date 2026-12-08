@@ -4,6 +4,7 @@ import com.laoban.catalog.domain.CatalogSearch;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /** Bounded immutable result pages, never cached authorization or media. */
 final class ManagedSearchPageCache {
@@ -17,6 +18,20 @@ final class ManagedSearchPageCache {
 
     synchronized JdbcRankedSearch.RankedPage get(Key key) {
         return pages.get(key);
+    }
+
+    /** Scheduling hint only: never authorizes or returns cached content. */
+    synchronized boolean hasGlobalCandidate(CatalogSearch q, String type) {
+        if (q.releaseId() != null || q.topicId() != null) return false;
+        return pages.keySet().stream()
+                .anyMatch(
+                        key ->
+                                key.type().equals(type)
+                                        && key.query().keyword().equals(q.keyword())
+                                        && Objects.equals(key.query().levelId(), q.levelId())
+                                        && key.query().topicId() == null
+                                        && key.query().page() == q.page()
+                                        && key.query().size() == q.size());
     }
 
     void put(Key key, JdbcRankedSearch.RankedPage page) {
