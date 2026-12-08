@@ -31,6 +31,7 @@ def verify(
     wait_ms=0,
     capacity=False,
     fault=None,
+    work_mem_mib=0,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
@@ -41,6 +42,13 @@ def verify(
     require(report["waves"] == waves, "wrong waves")
     if fault:
         require(capacity and report["sustained"] is True, "wrong sustained scope")
+        require(report.get("scopedWorkMemMiB", 0) == work_mem_mib, "wrong work memory")
+        if "defaultWorkMem" in report or work_mem_mib:
+            require(bool(report["defaultWorkMem"]), "missing default work memory")
+            require(
+                report["poolWorkMemAfter"] == report["defaultWorkMem"],
+                "work memory leaked into pool",
+            )
         require(report["fault"] == fault, "wrong fault")
         require(report["elapsedSeconds"] >= 120, "workload too short")
         require(report["esSuccessDuringFault"] == 0, "ES succeeded during fault")
@@ -106,7 +114,9 @@ def verify(
     require(p["maxTotal"] == pool and p["maxActive"] <= pool, "pool mismatch")
     groups = report["groups"]
     for kind, expected in (
-        ("cold", 16 * waves), ("warm", 2 * waves), ("detail", 2 * waves)
+        ("cold", 16 * waves),
+        ("warm", 2 * waves),
+        ("detail", 2 * waves),
     ):
         g = groups[kind]
         require(g["attempted"] == expected, "wrong request count")
@@ -163,6 +173,9 @@ def verify(
         result.update(
             scope="120 paced closed-loop bursts, not open-loop or production soak",
             fault=fault,
+            scopedWorkMemMiB=work_mem_mib,
+            defaultWorkMem=report.get("defaultWorkMem"),
+            poolWorkMemAfter=report.get("poolWorkMemAfter"),
             elapsedSeconds=report["elapsedSeconds"],
             coldSuccessPerSecond=cold["ok"] / report["elapsedSeconds"],
             remoteFailures=report["remoteFailures"],
@@ -187,6 +200,7 @@ def main():
     parser.add_argument("--wait-ms", type=int, choices=[0, 250, 500], default=0)
     parser.add_argument("--capacity", action="store_true")
     parser.add_argument("--fault", choices=["missing", "transport", "slow"])
+    parser.add_argument("--work-mem-mib", type=int, choices=[0, 8, 16], default=0)
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -212,6 +226,7 @@ def main():
             args.wait_ms,
             args.capacity,
             args.fault,
+            args.work_mem_mib,
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
