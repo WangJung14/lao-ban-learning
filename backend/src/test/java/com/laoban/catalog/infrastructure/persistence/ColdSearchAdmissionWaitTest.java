@@ -36,7 +36,8 @@ class ColdSearchAdmissionWaitTest {
                             .isInstanceOf(CatalogException.class);
                     return true;
                 });
-        assertThat(admission.executeEarly(() -> true)).isTrue();
+        boolean reused = admission.executeEarly(() -> true);
+        assertThat(reused).isTrue();
     }
 
     @Test
@@ -57,7 +58,8 @@ class ColdSearchAdmissionWaitTest {
                     }
                     return true;
                 });
-        assertThat(admission.executeEarly(() -> true)).isTrue();
+        boolean reused = admission.executeEarly(() -> true);
+        assertThat(reused).isTrue();
     }
 
     @Test
@@ -76,7 +78,8 @@ class ColdSearchAdmissionWaitTest {
             assertThat(started.await(1, TimeUnit.SECONDS)).isTrue();
             assertThat(future.get(2, TimeUnit.SECONDS)).isTrue();
         }
-        assertThat(admission.executeEarly(() -> true)).isTrue();
+        boolean reused = admission.executeEarly(() -> true);
+        assertThat(reused).isTrue();
     }
 
     @Test
@@ -94,6 +97,7 @@ class ColdSearchAdmissionWaitTest {
                     }
                     return true;
                 });
-        assertThat(admission.executeEarly(() -> true)).isTrue();
+        boolean reused = admission.executeEarly(() -> true);
+        assertThat(reused).isTrue();
     }
 }
