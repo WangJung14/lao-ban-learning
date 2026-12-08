@@ -69,6 +69,37 @@ class RankingSingleFlightTest {
     }
 
     @Test
+    void timeoutRunsIndependentWorkWithoutHoldingLeaderResource() throws Exception {
+        var flight = new RankingSingleFlight();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        double timeouts = count("timeout");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var leader =
+                    executor.submit(
+                            () ->
+                                    flight.execute(
+                                            window,
+                                            "ALL",
+                                            () -> {
+                                                entered.countDown();
+                                                await(release);
+                                                return "leader";
+                                            }));
+            try {
+                assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+                var follower = executor.submit(() -> flight.execute(window, "ALL", () -> "own"));
+                assertThat(follower.get(2, TimeUnit.SECONDS)).isEqualTo("own");
+                assertThat(count("timeout")).isEqualTo(timeouts + 1);
+                assertThat(leader.isDone()).isFalse();
+            } finally {
+                release.countDown();
+            }
+            assertThat(leader.get(2, TimeUnit.SECONDS)).isEqualTo("leader");
+        }
+    }
+
+    @Test
     void failureReleasesKeyAndDoesNotShareException() {
         var flight = new RankingSingleFlight();
         assertThatThrownBy(
