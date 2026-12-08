@@ -35,6 +35,7 @@ def verify(
     exists_guard=None,
     extended_stats=False,
     page_window=None,
+    single_flight=None,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
@@ -120,6 +121,27 @@ def verify(
         else:
             require(report["windowHits"] == 0, "unexpected window hit")
             require(report["windowLoads"] == 0, "unexpected window load")
+    if single_flight is not None:
+        require(page_window is True, "single-flight requires window")
+        require(report["singleFlightExperiment"] is True, "missing flight experiment")
+        require(report["singleFlightEnabled"] is single_flight, "wrong flight mode")
+        counts = report["singleFlightCounts"]
+        require(
+            set(counts)
+            == {"leader", "follower", "released", "timeout", "bypass", "interrupted"},
+            "missing flight counts",
+        )
+        require(all(value >= 0 for value in counts.values()), "invalid flight counts")
+        require(counts["interrupted"] == 0, "interrupted follower")
+        require(
+            counts["follower"] == counts["released"] + counts["timeout"],
+            "unbalanced flight followers",
+        )
+        if single_flight:
+            require(counts["leader"] > 0, "flight leader not exercised")
+            require(counts["follower"] > 0, "flight follower not exercised")
+        else:
+            require(not any(counts.values()), "unexpected single-flight activity")
     require(report["poolSize"] == pool, "wrong pool")
     require(report["coldLimit"] == cold_limit, "wrong admission limit")
     if capacity:
@@ -259,6 +281,11 @@ def verify(
             rankingCallsPerColdSuccess=report["rankingCalls"] / cold["ok"],
             windowBoundaryCases=report["windowBoundaryCases"],
         )
+    if single_flight is not None:
+        result.update(
+            singleFlightEnabled=single_flight,
+            singleFlightCounts=report["singleFlightCounts"],
+        )
     return result
 
 
@@ -277,6 +304,7 @@ def main():
     parser.add_argument("--exists-guard", choices=["true", "false"])
     parser.add_argument("--extended-stats", action="store_true")
     parser.add_argument("--page-window", choices=["true", "false"])
+    parser.add_argument("--single-flight", choices=["true", "false"])
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -306,6 +334,7 @@ def main():
             None if args.exists_guard is None else args.exists_guard == "true",
             args.extended_stats,
             None if args.page_window is None else args.page_window == "true",
+            None if args.single_flight is None else args.single_flight == "true",
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
