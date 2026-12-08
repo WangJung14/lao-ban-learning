@@ -4,18 +4,36 @@ import com.laoban.catalog.domain.CatalogException;
 
 import io.micrometer.core.instrument.Metrics;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-/** Opt-in, nonblocking admission for expensive SQL ranking/cache misses. */
+/** Opt-in admission for expensive SQL ranking/cache misses. */
 final class ColdSearchAdmission {
     private final Semaphore permits;
+    private final Semaphore waiters;
+    private final int waitMillis;
 
     ColdSearchAdmission(int maximum) {
-        if (maximum < 0 || maximum > 64) {
-            throw new IllegalArgumentException("Invalid SQL cold search limit");
+        this(maximum, 0, 0);
+    }
+
+    ColdSearchAdmission(int maximum, int waitMillis, int maxWaiters) {
+        if (maximum < 0
+                || maximum > 64
+                || waitMillis < 0
+                || waitMillis > 500
+                || maxWaiters < 0
+                || maxWaiters > 16
+                || (waitMillis > 0 && (maximum == 0 || maxWaiters == 0))
+                || (waitMillis == 0 && maxWaiters != 0)) {
+            throw new IllegalArgumentException("Invalid SQL cold search admission policy");
         }
-        permits = maximum == 0 ? null : new Semaphore(maximum);
+        this.permits = maximum == 0 ? null : new Semaphore(maximum);
+        this.waiters = maxWaiters == 0 ? null : new Semaphore(maxWaiters);
+        this.waitMillis = waitMillis;
     }
 
     boolean enabled() {
@@ -30,9 +48,34 @@ final class ColdSearchAdmission {
         return execute(work, true);
     }
 
+    private boolean acquire(boolean early) {
+        if (permits.tryAcquire()) return true;
+        if (!early
+                || waiters == null
+                || TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isSynchronizationActive()
+                || !TransactionSynchronizationManager.getResourceMap().isEmpty()) return false;
+        if (!waiters.tryAcquire()) {
+            metric("queue_full");
+            return false;
+        }
+        try {
+            metric("queued");
+            boolean acquired = permits.tryAcquire(waitMillis, TimeUnit.MILLISECONDS);
+            metric(acquired ? "queue_admitted" : "queue_timeout");
+            return acquired;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            metric("queue_interrupted");
+            return false;
+        } finally {
+            waiters.release();
+        }
+    }
+
     private <T> T execute(Supplier<T> work, boolean early) {
         if (permits == null) return work.get();
-        if (!permits.tryAcquire()) {
+        if (!acquire(early)) {
             metric("rejected");
             if (early) metric("early_rejected");
             throw new CatalogException(
