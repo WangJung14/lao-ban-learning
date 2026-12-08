@@ -661,6 +661,8 @@ class CatalogPerformanceBenchmark {
                     .isEqualTo(fault.equals("missing") ? "PENDING" : "READY");
             awaitFullPool(pool);
             awaitIdle(pool);
+            String defaultWorkMem = sustained ? pooledWorkMem(pool, null) : null;
+            awaitIdle(pool);
             resetStats();
             double admittedBefore = coldAdmissionCount("admitted");
             double rejectedBefore = coldAdmissionCount("rejected");
@@ -679,7 +681,6 @@ class CatalogPerformanceBenchmark {
             var poolBefore = poolSnapshot(pool);
             var dbBefore = dbResources();
             String cpuStatBefore = sustained ? dbFile("/sys/fs/cgroup/cpu.stat") : null;
-            String defaultWorkMem = sustained ? pooledWorkMem(pool, null) : null;
             double memoryBefore = workMemApplied();
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
