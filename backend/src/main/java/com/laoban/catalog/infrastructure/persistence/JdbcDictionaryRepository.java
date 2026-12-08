@@ -57,7 +57,9 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             @org.springframework.beans.factory.annotation.Value("${search.sql.cold-wait-ms:0}")
                     int waitMillis,
             @org.springframework.beans.factory.annotation.Value("${search.sql.cold-max-waiters:0}")
-                    int maxWaiters) {
+                    int maxWaiters,
+            @org.springframework.beans.factory.annotation.Value("${search.sql.scoped-work-mem-mib:0}")
+                    int scopedWorkMemMiB) {
         this(
                 jdbc,
                 json,
@@ -66,7 +68,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 maxColdInFlight,
                 earlyAdmission,
                 waitMillis,
-                maxWaiters);
+                maxWaiters,
+                scopedWorkMemMiB);
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -75,7 +78,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
-        this(jdbc, json, elasticsearch, null, 0, false, 0, 0);
+        this(jdbc, json, elasticsearch, null, 0, false, 0, 0, 0);
     }
 
     private JdbcDictionaryRepository(
@@ -86,12 +89,19 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             int maxColdInFlight,
             boolean earlyAdmission,
             int waitMillis,
-            int maxWaiters) {
+            int maxWaiters,
+            int scopedWorkMemMiB) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.search =
                 new JdbcRankedSearch(
-                        jdbc, support, maxColdInFlight, earlyAdmission, waitMillis, maxWaiters);
+                        jdbc,
+                        support,
+                        maxColdInFlight,
+                        earlyAdmission,
+                        waitMillis,
+                        maxWaiters,
+                        scopedWorkMemMiB);
         this.elasticsearch = elasticsearch;
         this.sqlTransaction =
                 manager == null
