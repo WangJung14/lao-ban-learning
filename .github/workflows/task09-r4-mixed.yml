@@ -1,7 +1,7 @@
 name: Task 09 R4 cold mixed outage acceptance
 on:
   push:
-    branches: [feature/task09-r4-performance, feature/task09-r4-early-admission, feature/task09-r4-sql-instrumentation]
+    branches: [feature/task09-r4-performance, feature/task09-r4-early-admission, feature/task09-r4-sql-instrumentation, feature/task09-r4-resource-sizing]
   workflow_dispatch:
 permissions:
   contents: read
