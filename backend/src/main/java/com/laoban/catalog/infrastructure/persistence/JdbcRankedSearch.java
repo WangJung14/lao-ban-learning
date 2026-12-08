@@ -12,6 +12,7 @@ import com.laoban.catalog.domain.CatalogSearch;
 import com.laoban.catalog.domain.DictionaryRanking;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /** SQL-only candidate filtering, ranking, deduplication and pagination. */
@@ -28,9 +30,16 @@ final class JdbcRankedSearch {
     private final CatalogReadSupport support;
     private final ManagedSearchPageCache pages = new ManagedSearchPageCache();
 
+    private final ColdSearchAdmission coldAdmission;
+
     JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support) {
+        this(jdbc, support, 0);
+    }
+
+    JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support, int maxColdInFlight) {
         this.jdbc = jdbc;
         this.support = support;
+        this.coldAdmission = new ColdSearchAdmission(maxColdInFlight);
     }
 
     record Hit(SearchItem item, Word word, CharacterSummary character) {}
@@ -366,7 +375,10 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
     RankedPage ranked(CatalogSearch q, String type) {
         support.requireScope(q.releaseId());
         requireSearchProjection(q);
-        var cacheKey = cacheKey(q, type);
+        // Only narrow global ranking in the same live repeatable-read snapshot.
+        // A second visible release (even legacy) must keep cross-release deduplication.
+        CatalogSearch effective = singletonScope(q);
+        var cacheKey = cacheKey(effective, type);
         if (cacheKey != null) {
             var cached = pages.get(cacheKey);
             if (cached != null) {
@@ -375,24 +387,39 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             }
             cacheMetric("miss");
         }
-        var result = query(q, type);
+        var result = coldAdmission.execute(() -> query(effective, type));
         if (cacheKey != null) pages.put(cacheKey, result);
         return result;
     }
 
+    private static boolean repeatableRead() {
+        return TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                && Objects.equals(
+                        TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
+                        java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+    }
+
+    private CatalogSearch singletonScope(CatalogSearch q) {
+        if (q.releaseId() != null || q.topicId() != null || !repeatableRead()) return q;
+        var releases =
+                jdbc.query(
+                        """
+SELECT release_id FROM visible_catalog_levels
+WHERE (?::uuid IS NULL OR level_id=?) LIMIT 2
+""",
+                        (row, n) -> row.getObject(1, UUID.class),
+                        q.levelId(),
+                        q.levelId());
+        if (releases.size() != 1) return q;
+        return new CatalogSearch(
+                q.keyword(), q.levelId(), null, q.page(), q.size(), releases.getFirst());
+    }
+
     private ManagedSearchPageCache.Key cacheKey(CatalogSearch q, String type) {
-        // Only a read-only repeatable-read snapshot may reuse immutable sealed results.
-        // requireScope and requireSearchProjection ran in this same live snapshot.
-        if (q.releaseId() == null
-                || q.topicId() != null
-                || !org.springframework.transaction.support.TransactionSynchronizationManager
-                        .isActualTransactionActive()
-                || !org.springframework.transaction.support.TransactionSynchronizationManager
-                        .isCurrentTransactionReadOnly()
-                || !Objects.equals(
-                        org.springframework.transaction.support.TransactionSynchronizationManager
-                                .getCurrentTransactionIsolationLevel(),
-                        java.sql.Connection.TRANSACTION_REPEATABLE_READ)) return null;
+        // requireScope and requireSearchProjection ran in this same live snapshot;
+        // singletonScope, if used, also reads current visibility in this snapshot.
+        if (q.releaseId() == null || q.topicId() != null || !repeatableRead()) return null;
         return jdbc
                 .query(
                         """

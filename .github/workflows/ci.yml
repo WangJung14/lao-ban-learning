@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import', 'feature/offline-content-package', 'docs/task09-pedagogical-foundation']
+    branches: [develop, main, 'chore/sprint-0-foundation', 'feature/sprint-1-dictionary', 'feature/hybrid-audio-import', 'feature/offline-content-package', 'docs/task09-pedagogical-foundation', 'feature/task09-r4-performance']
 permissions:
   contents: read
 concurrency:

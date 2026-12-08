@@ -47,8 +47,11 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             ObjectMapper json,
             org.springframework.beans.factory.ObjectProvider<ElasticsearchRankedSearch>
                     elasticsearch,
-            org.springframework.transaction.PlatformTransactionManager manager) {
-        this(jdbc, json, elasticsearch.getIfAvailable(), manager);
+            org.springframework.transaction.PlatformTransactionManager manager,
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.max-cold-in-flight:0}")
+                    int maxColdInFlight) {
+        this(jdbc, json, elasticsearch.getIfAvailable(), manager, maxColdInFlight);
     }
 
     public JdbcDictionaryRepository(JdbcTemplate jdbc, ObjectMapper json) {
@@ -57,17 +60,18 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
-        this(jdbc, json, elasticsearch, null);
+        this(jdbc, json, elasticsearch, null, 0);
     }
 
     private JdbcDictionaryRepository(
             JdbcTemplate jdbc,
             ObjectMapper json,
             ElasticsearchRankedSearch elasticsearch,
-            org.springframework.transaction.PlatformTransactionManager manager) {
+            org.springframework.transaction.PlatformTransactionManager manager,
+            int maxColdInFlight) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
-        this.search = new JdbcRankedSearch(jdbc, support);
+        this.search = new JdbcRankedSearch(jdbc, support, maxColdInFlight);
         this.elasticsearch = elasticsearch;
         this.sqlTransaction =
                 manager == null

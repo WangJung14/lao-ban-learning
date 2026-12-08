@@ -45,6 +45,9 @@ media:
     interval-ms: ${MEDIA_CLEANUP_INTERVAL_MS:60000}
 
 search:
+  sql:
+    # Opt-in until cold/mixed workload policy and 503 budget are approved.
+    max-cold-in-flight: ${SEARCH_SQL_MAX_COLD_IN_FLIGHT:0}
   index:
     worker:
       enabled: ${SEARCH_INDEX_WORKER_ENABLED:false}

@@ -250,6 +250,7 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
             assertCompleteRankingOracle(catalog);
             assertEligibleScopeAndPlan(jdbc, source, catalog);
             verifyManagedPageCache(jdbc, source, catalog);
+            verifySingletonGlobalCache(jdbc, source, catalog);
 
             // Text rights change is live authorization; immutable keys do not grant access.
             rights(jdbc, RELEASE_A, "RESTRICTED");
@@ -335,6 +336,43 @@ VALUES (?,2,'WORD',?,1,999,'VI','tampered')
                     .isEqualTo(catalog.search(global, "ALL"));
             assertThat(hit.count()).isEqualTo(3.0);
         } finally {
+            io.micrometer.core.instrument.Metrics.removeRegistry(registry);
+            registry.close();
+        }
+    }
+
+    private static void verifySingletonGlobalCache(
+            JdbcTemplate jdbc, DriverManagerDataSource source, JdbcDictionaryRepository catalog) {
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(
+                org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        io.micrometer.core.instrument.Metrics.addRegistry(registry);
+        try {
+            var hit = registry.counter("laoban.dictionary.sql.page_cache", "outcome", "hit");
+            var global = new CatalogSearch("fixture tie", null, null, 0, 2);
+            var explicit = new CatalogSearch("fixture tie", null, null, 0, 2, RELEASE_A);
+            var multi = catalog.search(global, "ALL");
+            rights(jdbc, RELEASE_B, "RESTRICTED");
+            var expected = catalog.search(explicit, "ALL");
+            assertThat(cachedSearch(tx, catalog, global, "ALL")).isEqualTo(expected);
+            double firstHits = hit.count();
+            assertThat(cachedSearch(tx, catalog, global, "ALL")).isEqualTo(expected);
+            assertThat(hit.count()).isEqualTo(firstHits + 1);
+            assertThat(cachedSearch(tx, catalog, explicit, "ALL")).isEqualTo(expected);
+            assertThat(hit.count()).isEqualTo(firstHits + 2);
+            rights(jdbc, RELEASE_B, "CLEARED");
+            assertThat(cachedSearch(tx, catalog, global, "ALL")).isEqualTo(multi);
+            assertThat(hit.count()).isEqualTo(firstHits + 2);
+            rights(jdbc, RELEASE_A, "RESTRICTED");
+            assertThat(cachedSearch(tx, catalog, global, "ALL"))
+                    .isEqualTo(catalog.search(global, "ALL"));
+            rights(jdbc, RELEASE_B, "RESTRICTED");
+            assertThat(cachedSearch(tx, catalog, global, "ALL").totalElements()).isZero();
+        } finally {
+            rights(jdbc, RELEASE_A, "CLEARED");
+            rights(jdbc, RELEASE_B, "CLEARED");
             io.micrometer.core.instrument.Metrics.removeRegistry(registry);
             registry.close();
         }
