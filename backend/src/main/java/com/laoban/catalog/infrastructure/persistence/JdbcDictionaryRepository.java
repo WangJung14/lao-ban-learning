@@ -102,7 +102,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
     }
 
     private JdbcRankedSearch.RankedPage sqlRanked(CatalogSearch q, String type) {
-        return search.withEarlyAdmission(q, type, reserved -> sql(() -> search.ranked(q, type, reserved)));
+        return search.withEarlyAdmission(
+                q, type, reserved -> sql(() -> search.ranked(q, type, reserved)));
     }
 
     JdbcRankedSearch.RankedPage ranked(CatalogSearch q, String type) {

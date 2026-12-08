@@ -29,7 +29,10 @@ class EarlySqlAdmissionTest {
                                                                             global,
                                                                             "ALL",
                                                                             ignored -> {
-                                                                                throw new AssertionError("Transaction must not start");
+                                                                                throw new AssertionError(
+                                                                                        "Transaction"
+                                                                                            + " must"
+                                                                                            + " not start");
                                                                             }))
                                                     .isInstanceOf(CatalogException.class);
                                             throw new IllegalStateException("Transaction failed");
@@ -45,7 +48,13 @@ class EarlySqlAdmissionTest {
         var topic = new CatalogSearch("common", null, UUID.randomUUID(), 0, 20);
         assertThat(search.withEarlyAdmission(scoped, "ALL", reserved -> reserved)).isFalse();
         assertThat(search.withEarlyAdmission(topic, "ALL", reserved -> reserved)).isFalse();
-        assertThat(new JdbcRankedSearch(null, null, 0, true).withEarlyAdmission(global, "ALL", reserved -> reserved)).isFalse();
-        assertThat(new JdbcRankedSearch(null, null, 1, false).withEarlyAdmission(global, "ALL", reserved -> reserved)).isFalse();
+        assertThat(
+                        new JdbcRankedSearch(null, null, 0, true)
+                                .withEarlyAdmission(global, "ALL", reserved -> reserved))
+                .isFalse();
+        assertThat(
+                        new JdbcRankedSearch(null, null, 1, false)
+                                .withEarlyAdmission(global, "ALL", reserved -> reserved))
+                .isFalse();
     }
 }

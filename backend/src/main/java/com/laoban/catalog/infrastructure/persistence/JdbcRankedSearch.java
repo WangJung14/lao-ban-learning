@@ -410,7 +410,10 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         }
         // A stale scheduling hint still requires a real permit on a cache miss.
         // An early reservation is held across the transaction, not acquired twice.
-        var result = reserved ? query(effective, type) : coldAdmission.execute(() -> query(effective, type));
+        var result =
+                reserved
+                        ? query(effective, type)
+                        : coldAdmission.execute(() -> query(effective, type));
         if (cacheKey != null) pages.put(cacheKey, result);
         return result;
     }
