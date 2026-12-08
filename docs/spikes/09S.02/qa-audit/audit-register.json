@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "auditedDesignHead": "e69deeeae5e5b125c1d34fcefa5b6ace54e6a96f",
+  "auditedIntegrationHead": "5f6b862aa961df7717cbb3747ba3cda89970f56f",
+  "auditRole": "author technical self-audit, independent reviewer pending",
+  "verdict": "HOLD",
+  "findings": [
+    {
+      "id": "QA09-01",
+      "severity": "HIGH",
+      "status": "REPRO_CANDIDATE",
+      "gate": "G-SECURITY",
+      "summary": "Approved 3-day pilot ceiling not enforced at CF05 authorize boundary or leaseEnd helper",
+      "acceptance": "Signed grant >3 days denied; explicit configured max at issuer and client, bound by rights/session/descriptor; 3-day edge test; actual native and independent review separately"
+    },
+    {
+      "id": "QA09-02",
+      "severity": "HIGH",
+      "status": "REPRO_CANDIDATE",
+      "gate": "G-RESOURCE",
+      "summary": "CF05 authorization does not enforce combined expanded cap; D1 distributor does, registry boolean assumes prior validation",
+      "acceptance": "Bind verified artifact pair and combined bytes to protected registry/authorization; deny oversized pair even if caller says verified; 32MiB exact and +1 tests"
+    },
+    {
+      "id": "QA09-03",
+      "severity": "MEDIUM",
+      "status": "REPRO_CANDIDATE",
+      "gate": "D1",
+      "summary": "RightsReceipt accepts restricted offlineAllowed=true",
+      "acceptance": "Receipt mirrors request invariant; response shape and semantic tests"
+    },
+    {
+      "id": "QA09-04",
+      "severity": "MEDIUM",
+      "status": "REPRO_CANDIDATE",
+      "gate": "D1",
+      "summary": "Approved review projection accepts null evidence",
+      "acceptance": "Approved/rejected states carry current decision; pending/stale policy explicit, exact subject membership and digest validated"
+    },
+    {
+      "id": "QA09-05",
+      "severity": "MEDIUM",
+      "status": "REPRO_CANDIDATE",
+      "gate": "D1",
+      "summary": "Validation diagnostics total/truncation consistency not enforced by schema",
+      "acceptance": "Report semantic checker verifies total >= returned, truncated iff total > returned, bounded list; no publishable digest on invalid"
+    },
+    {
+      "id": "QA09-06",
+      "severity": "HIGH",
+      "status": "OPEN_DESIGN",
+      "gate": "D1",
+      "summary": "Review validation and rights digest formula differs between manifest, DB fence and new API",
+      "acceptance": "One versioned canonical specification with report vs approval distinction, actual persisted decision/asset pins; cross-runtime vectors including stale/renewal"
+    },
+    {
+      "id": "QA09-07",
+      "severity": "HIGH",
+      "status": "OPEN_DESIGN",
+      "gate": "D1",
+      "summary": "Existing writer exceptions and real item ledger missing; publication fixture stores aggregate synthetic pins only",
+      "acceptance": "Review complete writer/FK/trigger lock graph and explicit duty policy; exact actual ledger binding verified before final approval"
+    },
+    {
+      "id": "QA09-08",
+      "severity": "HIGH",
+      "status": "BLOCKED_EVIDENCE",
+      "gate": "G-INTEGRATION",
+      "summary": "Design branch diverges from integration by three R07.18 commits; actual integrated build, local HSK1 and independent QA missing",
+      "acceptance": "Authorized reconciliation with exact-head combined regression; actual HSK1 and independent QA"
+    },
+    {
+      "id": "QA09-09",
+      "severity": "MEDIUM",
+      "status": "VERIFIED_ARTIFACT",
+      "gate": "G-INTEGRATION",
+      "summary": "PG globalSearch P95 exceeds 200ms at 10k/50k, 20 workers; comparison baseline not ES warm gate",
+      "acceptance": "Retain evidence; define fallback/load shedding and cold/mixed/outage SLO; do not retune successful ES blindly"
+    },
+    {
+      "id": "QA09-10",
+      "severity": "HIGH",
+      "status": "BLOCKED_EVIDENCE",
+      "gate": "G-QUIZ",
+      "summary": "Actual language review and source/distribution rights missing",
+      "acceptance": "Review 407 inventory, 14 Erhua, 21 NFC and meaning/pinyin collision sets; reviewed sense/options/learned policy and rights provenance"
+    },
+    {
+      "id": "QA09-11",
+      "severity": "HIGH",
+      "status": "BLOCKED_EVIDENCE",
+      "gate": "G-RECOVERY",
+      "summary": "Encrypted backup approved but full history format, key/recovery policy and real restore absent",
+      "acceptance": "Reviewed bounded owner-bound encrypted format, KDF/key lifecycle, atomic restore tests and isolated actual DB/media restore; native UAT later only by approved gate disposition"
+    },
+    {
+      "id": "QA09-12",
+      "severity": "HIGH",
+      "status": "OPEN_DESIGN",
+      "gate": "G-SECURITY",
+      "summary": "Native device registration/issuer/time anchor key lifecycle and nonce persistence not implemented",
+      "acceptance": "Explicit enrollment and role/session binding, signed time trust rotation/replay, native feasibility/actual device evidence, independent review"
+    }
+  ],
+  "independentReviewer": null,
+  "gateTransitionAuthorized": false
+}
