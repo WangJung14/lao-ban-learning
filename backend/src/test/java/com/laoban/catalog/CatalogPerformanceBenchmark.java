@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
@@ -56,6 +57,7 @@ import javax.sql.DataSource;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"identity.enabled=true", "server.address=127.0.0.1"})
 @ActiveProfiles("prod")
+@Import(RequestSqlProbeConfiguration.class)
 class CatalogPerformanceBenchmark {
     @Container
     static final PostgreSQLContainer<?> db =
@@ -77,6 +79,7 @@ class CatalogPerformanceBenchmark {
         registry.add("search.index.worker.enabled", () -> false);
         registry.add("search.sql.max-cold-in-flight", () -> Integer.getInteger("r4.coldLimit", 0));
         registry.add("search.sql.early-admission", () -> Boolean.getBoolean("r4.earlyAdmission"));
+        registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
                 () -> Integer.getInteger("r07.poolSize", 5));
@@ -90,6 +93,7 @@ class CatalogPerformanceBenchmark {
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
     @Autowired MeterRegistry meters;
+    @Autowired(required = false) RequestSqlProbe sqlProbe;
     @LocalServerPort int port;
 
     private final UUID actor = UUID.randomUUID();
@@ -389,7 +393,67 @@ class CatalogPerformanceBenchmark {
     }
 
     /** Same database, fixture, HTTP server, pool, container budget and runner for both modes. */
-    private record MixedSample(String kind, int page, int status, long nanos, byte[] body) {}
+    private record MixedSample(
+            String kind, int page, int status, long nanos, byte[] body,
+            RequestSqlProbe.Counts sql) {}
+
+    private record MeasuredResponse(HttpResponse<byte[]> response, RequestSqlProbe.Counts sql) {}
+
+    private MeasuredResponse sendMeasured(HttpClient client, String path) throws Exception {
+        var ticket = sqlProbe.register();
+        try {
+            var response =
+                    client.send(
+                            HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                                    .header(RequestSqlProbe.HEADER, ticket.token())
+                                    .timeout(Duration.ofSeconds(10))
+                                    .GET()
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofByteArray());
+            return new MeasuredResponse(response, sqlProbe.await(ticket));
+        } finally {
+            sqlProbe.discard(ticket);
+        }
+    }
+
+    private Map<String, Object> sqlSummary(List<RequestSqlProbe.Counts> counts, int reference) {
+        assertThat(counts).isNotEmpty();
+        var executions = counts.stream().map(RequestSqlProbe.Counts::executions).sorted().toList();
+        var selects = counts.stream().map(RequestSqlProbe.Counts::selectCalls).sorted().toList();
+        long above = selects.stream().filter(n -> n > reference).count();
+        return Map.of(
+                "requests", counts.size(),
+                "maxExecutions", executions.getLast(),
+                "maxSelectCalls", selects.getLast(),
+                "p95SelectCalls", selects.get((int) Math.ceil(selects.size() * .95) - 1),
+                "selectReference", reference,
+                "aboveReference", above,
+                "referenceVerdict", above == 0 ? "WITHIN_REFERENCE" : "OVER_REFERENCE",
+                "batchExecutions", counts.stream().mapToLong(RequestSqlProbe.Counts::batchExecutions).sum());
+    }
+
+    private Map<String, Object> measureSqlControls(
+            HttpClient client, Fixture fixture, String global) throws Exception {
+        String scope = "releaseId=" + release + "&size=20";
+        var scenarios =
+                List.of(
+                        new Scenario("global", global, 5, 0),
+                        new Scenario("selective", "/api/v1/search?keyword=needleunique&" + scope, 5, 0),
+                        new Scenario("broad", "/api/v1/search?keyword=common&" + scope, 5, 0),
+                        new Scenario("missing", "/api/v1/search?keyword=absenttokenxyz&" + scope, 5, 0),
+                        new Scenario("browse", "/api/v1/words?" + scope, 5, 0),
+                        new Scenario("wordsBroad", "/api/v1/words?keyword=common&" + scope, 5, 0),
+                        new Scenario("wordDetail", "/api/v1/words/" + fixture.word() + "?" + scope, 8, 0),
+                        new Scenario("characterDetail", "/api/v1/characters/" + fixture.character() + "?" + scope, 8, 0),
+                        new Scenario("reverse", "/api/v1/characters/" + fixture.character() + "/words?" + scope, 5, 0));
+        var result = new LinkedHashMap<String, Object>();
+        for (var scenario : scenarios) {
+            var response = sendMeasured(client, scenario.path());
+            assertThat(response.response().statusCode()).isEqualTo(200);
+            result.put(scenario.name(), sqlSummary(List.of(response.sql()), scenario.sqlBudget()));
+        }
+        return result;
+    }
 
     private void measureR4Mixed(int words, HikariDataSource pool, Fixture fixture)
             throws Exception {
@@ -422,6 +486,9 @@ class CatalogPerformanceBenchmark {
         report.put(
                 "scope", "synthetic singleton release; cache-cold pages during missing ES index");
         report.put("perRequestMaxSql", "NOT_MEASURED");
+        report.put("sqlMeasurement", "synchronous JDBC execute attempts; batch is one invocation");
+        report.put("sqlReferencePolicy", "historical mean SELECT budgets used as diagnostic max references only");
+        assertThat(sqlProbe).isNotNull();
         report.put("accepted", false);
         try {
             assertThat(
@@ -435,11 +502,17 @@ class CatalogPerformanceBenchmark {
                             UUID.class,
                             words);
             long coldStarted = System.nanoTime();
-            var cold = send(client, global);
+            var coldMeasured = sendMeasured(client, global);
+            var cold = coldMeasured.response();
+            report.put("firstColdSql", coldMeasured.sql());
+            assertThat(coldMeasured.sql().executions()).isPositive();
             report.put("firstColdPageMs", (System.nanoTime() - coldStarted) / 1e6);
             assertThat(cold.statusCode()).isEqualTo(200);
             assertMixedPage(json.readTree(cold.body()), orderedIds, 0, words);
-            var detailExpected = send(client, detail);
+            var detailMeasured = sendMeasured(client, detail);
+            var detailExpected = detailMeasured.response();
+            report.put("firstDetailSql", detailMeasured.sql());
+            assertThat(detailMeasured.sql().executions()).isPositive();
             assertThat(detailExpected.statusCode()).isEqualTo(200);
             var worker =
                     new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
@@ -456,13 +529,17 @@ class CatalogPerformanceBenchmark {
                             String.class,
                             release);
             long esBefore = route("es_success");
-            var accelerated = send(client, global);
+            var acceleratedMeasured = sendMeasured(client, global);
+            var accelerated = acceleratedMeasured.response();
+            report.put("acceleratedSql", acceleratedMeasured.sql());
             assertThat(accelerated.statusCode()).isEqualTo(200);
             assertThat(json.readTree(accelerated.body())).isEqualTo(json.readTree(cold.body()));
             assertThat(route("es_success") - esBefore).isEqualTo(1);
             assertThat(index).matches("laoban-dict-v1-" + release + "-[0-9a-f-]{36}");
             esRequest(client, "DELETE", "/" + index);
-            var fallback = send(client, global);
+            var fallbackMeasured = sendMeasured(client, global);
+            var fallback = fallbackMeasured.response();
+            report.put("fallbackSql", fallbackMeasured.sql());
             assertThat(fallback.statusCode()).isEqualTo(200);
             assertThat(json.readTree(fallback.body())).isEqualTo(json.readTree(cold.body()));
             assertThat(
@@ -503,13 +580,15 @@ class CatalogPerformanceBenchmark {
                                             ready.countDown();
                                             go.await();
                                             long start = System.nanoTime();
-                                            var response = send(client, request);
+                                            var measured = sendMeasured(client, request);
+                                            var response = measured.response();
                                             return new MixedSample(
                                                     kind,
                                                     page,
                                                     response.statusCode(),
                                                     System.nanoTime() - start,
-                                                    response.body());
+                                                    response.body(),
+                                                    measured.sql());
                                         }));
                     }
                     try {
@@ -566,6 +645,25 @@ class CatalogPerformanceBenchmark {
             }
             report.put("groups", groups);
             assertThat(samples).hasSize(waves * 20);
+            var sqlGroups = new LinkedHashMap<String, Object>();
+            for (String kind : List.of("cold", "warm", "detail")) {
+                for (int status : List.of(200, 503)) {
+                    var counts = samples.stream()
+                            .filter(x -> x.kind().equals(kind) && x.status() == status)
+                            .map(MixedSample::sql)
+                            .toList();
+                    if (!counts.isEmpty()) {
+                        sqlGroups.put(kind + "-" + status, sqlSummary(counts, kind.equals("detail") ? 8 : 5));
+                    }
+                }
+            }
+            report.put("requestSqlGroups", sqlGroups);
+            report.put("requestSqlSamples", samples.stream()
+                    .map(x -> Map.of("kind", x.kind(), "page", x.page(), "status", x.status(), "sql", x.sql()))
+                    .toList());
+            report.put("perRequestMaxSql", samples.stream().mapToLong(x -> x.sql().executions()).max().orElseThrow());
+            report.put("perRequestMaxSelect", samples.stream().mapToLong(x -> x.sql().selectCalls()).max().orElseThrow());
+            assertThat(sqlProbe.pendingCount()).isZero();
             for (var sample : samples) {
                 var body = json.readTree(sample.body());
                 if (sample.kind().equals("detail")) {
@@ -585,11 +683,15 @@ class CatalogPerformanceBenchmark {
                     .isEqualTo((double) rejected);
             worker.poll();
             esBefore = route("es_success");
-            var recovered = send(client, global);
+            var recoveredMeasured = sendMeasured(client, global);
+            var recovered = recoveredMeasured.response();
+            report.put("recoveredSql", recoveredMeasured.sql());
             assertThat(recovered.statusCode()).isEqualTo(200);
             assertMixedPage(json.readTree(recovered.body()), orderedIds, 0, words);
             assertThat(route("es_success") - esBefore).isEqualTo(1);
             report.put("recoveryVerified", true);
+            report.put("sqlControls", measureSqlControls(client, fixture, global));
+            assertThat(sqlProbe.pendingCount()).isZero();
             report.put("accepted", true);
         } finally {
             json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
