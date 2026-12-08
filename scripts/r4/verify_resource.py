@@ -32,6 +32,8 @@ def verify(
     capacity=False,
     fault=None,
     work_mem_mib=0,
+    exists_guard=None,
+    extended_stats=False,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
@@ -71,6 +73,35 @@ def verify(
         }
         require(all(value >= 0 for value in throttle.values()), "CPU counter reset")
         require(throttle["usage_usec"] > 0, "no DB CPU usage")
+    if exists_guard is not None:
+        require(fault is not None and work_mem_mib == 0, "wrong cardinality scope")
+        require(report["cardinalityExperiment"] is True, "missing experiment")
+        require(report["scopedExistsGuard"] is exists_guard, "wrong guard")
+        require(report["extendedStats"] is extended_stats, "wrong stats mode")
+        require(
+            (report["existsGuardCalls"] > 0) == exists_guard,
+            "guard was not exercised as configured",
+        )
+        stats = report["statisticsEvidence"]
+        require(
+            {row["column_name"] for row in stats["columns"]}
+            == {"grams", "key_value", "channel", "release_id"},
+            "missing column statistics evidence",
+        )
+        if extended_stats:
+            require(
+                all(row["target"] == 1000 for row in stats["columns"]),
+                "wrong statistics target",
+            )
+            require(len(stats["extended"]) == 1, "missing extended statistics")
+        else:
+            require(not stats["extended"], "unexpected extended statistics")
+        require(report["pairedGuardParityCases"] == 45, "incomplete guard parity")
+        require(
+            set(report["pairedGuardPlans"])
+            == {"equality-first", "equality-deep", "exists-first", "exists-deep"},
+            "missing paired guard plans",
+        )
     require(report["poolSize"] == pool, "wrong pool")
     require(report["coldLimit"] == cold_limit, "wrong admission limit")
     if capacity:
@@ -191,6 +222,15 @@ def verify(
             sqlHotspots=report["sqlHotspots"],
             fallbackPlans=report["fallbackPlans"],
         )
+    if exists_guard is not None:
+        result.update(
+            scopedExistsGuard=exists_guard,
+            extendedStats=extended_stats,
+            existsGuardCalls=report["existsGuardCalls"],
+            statisticsEvidence=report["statisticsEvidence"],
+            pairedGuardParityCases=report["pairedGuardParityCases"],
+            pairedGuardPlans=report["pairedGuardPlans"],
+        )
     return result
 
 
@@ -206,6 +246,8 @@ def main():
     parser.add_argument("--capacity", action="store_true")
     parser.add_argument("--fault", choices=["missing", "transport", "slow"])
     parser.add_argument("--work-mem-mib", type=int, choices=[0, 8, 16], default=0)
+    parser.add_argument("--exists-guard", choices=["true", "false"])
+    parser.add_argument("--extended-stats", action="store_true")
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -232,6 +274,8 @@ def main():
             args.capacity,
             args.fault,
             args.work_mem_mib,
+            None if args.exists_guard is None else args.exists_guard == "true",
+            args.extended_stats,
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
