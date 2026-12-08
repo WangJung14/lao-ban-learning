@@ -34,6 +34,7 @@ def verify(
     work_mem_mib=0,
     exists_guard=None,
     extended_stats=False,
+    page_window=None,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
@@ -102,6 +103,23 @@ def verify(
             == {"equality-first", "equality-deep", "exists-first", "exists-deep"},
             "missing paired guard plans",
         )
+    if page_window is not None:
+        require(fault is not None and exists_guard is None, "wrong window scope")
+        require(work_mem_mib == 0, "window memory control")
+        require(report["windowExperiment"] is True, "missing window experiment")
+        require(report["pageWindowEnabled"] is page_window, "wrong window mode")
+        require(report["windowBoundaryCases"] == 9, "incomplete boundary parity")
+        require(report["rankingCalls"] > 0, "missing ranking calls")
+        if page_window:
+            require(report["windowHits"] > 0, "window cache not exercised")
+            require(report["windowLoads"] > 0, "window loading not exercised")
+            require(
+                report["windowLoads"] == report["rankingCalls"],
+                "window loads do not match ranking calls",
+            )
+        else:
+            require(report["windowHits"] == 0, "unexpected window hit")
+            require(report["windowLoads"] == 0, "unexpected window load")
     require(report["poolSize"] == pool, "wrong pool")
     require(report["coldLimit"] == cold_limit, "wrong admission limit")
     if capacity:
@@ -115,7 +133,8 @@ def verify(
             queue["queued"] == queue["queue_admitted"] + queue["queue_timeout"],
             "unbalanced queue",
         )
-        require(bool(queue["queued"]) == bool(wait_ms), "queue not exercised")
+        if page_window is not True or not wait_ms:
+            require(bool(queue["queued"]) == bool(wait_ms), "queue not exercised")
         require(
             report["groups"]["cold"]["p95SuccessMs"] > 0,
             "missing successful cold latency",
@@ -231,6 +250,15 @@ def verify(
             pairedGuardParityCases=report["pairedGuardParityCases"],
             pairedGuardPlans=report["pairedGuardPlans"],
         )
+    if page_window is not None:
+        result.update(
+            pageWindowEnabled=page_window,
+            windowHits=report["windowHits"],
+            windowLoads=report["windowLoads"],
+            rankingCalls=report["rankingCalls"],
+            rankingCallsPerColdSuccess=report["rankingCalls"] / cold["ok"],
+            windowBoundaryCases=report["windowBoundaryCases"],
+        )
     return result
 
 
@@ -248,6 +276,7 @@ def main():
     parser.add_argument("--work-mem-mib", type=int, choices=[0, 8, 16], default=0)
     parser.add_argument("--exists-guard", choices=["true", "false"])
     parser.add_argument("--extended-stats", action="store_true")
+    parser.add_argument("--page-window", choices=["true", "false"])
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -276,6 +305,7 @@ def main():
             args.work_mem_mib,
             None if args.exists_guard is None else args.exists_guard == "true",
             args.extended_stats,
+            None if args.page_window is None else args.page_window == "true",
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
