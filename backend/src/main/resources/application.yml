@@ -51,6 +51,7 @@ search:
     early-admission: ${SEARCH_SQL_EARLY_ADMISSION:false}
     cold-wait-ms: ${SEARCH_SQL_COLD_WAIT_MS:0}
     cold-max-waiters: ${SEARCH_SQL_COLD_MAX_WAITERS:0}
+    scoped-work-mem-mib: ${SEARCH_SQL_SCOPED_WORK_MEM_MIB:0}
   index:
     worker:
       enabled: ${SEARCH_INDEX_WORKER_ENABLED:false}
