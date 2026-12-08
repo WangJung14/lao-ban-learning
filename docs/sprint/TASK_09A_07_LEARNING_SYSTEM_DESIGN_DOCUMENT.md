@@ -1,4 +1,6 @@
 # 09A.07 — Learning System Design Document (SDD)
+
+> **2026-12-08 D1 review addendum:** [Final API/SDD reconciliation candidate](TASK_09_D1_FINAL_API_SDD_DESIGN_ACCEPTANCE.md) records approved product scope and newer contract/transaction research. Older candidate values and pending PO language are historical where superseded by the Decision Register and PO Scope Addendum. No FR/NFR priority change, gate waiver, technical sign-off or implementation authorization.
 Version 0.1 | 2026-12-06 | **DESIGN CANDIDATE — NOT APPROVED FOR IMPLEMENTATION**
 Pinned predecessor de01ff59cdc655d994c869da1807a31bbe64fe63. Integration ancestor a2c22b28cd17826fa5d71565a3f5b8c2d0386509. Docs-only design. Continuing the design task does not sign DEC09-01–14; no migration, source, API contract freeze, feature activation or develop merge authorized.
 

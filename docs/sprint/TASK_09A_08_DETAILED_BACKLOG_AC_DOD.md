@@ -1,5 +1,7 @@
 # 09A.08 — Detailed Backlog, Acceptance Criteria & Definition of Done
 
+> **2026-12-08 D1 review addendum:** [Final API/SDD reconciliation candidate](TASK_09_D1_FINAL_API_SDD_DESIGN_ACCEPTANCE.md) records approved product scope and newer contract/transaction research. Older candidate values and pending PO language are historical where superseded by the Decision Register and PO Scope Addendum. No FR/NFR priority change, gate waiver, technical sign-off or implementation authorization.
+
 > **2026-12-07 PO update:** [Approved scope addendum](TASK_09_PO_SCOPE_APPROVAL_ADDENDUM.md) records all 14 product decisions and CR09-01 phase allocation. Older pending PO labels below are historical where superseded; original FR priorities and technical gate requirements remain. DEC09-12 encrypted local backup approved; optional M1+ matching/choice cloze, M2 contextual exercises, advanced essay deferred. No runtime authorization.
 Date: 2026-12-06 | Version 0.1 | **BACKLOG CANDIDATE — DESIGN PHASE COMPLETE, PO/TECHNICAL APPROVAL PENDING**
 Lao Ban Learning — pinned SDD commit 5cd35594ec6af4fd43d8fe1111e441f7ace4ce23. Docs branch docs/task09-pedagogical-foundation. No implementation authorization, migration, CI rerun, Jira mutation, deployment or develop merge.

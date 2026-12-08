@@ -215,7 +215,7 @@
     {
       "id": "D1",
       "status": "HOLD",
-      "remaining": "Final cross-runtime schema/manifest/OpenAPI negotiation, exact review/digest binding, complete lock graph, explicit design sign-off; reflect approved CR09-01 phase boundaries and DEC09-12 encrypted-file recovery in final SDD; no unapproved API changes"
+      "remaining": "Self-contained V2 API/SDD candidate delivered; exact canonical policy/rights/validation digest mapping, real item ledger and complete cross-writer lock graph, independent technical acceptance remain. No runtime authorization."
     },
     {
       "id": "G-INTEGRATION",

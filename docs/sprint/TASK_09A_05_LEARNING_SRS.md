@@ -1,4 +1,6 @@
 # Lao Ban Learning — Learning Software Requirements Specification
+
+> **2026-12-08 D1 review addendum:** [Final API/SDD reconciliation candidate](TASK_09_D1_FINAL_API_SDD_DESIGN_ACCEPTANCE.md) records approved product scope and newer contract/transaction research. Older candidate values and pending PO language are historical where superseded by the Decision Register and PO Scope Addendum. No FR/NFR priority change, gate waiver, technical sign-off or implementation authorization.
 Version: 0.1 | Date: 2026-12-06 | Task 09A.05
 Status: **SRS DRAFT — READY FOR PO REVIEW; NOT APPROVED FOR IMPLEMENTATION**
 Baseline: Hanzi Master System Design & Requirements v0.3 (27/11/2026), SCREEN_API_MAPPING v0.1, analysis commit 1af41db7da9f4ac9a97a34c0aa82180ddd070658. Docs-only branch. Product Owner approval of 09A.06 and relevant domain decisions required before code.

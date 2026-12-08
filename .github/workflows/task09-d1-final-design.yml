@@ -1,0 +1,38 @@
+name: Task 09 D1 final design candidate
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.02/d1-final/**'
+      - '.github/workflows/task09-d1-final-design.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install jsonschema==4.25.1 openapi-spec-validator==0.7.2
+      - name: Standard OpenAPI validation and independently generated fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          node docs/spikes/09S.02/final/full-probe.mjs "$RUNNER_TEMP/full.json"
+          node docs/spikes/09S.02/d1-manifest/probe.mjs prepare "$RUNNER_TEMP/full.json" "$RUNNER_TEMP/companion"
+          python docs/spikes/09S.02/d1-manifest/schema_check.py "$RUNNER_TEMP/companion"
+          python docs/spikes/09S.02/d1-final/verify.py "$RUNNER_TEMP/full.json" "$RUNNER_TEMP/companion" | tee "$RUNNER_TEMP/design-result.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d1-design-contract
+          path: |
+            docs/spikes/09S.02/d1-final/learning-v2.openapi.json
+            docs/spikes/09S.02/d1-final/acceptance-matrix.json
+            ${{ runner.temp }}/design-result.json
