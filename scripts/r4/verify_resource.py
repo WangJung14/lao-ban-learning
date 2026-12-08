@@ -20,7 +20,9 @@ def counters(value):
     return {key: int(number) for key, number in map(str.split, value.splitlines())}
 
 
-def verify(report, es, sha, profile, pool, early, cold_limit=2, wait_ms=0, capacity=False):
+def verify(
+    report, es, sha, profile, pool, early, cold_limit=2, wait_ms=0, capacity=False
+):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
     require(report["accepted"] is True, "benchmark correctness failed")
