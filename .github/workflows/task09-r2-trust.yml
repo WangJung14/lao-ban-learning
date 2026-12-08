@@ -1,0 +1,26 @@
+name: Task 09 R2 device and time trust research
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09R.05/r2/**'
+      - '.github/workflows/task09-r2-trust.yml'
+permissions:
+  contents: read
+jobs:
+  trust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          node docs/spikes/09R.05/r2/verify.mjs | tee "$RUNNER_TEMP/trust.json"
+          node docs/spikes/09R.05/cf05/verify.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-trust-evidence
+          path: ${{ runner.temp }}/trust.json

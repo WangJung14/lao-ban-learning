@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lao Ban Learning — V2 design acceptance candidate",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "description": "Design-only. No registered routes. V2 learning namespace only; existing Catalog, Identity and Offline v1 unchanged. D0/D1/G-INTEGRATION HOLD. Technical and independent approval required."
   },
   "security": [
@@ -1935,7 +1935,7 @@
     "/api/v2/auth/offline-challenges": {
       "post": {
         "operationId": "createOfflineChallenge",
-        "description": "Bind public SPKI P256 to install and live owner/session/descriptor/policy. Native trust and enrollment/key lifecycle remain blocked.",
+        "description": "Bind public SPKI P256 to install and live owner/session/descriptor/policy. Native trust and enrollment/key lifecycle remain blocked. Requires registered exact device and verified hardware trust; supplied SPKI must match registration; no implicit enrollment.",
         "x-required-duty": "AUTHENTICATED_LEARNER",
         "x-implementation-status": "HOLD",
         "security": [
@@ -2183,7 +2183,7 @@
     "/api/v2/auth/offline-time-anchors": {
       "post": {
         "operationId": "getOfflineTimeAnchor",
-        "description": "Online signed nonce response for exact owner/install/grant; no offline renewal. CF05 research format; key distribution and replay policy HOLD.",
+        "description": "Candidate signed V2 time payload with purpose-separated key ID, owner/session family/install/device/grant/nonce, server time and expiry. One-time pending request and anchor persisted atomically; no native or issuer runtime proof.",
         "x-required-duty": "AUTHENTICATED_LEARNER",
         "x-implementation-status": "HOLD",
         "security": [
@@ -2217,6 +2217,254 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TimeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/auth/device-enrollment-challenges": {
+      "post": {
+        "operationId": "createDeviceEnrollmentChallenge",
+        "description": "Authenticated owner/session, canonical P256 SPKI and nonce, no private key. Possession proof alone not hardware attestation.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRequest"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Candidate response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentChallenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/auth/device-enrollments": {
+      "post": {
+        "operationId": "completeDeviceEnrollment",
+        "description": "One-time proof and immutable install binding, no silent replacement or cross-owner transfer. Hardware assurance must be independently verified before offline issuance.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentComplete"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Candidate response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentReceipt"
                 }
               }
             }
@@ -5863,6 +6111,30 @@
           },
           "serverAt": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "schemaVersion": {
+            "const": 2
+          },
+          "issuer": {
+            "const": "laoban-test"
+          },
+          "audience": {
+            "const": "laoban-mobile-test"
+          },
+          "environment": {
+            "const": "test"
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "sessionFamilyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
           }
         },
         "required": [
@@ -5871,7 +6143,15 @@
           "installId",
           "grantDigest",
           "requestNonce",
-          "serverAt"
+          "serverAt",
+          "schemaVersion",
+          "issuer",
+          "audience",
+          "environment",
+          "keyId",
+          "sessionFamilyId",
+          "deviceKeyThumbprint",
+          "expiresAt"
         ],
         "additionalProperties": false
       },
@@ -6558,6 +6838,126 @@
           }
         ],
         "description": "PENDING/STALE expose no current decision; historical evidence is not current. APPROVED/REJECTED require server-bound decision evidence."
+      },
+      "EnrollmentRequest": {
+        "type": "object",
+        "properties": {
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "devicePublicKeySpkiBase64url": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "installId",
+          "deviceKeyThumbprint",
+          "devicePublicKeySpkiBase64url"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentChallenge": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "const": "DEVICE_ENROLLMENT"
+          },
+          "challengeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "nonce": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "sessionFamilyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "issuedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "purpose",
+          "challengeId",
+          "nonce",
+          "ownerId",
+          "sessionFamilyId",
+          "installId",
+          "deviceKeyThumbprint",
+          "issuedAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentComplete": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "proof": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 107
+          },
+          "devicePublicKeySpkiBase64url": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "challengeId",
+          "proof",
+          "devicePublicKeySpkiBase64url"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentReceipt": {
+        "type": "object",
+        "properties": {
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "epoch": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "assurance": {
+            "enum": [
+              "POSSESSION_ONLY",
+              "VERIFIED_HARDWARE"
+            ]
+          }
+        },
+        "required": [
+          "installId",
+          "deviceKeyThumbprint",
+          "epoch",
+          "assurance"
+        ],
+        "additionalProperties": false
       }
     }
   }

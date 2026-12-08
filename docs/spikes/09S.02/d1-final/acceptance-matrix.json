@@ -201,6 +201,20 @@
       "operationId": "getOfflineTimeAnchor",
       "duty": "AUTHENTICATED_LEARNER",
       "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/auth/device-enrollment-challenges",
+      "method": "post",
+      "operationId": "createDeviceEnrollmentChallenge",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/auth/device-enrollments",
+      "method": "post",
+      "operationId": "completeDeviceEnrollment",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
     }
   ]
 }

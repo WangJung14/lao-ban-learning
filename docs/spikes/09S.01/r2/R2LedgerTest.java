@@ -45,6 +45,10 @@ class R2LedgerTest {
   j.execute("CREATE TABLE "+S+"publication(draft_id uuid PRIMARY KEY REFERENCES "+S+"draft(id),actor uuid REFERENCES identity_users(id),request_id uuid NOT NULL,report_digest text NOT NULL,approval_digest text NOT NULL,rights_digest text NOT NULL,review_digest text NOT NULL)");
   j.execute("CREATE TABLE "+S+"audit(draft_id uuid PRIMARY KEY REFERENCES "+S+"publication(draft_id))");
   j.execute("CREATE TABLE "+S+"outbox(draft_id uuid PRIMARY KEY REFERENCES "+S+"publication(draft_id))");
+  j.execute("CREATE TABLE "+S+"device(install_id uuid PRIMARY KEY,owner_id uuid NOT NULL REFERENCES identity_users(id),thumbprint text UNIQUE NOT NULL,epoch bigint NOT NULL CHECK(epoch>0),revoked boolean NOT NULL DEFAULT false)");
+  j.execute("CREATE TABLE "+S+"nonce(id uuid PRIMARY KEY,owner_id uuid NOT NULL REFERENCES identity_users(id),session_id uuid NOT NULL REFERENCES identity_sessions(id),install_id uuid NOT NULL REFERENCES "+S+"device(install_id),epoch bigint NOT NULL,purpose text NOT NULL CHECK(purpose IN ('ENTITLEMENT','TIME_ANCHOR')),digest text NOT NULL,expires_at timestamptz NOT NULL,consumed boolean NOT NULL DEFAULT false)");
+  j.execute("CREATE TABLE "+S+"issued(nonce_id uuid PRIMARY KEY REFERENCES "+S+"nonce(id),digest text NOT NULL)");
+
   j.execute("""
     CREATE FUNCTION r2_research.immutable() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'append-only ledger'; END $$;
@@ -79,7 +83,7 @@ class R2LedgerTest {
   return "OK";
  }
  static String reviewSet(Connection c)throws Exception{
-  if(!yes(one(c,"SELECT status='ACTIVE' AND role='ADMIN' FROM identity_users WHERE id=?",reviewer)))return null;
+  if(!yes(one(c,"SELECT status='ACTIVE' AND role='ADMIN' FROM identity_users WHERE id=?",reviewer))||!yes(one(c,"SELECT EXISTS(SELECT 1 FROM "+S+"duty WHERE draft_id=? AND actor=? AND duty='REVIEWER')",draft,reviewer)))return null;
   long version=((Number)one(c,"SELECT version FROM "+S+"draft WHERE id=?",draft)).longValue();
   if(version!=binding.path("draftVersion").asLong())return null;
   var receipts=new ArrayList<Map<String,String>>();
@@ -89,7 +93,7 @@ class R2LedgerTest {
    WHERE i.draft_id=? ORDER BY i.subject
    """,draft);var rs=p.executeQuery()){
    while(rs.next()){
-    if(rs.getString("record")==null||!reviewer.equals(rs.getObject("reviewer"))||!yes(one(c,"SELECT EXISTS(SELECT 1 FROM "+S+"duty WHERE draft_id=? AND actor=? AND duty='REVIEWER')",draft,reviewer)))return null;
+    if(rs.getString("record")==null||!reviewer.equals(rs.getObject("reviewer")) )return null;
     JsonNode record=M.readTree(rs.getString("record")),p0=record.path("payload");
     if(!"APPROVED".equals(record.path("decision").asText())||!record.path("active").asBoolean()||!reviewer.equals(uuid(record,"reviewerId"))||!rs.getObject("id").equals(uuid(record,"reviewId"))||!subject(p0).equals(rs.getString("subject"))||!hash(M.readTree(rs.getString("body"))).equals(p0.path("bodyDigest").asText()))return null;
     for(String key:List.of("draftId","draftVersion","dependency","contextDigest"))if(!binding.path(key).equals(p0.path(key)))return null;
@@ -165,5 +169,55 @@ class R2LedgerTest {
  @Test void revokedSessionAndReviewerDemotion()throws Exception{
   try(Connection c=connection()){update(c,"UPDATE identity_sessions SET revoked_at=now() WHERE id=?",publisherSession);assertEquals("SESSION",publish(c,publisher,publisherSession,u()));c.rollback();}
   try(Connection c=connection()){update(c,"UPDATE identity_users SET role='USER' WHERE id=?",reviewer);assertEquals("REVIEW_STALE",publish(c,publisher,publisherSession,u()));c.rollback();}
+ }
+ // Persistence-only fence for already verified proof, not native attestation.
+ // Actual identity session is the stable refresh-family ID on V4/V5.
+ record Device(UUID install,UUID nonce,String digest){}
+ static Device newDevice(String purpose)throws Exception{
+  UUID install=u(),nonce=u();String thumb=hash(Map.of("syntheticKey",install.toString())),digest=hash(Map.of("syntheticRequest",nonce.toString()));
+  j.update("INSERT INTO "+S+"device VALUES (?,?,?,1,false)",install,publisher,thumb);
+  j.update("INSERT INTO "+S+"nonce VALUES (?,?,?,?,1,?,?,now()+interval '5 minutes',false)",nonce,publisher,publisherSession,install,purpose,digest);
+  return new Device(install,nonce,digest);
+ }
+ static String consume(Connection c,Device d,UUID owner,UUID session,String purpose)throws SQLException{
+  lock(c,"SELECT id FROM identity_users WHERE id=? FOR SHARE",owner);
+  lock(c,"SELECT id FROM identity_sessions WHERE id=? FOR SHARE",session);
+  lock(c,"SELECT install_id FROM "+S+"device WHERE install_id=? FOR UPDATE",d.install);
+  lock(c,"SELECT id FROM "+S+"nonce WHERE id=? FOR UPDATE",d.nonce);
+  if(!yes(one(c,"SELECT status='ACTIVE' FROM identity_users WHERE id=?",owner))||!yes(one(c,"SELECT user_id=? AND revoked_at IS NULL AND access_expires_at>clock_timestamp() FROM identity_sessions WHERE id=?",owner,session)))return "AUTH";
+  int n=update(c,"""
+   UPDATE r2_research.nonce n SET consumed=true FROM r2_research.device d
+   WHERE n.id=? AND n.owner_id=? AND n.session_id=? AND n.install_id=? AND n.purpose=? AND n.digest=?
+   AND n.install_id=d.install_id AND d.owner_id=n.owner_id AND d.epoch=n.epoch AND NOT d.revoked
+   AND NOT n.consumed AND n.expires_at>clock_timestamp()
+   """,d.nonce,owner,session,d.install,purpose,d.digest);
+  if(n!=1)return "STALE";
+  update(c,"INSERT INTO "+S+"issued VALUES (?,?)",d.nonce,d.digest);
+  return "OK";
+ }
+ @Test void durableNonceSingleWinnerAndRollback()throws Exception{
+  Device d=newDevice("TIME_ANCHOR");
+  try(Connection c=connection()){assertEquals("OK",consume(c,d,publisher,publisherSession,"TIME_ANCHOR"));c.rollback();}
+  ExecutorService pool=Executors.newSingleThreadExecutor();
+  try(Connection c=connection()){
+   assertEquals("OK",consume(c,d,publisher,publisherSession,"TIME_ANCHOR"));
+   Future<String> f=pool.submit(()->{try(Connection other=connection()){String x=consume(other,d,publisher,publisherSession,"TIME_ANCHOR");other.commit();return x;}});
+   c.commit();assertEquals("STALE",f.get(10,TimeUnit.SECONDS));
+  }finally{pool.shutdownNow();}
+  assertEquals(1,count("SELECT count(*) FROM "+S+"issued WHERE nonce_id=?",d.nonce));
+ }
+ @Test void nonceOwnerPurposeEpochAndExpiry()throws Exception{
+  Device d=newDevice("ENTITLEMENT");
+  try(Connection c=connection()){
+   assertEquals("STALE",consume(c,d,editor,editorSession,"ENTITLEMENT"));
+   assertEquals("STALE",consume(c,d,publisher,publisherSession,"TIME_ANCHOR"));
+   update(c,"UPDATE "+S+"device SET epoch=2,revoked=true WHERE install_id=?",d.install);
+   assertEquals("STALE",consume(c,d,publisher,publisherSession,"ENTITLEMENT"));c.rollback();
+  }
+  try(Connection c=connection()){
+   update(c,"UPDATE "+S+"nonce SET expires_at=now()-interval '1 second' WHERE id=?",d.nonce);
+   assertEquals("STALE",consume(c,d,publisher,publisherSession,"ENTITLEMENT"));c.rollback();
+  }
+  assertEquals(0,count("SELECT count(*) FROM "+S+"issued WHERE nonce_id=?",d.nonce));
  }
 }

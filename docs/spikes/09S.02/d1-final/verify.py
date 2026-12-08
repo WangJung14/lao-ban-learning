@@ -38,7 +38,7 @@ for path, methods in api["paths"].items():
         assert op["x-required-duty"]
         assert set(re.findall(r"\{(\w+)\}",path)) == {p["name"] for p in op["parameters"] if p["in"]=="path" and p["required"]}
         if method=="post": assert op["x-max-request-bytes"]==262144
-assert len(operations)==len(set(operations))==len(matrix["operations"])==17
+assert len(operations)==len(set(operations))==len(matrix["operations"])==19
 assert {x["operationId"] for x in matrix["operations"]}==set(operations)
 assert all(x["status"]=="HOLD" and x["independentSignoff"] is None for x in matrix["gates"])
 assert len(matrix["gates"])==9 and matrix["independentReviewer"] is None
@@ -101,4 +101,7 @@ challenge={"descriptorDigest":h,"installId":u,"deviceKeyThumbprint":h,"policyVer
 check("ChallengeRequest",challenge);reject("ChallengeRequest",{**challenge,"ownerId":u})
 check("TimeRequest",{"installId":u,"grantDigest":h,"requestNonce":h})
 reject("TimeRequest",{"installId":u,"grantDigest":h,"requestNonce":h,"serverAt":0})
+enroll={"installId":u,"deviceKeyThumbprint":h,"devicePublicKeySpkiBase64url":"YWJj"}
+check("EnrollmentRequest",enroll);reject("EnrollmentRequest",{**enroll,"ownerId":u})
+reject("EnrollmentRequest",{**enroll,"privateKey":"not-allowed"})
 print(json.dumps({"status":"PASS","openapiOperations":len(operations),"schemas":len(d),"negativeShapeCases":neg,"gateCount":len(matrix["gates"]),"scope":"static candidate shape only; no registered API or independent signoff"}))
