@@ -43,6 +43,20 @@ class EarlySqlAdmissionTest {
     }
 
     @Test
+    void workMemoryRequiresBoundedEarlyAdmissionAndAllowlistedValue() {
+        assertThatThrownBy(() -> new JdbcRankedSearch(null, null, 2, true, 0, 0, 32))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JdbcRankedSearch(null, null, 2, false, 0, 0, 8))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JdbcRankedSearch(null, null, 0, true, 0, 0, 8))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JdbcRankedSearch(null, null, 5, true, 0, 0, 16))
+                .isInstanceOf(IllegalArgumentException.class);
+        new JdbcRankedSearch(null, null, 2, true, 0, 0, 8);
+        new JdbcRankedSearch(null, null, 2, true, 0, 0, 16);
+    }
+
+    @Test
     void scopedTopicAndDisabledPolicyRetainExistingAdmissionOrder() {
         var search = new JdbcRankedSearch(null, null, 1, true);
         var scoped = new CatalogSearch("common", null, null, 0, 20, UUID.randomUUID());
