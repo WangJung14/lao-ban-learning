@@ -1,7 +1,7 @@
 name: Task 09 R4 broad ranking aligned page window experiment
 on:
   push:
-    branches: [feature/task09-r4-outage-capacity]
+    branches: [feature/task09-r4-outage-capacity, feature/task09-r4-single-flight]
   workflow_dispatch:
 permissions:
   contents: read
