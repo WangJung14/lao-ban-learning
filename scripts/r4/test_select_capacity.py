@@ -57,7 +57,9 @@ class SelectionTest(unittest.TestCase):
     def test_one_bad_repeat_disqualifies_policy(self):
         self.populate()
         self.cell(2, 500, 2, 210, detail=151)
-        self.assertEqual(evaluate(self.root, "abc")["screeningCandidate"]["waitMs"], 250)
+        self.assertEqual(
+            evaluate(self.root, "abc")["screeningCandidate"]["waitMs"], 250
+        )
 
     def test_stale_or_missing_evidence_rejected(self):
         with self.assertRaisesRegex(ValueError, "missing"):
