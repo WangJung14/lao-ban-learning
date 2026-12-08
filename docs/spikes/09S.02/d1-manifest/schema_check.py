@@ -6,11 +6,12 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "final"))
-from profile_schema import schema, validator
+from profile_schema import schema, validator  # noqa: E402
 
 s = schema()
 d = s["$defs"]
-ref = lambda name: {"$ref": "#/$defs/" + name}
+def ref(name):
+    return {"$ref": "#/$defs/" + name}
 def obj(props):
     return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 def arr(item, lo, hi):

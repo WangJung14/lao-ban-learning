@@ -9,7 +9,7 @@ from pathlib import Path
 from source_audit import source, read, digest, require, nfc, EXPECTED
 REPO=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(REPO/"scripts/offline"))
-from verify_package import verify, bounded_entry, unique_json, LIMIT
+from verify_package import verify, bounded_entry, unique_json, LIMIT  # noqa: E402
 
 def uid(s):
     require(isinstance(s,str) and str(uuid.UUID(s))==s,"UUID")

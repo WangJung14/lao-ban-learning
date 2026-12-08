@@ -45,7 +45,7 @@ assert len(matrix["gates"])==9 and matrix["independentReviewer"] is None
 assert matrix["implementation"]==matrix["merge"]=="HOLD" and matrix["production"]=="DISABLED"
 # Independent compare of V2 shape to the previously tested profile roots.
 sys.path.insert(0,str(HERE.parent/"final"))
-from profile_schema import schema
+from profile_schema import schema  # noqa: E402
 old=schema()["$defs"]
 for name in ("CoreDefinitions","TrustContext","Reading","Rubric","Syllable","Occurrence","Descriptor","Grant"):
     assert json.loads(json.dumps(old[name]).replace("#/$defs/","#/components/schemas/"))==d[name],name
