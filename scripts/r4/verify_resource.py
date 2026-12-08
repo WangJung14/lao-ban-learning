@@ -20,7 +20,7 @@ def counters(value):
     return {key: int(number) for key, number in map(str.split, value.splitlines())}
 
 
-def verify(report, es, sha, profile, pool, early):
+def verify(report, es, sha, profile, pool, early, cold_limit=2, wait_ms=0, capacity=False):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
     require(report["accepted"] is True, "benchmark correctness failed")
@@ -28,7 +28,23 @@ def verify(report, es, sha, profile, pool, early):
     require(report["datasetWords"] == 50000, "wrong dataset")
     require(report["waves"] == 30, "wrong waves")
     require(report["poolSize"] == pool, "wrong pool")
-    require(report["coldLimit"] == 2, "wrong admission limit")
+    require(report["coldLimit"] == cold_limit, "wrong admission limit")
+    if capacity:
+        require(profile == "standard" and pool == 5 and early, "wrong capacity scope")
+        require(report["capacityExperiment"] is True, "wrong experiment")
+        require(report["waitMs"] == wait_ms, "wrong wait budget")
+        require(report["maxWaiters"] == (16 if wait_ms else 0), "wrong queue size")
+        queue = report["queueCounts"]
+        require(queue["queue_interrupted"] == 0, "interrupted queue")
+        require(
+            queue["queued"] == queue["queue_admitted"] + queue["queue_timeout"],
+            "unbalanced queue",
+        )
+        require(bool(queue["queued"]) == bool(wait_ms), "queue not exercised")
+        require(
+            report["groups"]["cold"]["p95SuccessMs"] > 0,
+            "missing successful cold latency",
+        )
     require(report["earlyAdmission"] is early, "wrong admission mode")
     res = report["resourceSizing"]
     require(int(res["dbMemoryLimit"]) == db_mib * MIB, "wrong DB memory cap")
@@ -89,6 +105,9 @@ def verify(report, es, sha, profile, pool, early):
         "profile": profile,
         "pool": pool,
         "early": early,
+        "coldLimit": cold_limit,
+        "waitMs": wait_ms,
+        "queueCounts": report.get("queueCounts"),
         "evidenceValid": True,
         "cold503Fraction": cold_busy,
         "dbPeakBytes": db_peak,
@@ -115,6 +134,9 @@ def main():
     parser.add_argument("--profile", choices=PROFILES, required=True)
     parser.add_argument("--pool", type=int, choices=[5, 10], required=True)
     parser.add_argument("--early", choices=["true", "false"], required=True)
+    parser.add_argument("--cold-limit", type=int, choices=[2, 3, 4], default=2)
+    parser.add_argument("--wait-ms", type=int, choices=[0, 250, 500], default=0)
+    parser.add_argument("--capacity", action="store_true")
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -130,7 +152,15 @@ def main():
             )
         }
         result = verify(
-            report, es, args.sha, args.profile, args.pool, args.early == "true"
+            report,
+            es,
+            args.sha,
+            args.profile,
+            args.pool,
+            args.early == "true",
+            args.cold_limit,
+            args.wait_ms,
+            args.capacity,
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
