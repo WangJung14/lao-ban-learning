@@ -1,0 +1,151 @@
+"""Validate exact-head bounded resource screening evidence, not production approval."""
+
+import argparse
+import json
+from pathlib import Path
+
+PROFILES = {
+    "lean": (1024, 1536, 512, 1),
+    "standard": (2048, 2048, 768, 2),
+}
+MIB = 1024 * 1024
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def counters(value):
+    return {key: int(number) for key, number in map(str.split, value.splitlines())}
+
+
+def verify(report, es, sha, profile, pool, early):
+    db_mib, es_mib, app_mib, cpus = PROFILES[profile]
+    require(report["sha"] == sha, "wrong source SHA")
+    require(report["accepted"] is True, "benchmark correctness failed")
+    require(report["recoveryVerified"] is True, "recovery not verified")
+    require(report["datasetWords"] == 50000, "wrong dataset")
+    require(report["waves"] == 30, "wrong waves")
+    require(report["poolSize"] == pool, "wrong pool")
+    require(report["coldLimit"] == 2, "wrong admission limit")
+    require(report["earlyAdmission"] is early, "wrong admission mode")
+    res = report["resourceSizing"]
+    require(int(res["dbMemoryLimit"]) == db_mib * MIB, "wrong DB memory cap")
+    require(int(es["memory.max"]) == es_mib * MIB, "wrong ES memory cap")
+    for raw in (res["dbCpuQuota"], es["cpu.max"]):
+        quota, period = map(int, raw.split())
+        require(period > 0 and quota == cpus * period, "wrong CPU quota")
+    require(res["jvmAvailableProcessors"] == cpus, "wrong JVM CPU setting")
+    require(
+        0.9 * app_mib * MIB <= res["jvmMaxHeapBytes"] <= app_mib * MIB,
+        "wrong JVM max heap",
+    )
+    db_peak = int(res["dbMemoryPeak"])
+    es_peak = int(es["memory.peak"])
+    require(db_peak > 0 and es_peak > 0, "missing memory peak")
+    db_events = counters(res["dbMemoryEvents"])
+    es_events = counters(es["memory.events"])
+    for events in (db_events, es_events):
+        require(events["oom"] == 0 and events["oom_kill"] == 0, "OOM observed")
+    for raw in (res["dbCpuStat"], es["cpu.stat"]):
+        require(counters(raw)["usage_usec"] > 0, "missing CPU usage")
+    require(res["dbSizeBytes"] > 0, "missing database size")
+    require(res["esPrimaryStoreBytes"] > 0, "missing index size")
+    require(res["dbMaxConnections"] >= pool, "pool exceeds DB connection cap")
+    p = report["poolMetrics"]
+    require(p["connectionTimeouts"] == 0, "connection timeout")
+    require(p["maxTotal"] == pool and p["maxActive"] <= pool, "pool mismatch")
+    groups = report["groups"]
+    for kind, expected in (("cold", 480), ("warm", 60), ("detail", 60)):
+        g = groups[kind]
+        require(g["attempted"] == expected, "wrong request count")
+        require(g["ok"] + g["busy"] == expected, "unexpected HTTP outcome")
+        require(g["p95AllMs"] > 0, "missing latency")
+        if kind != "cold":
+            require(g["ok"] == expected, "protected request rejected")
+    cold = groups["cold"]
+    require(cold["ok"] > 0, "all cold requests rejected")
+    rows = report["requestSqlSamples"]
+    require(len(rows) == 600, "missing per-request SQL evidence")
+    require(
+        report["perRequestMaxSql"] == max(row["sql"]["executions"] for row in rows),
+        "SQL maximum does not match raw samples",
+    )
+    cold_busy = cold["busy"] / cold["attempted"]
+    # Diagnostic proposals only; no approved production outage SLA yet.
+    diagnostics = {
+        "warmP95Le200Ms": groups["warm"]["p95AllMs"] <= 200,
+        "detailP95Le150Ms": groups["detail"]["p95AllMs"] <= 150,
+        "cold503Le10Pct": cold_busy <= 0.10,
+        "dbPeakLe80Pct": db_peak <= 0.8 * db_mib * MIB,
+        "esPeakLe80Pct": es_peak <= 0.8 * es_mib * MIB,
+        "sqlReferencesMet": all(
+            v["aboveReference"] == 0 for v in report["requestSqlGroups"].values()
+        ),
+    }
+    return {
+        "sha": sha,
+        "profile": profile,
+        "pool": pool,
+        "early": early,
+        "evidenceValid": True,
+        "cold503Fraction": cold_busy,
+        "dbPeakBytes": db_peak,
+        "esPeakBytes": es_peak,
+        "dbPeakFraction": db_peak / (db_mib * MIB),
+        "esPeakFraction": es_peak / (es_mib * MIB),
+        "dbSizeBytes": res["dbSizeBytes"],
+        "esPrimaryStoreBytes": res["esPrimaryStoreBytes"],
+        "groups": groups,
+        "poolMetrics": p,
+        "diagnostics": diagnostics,
+        "screeningVerdict": (
+            "REFERENCES_MET" if all(diagnostics.values()) else "REFERENCES_NOT_MET"
+        ),
+        "productionVerdict": "HOLD",
+        "scope": "bounded synthetic 30-wave missing-index screening, not soak",
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--sha", required=True)
+    parser.add_argument("--profile", choices=PROFILES, required=True)
+    parser.add_argument("--pool", type=int, choices=[5, 10], required=True)
+    parser.add_argument("--early", choices=["true", "false"], required=True)
+    args = parser.parse_args()
+    output = args.root / "resource-verdict.json"
+    try:
+        report = json.loads((args.root / "mixed-50000.json").read_text())
+        es = {
+            name: (args.root / f"es-{name}").read_text().strip()
+            for name in (
+                "memory.max",
+                "memory.peak",
+                "memory.events",
+                "cpu.max",
+                "cpu.stat",
+            )
+        }
+        result = verify(
+            report, es, args.sha, args.profile, args.pool, args.early == "true"
+        )
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result = {
+            "sha": args.sha,
+            "profile": args.profile,
+            "pool": args.pool,
+            "early": args.early == "true",
+            "evidenceValid": False,
+            "error": str(exc),
+            "productionVerdict": "HOLD",
+        }
+    output.write_text(json.dumps(result, indent=2) + "\n")
+    print("R4_RESOURCE " + json.dumps(result))
+    return 0 if result["evidenceValid"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
