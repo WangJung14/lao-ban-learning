@@ -126,13 +126,7 @@ def audit(repo, sha, base):
     def check(name, action):
         try:
             checks[name] = {"status": "PASS", "evidence": action()}
-        except (
-            ValueError,
-            KeyError,
-            TypeError,
-            OSError,
-            subprocess.SubprocessError,
-        ) as exc:
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
             checks[name] = {"status": "HOLD", "reason": str(exc)}
 
     def lineage():
