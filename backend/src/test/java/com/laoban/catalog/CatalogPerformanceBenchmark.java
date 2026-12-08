@@ -104,6 +104,8 @@ class CatalogPerformanceBenchmark {
                 "search.sql.scoped-work-mem-mib", () -> Integer.getInteger("r4.workMemMiB", 0));
         registry.add("search.sql.scoped-exists-guard", () -> Boolean.getBoolean("r4.existsGuard"));
         registry.add("search.sql.page-window-enabled", () -> Boolean.getBoolean("r4.pageWindow"));
+        registry.add(
+                "search.sql.single-flight-enabled", () -> Boolean.getBoolean("r4.singleFlight"));
         registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
@@ -581,6 +583,15 @@ class CatalogPerformanceBenchmark {
         }
         boolean windowExperiment = Boolean.getBoolean("r4.windowExperiment");
         boolean pageWindow = Boolean.getBoolean("r4.pageWindow");
+        boolean singleFlightExperiment = Boolean.getBoolean("r4.singleFlightExperiment");
+        boolean singleFlight = Boolean.getBoolean("r4.singleFlight");
+        if (singleFlightExperiment) {
+            assertThat(windowExperiment && pageWindow).isTrue();
+            report.put("singleFlightExperiment", true);
+            report.put("singleFlightEnabled", singleFlight);
+        } else {
+            assertThat(singleFlight).isFalse();
+        }
         if (windowExperiment) {
             assertThat(sustained && !cardinality && workMemMiB == 0).isTrue();
             report.put("windowExperiment", true);
@@ -709,6 +720,7 @@ class CatalogPerformanceBenchmark {
             double memoryBefore = workMemApplied();
             double windowHitsBefore = windowCount("hit");
             double windowLoadsBefore = windowCount("load");
+            var flightBefore = flightCounts();
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
             var samples = new ArrayList<MixedSample>();
@@ -774,6 +786,12 @@ class CatalogPerformanceBenchmark {
                 report.put("dbCpuStatBeforeWorkload", cpuStatBefore);
                 report.put("dbCpuStatAfterWorkload", dbFile("/sys/fs/cgroup/cpu.stat"));
                 report.put("sqlHotspots", sqlHotspots());
+                if (singleFlightExperiment) {
+                    var flightAfter = flightCounts();
+                    flightBefore.forEach(
+                            (key, value) -> flightAfter.compute(key, (k, v) -> v - value));
+                    report.put("singleFlightCounts", flightAfter);
+                }
                 if (windowExperiment) {
                     double hits = windowCount("hit") - windowHitsBefore;
                     double loads = windowCount("load") - windowLoadsBefore;
@@ -1000,7 +1018,8 @@ class CatalogPerformanceBenchmark {
         var expected =
                 baseline.search(new CatalogSearch("common", null, null, 499, 100, release), "ALL");
         var response =
-                sendMeasured(client, global.replace("size=20", "size=100") + "&page=499").response();
+                sendMeasured(client, global.replace("size=20", "size=100") + "&page=499")
+                        .response();
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(json.readTree(response.body())).isEqualTo(json.valueToTree(expected));
         return checked + 1;
@@ -1014,6 +1033,19 @@ WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
 AND query ~* '^with needles'
 """,
                 Long.class);
+    }
+
+    private static Map<String, Double> flightCounts() {
+        var counts = new LinkedHashMap<String, Double>();
+        for (String outcome :
+                List.of("leader", "follower", "released", "timeout", "bypass", "interrupted")) {
+            counts.put(
+                    outcome,
+                    io.micrometer.core.instrument.Metrics.counter(
+                                    "laoban.dictionary.sql.single_flight", "outcome", outcome)
+                            .count());
+        }
+        return counts;
     }
 
     private static double windowCount(String outcome) {
