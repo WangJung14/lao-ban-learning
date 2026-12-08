@@ -637,7 +637,10 @@ class CatalogPerformanceBenchmark {
             var queueBefore = new LinkedHashMap<String, Double>();
             for (String outcome :
                     List.of(
-                            "queued", "queue_admitted", "queue_timeout", "queue_full",
+                            "queued",
+                            "queue_admitted",
+                            "queue_timeout",
+                            "queue_full",
                             "queue_interrupted")) {
                 queueBefore.put(outcome, coldAdmissionCount(outcome));
             }
@@ -718,7 +721,8 @@ class CatalogPerformanceBenchmark {
                 assertThat(queueCounts.get("queue_interrupted")).isZero();
                 assertThat(queueCounts.get("queued"))
                         .isEqualTo(
-                                queueCounts.get("queue_admitted") + queueCounts.get("queue_timeout"));
+                                queueCounts.get("queue_admitted")
+                                        + queueCounts.get("queue_timeout"));
             }
             if (early) {
                 if (!capacity) assertThat(earlyRejected).isPositive();
