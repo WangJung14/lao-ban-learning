@@ -447,6 +447,8 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
             // The early permit bounds concurrent tuning; the transaction ends before pool reuse.
             // The only interpolated value is an allowlisted integer from constructor validation.
             jdbc.execute("SET LOCAL work_mem = '" + scopedWorkMemMiB + "MB'");
+            io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.sql.work_mem_applied")
+                    .increment();
         }
         var result =
                 reserved
