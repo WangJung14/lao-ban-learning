@@ -636,7 +636,9 @@ class CatalogPerformanceBenchmark {
             double earlyAdmittedBefore = coldAdmissionCount("early_admitted");
             var queueBefore = new LinkedHashMap<String, Double>();
             for (String outcome :
-                    List.of("queued", "queue_admitted", "queue_timeout", "queue_full", "queue_interrupted")) {
+                    List.of(
+                            "queued", "queue_admitted", "queue_timeout", "queue_full",
+                            "queue_interrupted")) {
                 queueBefore.put(outcome, coldAdmissionCount(outcome));
             }
             var poolBefore = poolSnapshot(pool);
@@ -706,7 +708,8 @@ class CatalogPerformanceBenchmark {
             report.put("earlyAdmitted", earlyAdmitted);
             var queueCounts = new LinkedHashMap<String, Double>();
             queueBefore.forEach(
-                    (outcome, before) -> queueCounts.put(outcome, coldAdmissionCount(outcome) - before));
+                    (outcome, before) ->
+                            queueCounts.put(outcome, coldAdmissionCount(outcome) - before));
             report.put("queueCounts", queueCounts);
             if (waitMs == 0) {
                 assertThat(queueCounts.values()).allMatch(count -> count == 0);
@@ -714,7 +717,8 @@ class CatalogPerformanceBenchmark {
                 assertThat(queueCounts.get("queued")).isPositive();
                 assertThat(queueCounts.get("queue_interrupted")).isZero();
                 assertThat(queueCounts.get("queued"))
-                        .isEqualTo(queueCounts.get("queue_admitted") + queueCounts.get("queue_timeout"));
+                        .isEqualTo(
+                                queueCounts.get("queue_admitted") + queueCounts.get("queue_timeout"));
             }
             if (early) {
                 if (!capacity) assertThat(earlyRejected).isPositive();
@@ -727,6 +731,13 @@ class CatalogPerformanceBenchmark {
             for (String kind : List.of("cold", "warm", "detail")) {
                 var rows = samples.stream().filter(x -> x.kind().equals(kind)).toList();
                 var durations = rows.stream().map(MixedSample::nanos).sorted().toList();
+                var successful =
+                        rows.stream()
+                                .filter(x -> x.status() == 200)
+                                .map(MixedSample::nanos)
+                                .sorted()
+                                .toList();
+                Double successP95 = percentile(successful, .95);
                 groups.put(
                         kind,
                         Map.of(
@@ -739,9 +750,7 @@ class CatalogPerformanceBenchmark {
                                 "p95AllMs",
                                 durations.get((int) Math.ceil(durations.size() * .95) - 1) / 1e6,
                                 "p95SuccessMs",
-                                percentile(rows.stream().filter(x -> x.status() == 200).map(MixedSample::nanos).sorted().toList(), .95) == null
-                                        ? -1.0
-                                        : percentile(rows.stream().filter(x -> x.status() == 200).map(MixedSample::nanos).sorted().toList(), .95)));
+                                successP95 == null ? -1.0 : successP95));
             }
             report.put("groups", groups);
             assertThat(samples).hasSize(waves * 20);
