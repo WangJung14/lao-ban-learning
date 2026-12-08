@@ -33,6 +33,7 @@ final class JdbcRankedSearch {
 
     private final ColdSearchAdmission coldAdmission;
     private final boolean earlyAdmission;
+    private final int scopedWorkMemMiB;
 
     JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support) {
         this(jdbc, support, 0);
@@ -57,6 +58,24 @@ final class JdbcRankedSearch {
             boolean earlyAdmission,
             int waitMillis,
             int maxWaiters) {
+        this(jdbc, support, maxColdInFlight, earlyAdmission, waitMillis, maxWaiters, 0);
+    }
+
+    JdbcRankedSearch(
+            JdbcTemplate jdbc,
+            CatalogReadSupport support,
+            int maxColdInFlight,
+            boolean earlyAdmission,
+            int waitMillis,
+            int maxWaiters,
+            int scopedWorkMemMiB) {
+        if (scopedWorkMemMiB != 0
+                && ((scopedWorkMemMiB != 8 && scopedWorkMemMiB != 16)
+                        || !earlyAdmission
+                        || maxColdInFlight < 1
+                        || maxColdInFlight > 4)) {
+            throw new IllegalArgumentException("Invalid scoped SQL work memory policy");
+        }
         if (waitMillis > 0 && !earlyAdmission) {
             throw new IllegalArgumentException("SQL cold wait requires early admission");
         }
@@ -64,6 +83,7 @@ final class JdbcRankedSearch {
         this.support = support;
         this.coldAdmission = new ColdSearchAdmission(maxColdInFlight, waitMillis, maxWaiters);
         this.earlyAdmission = earlyAdmission;
+        this.scopedWorkMemMiB = scopedWorkMemMiB;
     }
 
     /** Reserve before the SQL transaction only for likely cold unscoped requests. */
@@ -423,6 +443,11 @@ WHERE (p.release_id IS NULL OR p.content_digest IS DISTINCT FROM s.content_diges
         }
         // A stale scheduling hint still requires a real permit on a cache miss.
         // An early reservation is held across the transaction, not acquired twice.
+        if (scopedWorkMemMiB != 0 && reserved && cacheKey != null && repeatableRead()) {
+            // The early permit bounds concurrent tuning; the transaction ends before pool reuse.
+            // The only interpolated value is an allowlisted integer from constructor validation.
+            jdbc.execute("SET LOCAL work_mem = '" + scopedWorkMemMiB + "MB'");
+        }
         var result =
                 reserved
                         ? query(effective, type)
