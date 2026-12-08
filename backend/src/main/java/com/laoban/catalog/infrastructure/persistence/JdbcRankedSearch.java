@@ -71,8 +71,14 @@ final class JdbcRankedSearch {
             int maxWaiters,
             int scopedWorkMemMiB) {
         this(
-                jdbc, support, maxColdInFlight, earlyAdmission, waitMillis, maxWaiters,
-                scopedWorkMemMiB, false);
+                jdbc,
+                support,
+                maxColdInFlight,
+                earlyAdmission,
+                waitMillis,
+                maxWaiters,
+                scopedWorkMemMiB,
+                false);
     }
 
     JdbcRankedSearch(
