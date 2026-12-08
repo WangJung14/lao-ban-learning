@@ -91,14 +91,17 @@ class CatalogPerformanceBenchmark {
         registry.add("search.index.reader.enabled", () -> Boolean.getBoolean("r0716.paired"));
         registry.add(
                 "search.index.reader.url",
-                () -> Boolean.getBoolean("r4.sustained")
-                        ? "http://127.0.0.1:19211"
-                        : "http://127.0.0.1:19210");
+                () ->
+                        Boolean.getBoolean("r4.sustained")
+                                ? "http://127.0.0.1:19211"
+                                : "http://127.0.0.1:19210");
         registry.add("search.index.worker.enabled", () -> false);
         registry.add("search.sql.max-cold-in-flight", () -> Integer.getInteger("r4.coldLimit", 0));
         registry.add("search.sql.early-admission", () -> Boolean.getBoolean("r4.earlyAdmission"));
         registry.add("search.sql.cold-wait-ms", () -> Integer.getInteger("r4.waitMs", 0));
         registry.add("search.sql.cold-max-waiters", () -> Integer.getInteger("r4.maxWaiters", 0));
+        registry.add(
+                "search.sql.scoped-work-mem-mib", () -> Integer.getInteger("r4.workMemMiB", 0));
         registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
@@ -556,6 +559,10 @@ class CatalogPerformanceBenchmark {
             assertThat(waves).isBetween(5, 30);
             assertThat(fault).isEqualTo("missing");
         }
+        int workMemMiB = Integer.getInteger("r4.workMemMiB", 0);
+        assertThat(workMemMiB).isIn(0, 8, 16);
+        if (workMemMiB != 0) assertThat(sustained).isTrue();
+        report.put("scopedWorkMemMiB", workMemMiB);
         report.put("sustained", sustained);
         report.put("fault", fault);
         report.put("earlyAdmission", early);
@@ -672,6 +679,7 @@ class CatalogPerformanceBenchmark {
             var poolBefore = poolSnapshot(pool);
             var dbBefore = dbResources();
             String cpuStatBefore = sustained ? dbFile("/sys/fs/cgroup/cpu.stat") : null;
+            String defaultWorkMem = sustained ? pooledWorkMem(pool, null) : null;
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
             var samples = new ArrayList<MixedSample>();
@@ -729,6 +737,7 @@ class CatalogPerformanceBenchmark {
             report.put("aggregateSelectCalls", selectCalls());
             if (sustained) {
                 report.put("dbSqlExecutionMs", sqlExecutionMs());
+                report.put("defaultWorkMem", defaultWorkMem);
                 report.put("dbCpuStatBeforeWorkload", cpuStatBefore);
                 report.put("dbCpuStatAfterWorkload", dbFile("/sys/fs/cgroup/cpu.stat"));
                 report.put("sqlHotspots", sqlHotspots());
@@ -893,6 +902,7 @@ class CatalogPerformanceBenchmark {
                 var plans = new LinkedHashMap<String, JsonNode>();
                 plans.put("first", explain("common", 0));
                 plans.put("deep", explain("common", 1900));
+                report.put("poolWorkMemAfter", pooledWorkMem(pool, defaultWorkMem));
                 report.put("fallbackPlans", summarizePlans(words, plans));
                 json.writerWithDefaultPrettyPrinter()
                         .writeValue(output.resolveSibling("fallback-plans.json").toFile(), plans);
@@ -904,6 +914,27 @@ class CatalogPerformanceBenchmark {
             var summary = new LinkedHashMap<>(report);
             summary.remove("requestSqlSamples");
             System.out.println("R4_MIXED " + json.writeValueAsString(summary));
+        }
+    }
+
+    private static String pooledWorkMem(HikariDataSource pool, String expected) throws Exception {
+        var connections = new ArrayList<java.sql.Connection>();
+        try {
+            for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
+                connections.add(pool.getConnection());
+            }
+            String baseline = expected;
+            for (var connection : connections) {
+                try (var statement = connection.createStatement();
+                        var result = statement.executeQuery("SHOW work_mem")) {
+                    assertThat(result.next()).isTrue();
+                    if (baseline == null) baseline = result.getString(1);
+                    assertThat(result.getString(1)).isEqualTo(baseline);
+                }
+            }
+            return java.util.Objects.requireNonNull(baseline);
+        } finally {
+            for (var connection : connections) connection.close();
         }
     }
 
@@ -1586,11 +1617,22 @@ SELECT id,entity_type,match_type FROM (
         new JdbcDictionaryRepository(capture)
                 .search(new CatalogSearch(term, null, null, page, 20, release), "ALL");
         assertThat(capture.rankedSql).isNotBlank();
-        return json.readTree(
-                jdbc.queryForObject(
-                        "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.rankedSql,
-                        String.class,
-                        capture.bindings));
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setReadOnly(true);
+        String plan =
+                transaction.execute(
+                        status -> {
+                            int memory = Integer.getInteger("r4.workMemMiB", 0);
+                            if (memory == 8 || memory == 16) {
+                                jdbc.execute("SET LOCAL work_mem = '" + memory + "MB'");
+                            }
+                            return jdbc.queryForObject(
+                                    "EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON) "
+                                            + capture.rankedSql,
+                                    String.class,
+                                    capture.bindings);
+                        });
+        return json.readTree(plan);
     }
 
     private Map<String, Object> summarizePlans(int words, Map<String, JsonNode> plans)
