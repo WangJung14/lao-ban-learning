@@ -49,6 +49,10 @@ def verify(
                 report["poolWorkMemAfter"] == report["defaultWorkMem"],
                 "work memory leaked into pool",
             )
+            require(
+                (report["workMemApplied"] > 0) == bool(work_mem_mib),
+                "work memory not applied as configured",
+            )
         require(report["fault"] == fault, "wrong fault")
         require(report["elapsedSeconds"] >= 120, "workload too short")
         require(report["esSuccessDuringFault"] == 0, "ES succeeded during fault")
@@ -175,6 +179,7 @@ def verify(
             fault=fault,
             scopedWorkMemMiB=work_mem_mib,
             defaultWorkMem=report.get("defaultWorkMem"),
+            workMemApplied=report.get("workMemApplied"),
             poolWorkMemAfter=report.get("poolWorkMemAfter"),
             elapsedSeconds=report["elapsedSeconds"],
             coldSuccessPerSecond=cold["ok"] / report["elapsedSeconds"],
