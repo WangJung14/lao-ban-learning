@@ -34,6 +34,7 @@ final class JdbcRankedSearch {
     private final ColdSearchAdmission coldAdmission;
     private final boolean earlyAdmission;
     private final int scopedWorkMemMiB;
+    private final boolean scopedExistsGuard;
 
     JdbcRankedSearch(JdbcTemplate jdbc, CatalogReadSupport support) {
         this(jdbc, support, 0);
@@ -69,6 +70,20 @@ final class JdbcRankedSearch {
             int waitMillis,
             int maxWaiters,
             int scopedWorkMemMiB) {
+        this(
+                jdbc, support, maxColdInFlight, earlyAdmission, waitMillis, maxWaiters,
+                scopedWorkMemMiB, false);
+    }
+
+    JdbcRankedSearch(
+            JdbcTemplate jdbc,
+            CatalogReadSupport support,
+            int maxColdInFlight,
+            boolean earlyAdmission,
+            int waitMillis,
+            int maxWaiters,
+            int scopedWorkMemMiB,
+            boolean scopedExistsGuard) {
         if (scopedWorkMemMiB != 0
                 && ((scopedWorkMemMiB != 8 && scopedWorkMemMiB != 16)
                         || !earlyAdmission
@@ -84,6 +99,7 @@ final class JdbcRankedSearch {
         this.coldAdmission = new ColdSearchAdmission(maxColdInFlight, waitMillis, maxWaiters);
         this.earlyAdmission = earlyAdmission;
         this.scopedWorkMemMiB = scopedWorkMemMiB;
+        this.scopedExistsGuard = scopedExistsGuard;
     }
 
     /** Reserve before the SQL transaction only for likely cold unscoped requests. */
@@ -307,7 +323,13 @@ final class JdbcRankedSearch {
                             + """
 FROM dictionary_search_keys k CROSS JOIN (VALUES (?::text)) q(needle)
 WHERE k.normalizer_version=2 AND k.release_id=?
-    AND k.release_id=(SELECT release_id FROM scoped_projection)
+"""
+                            // scoped_projection is already restricted to the same bound release ID.
+                            // A boolean gate avoids a second, unknown-value equality estimate.
+                            + (scopedExistsGuard
+                                    ? " AND EXISTS(SELECT 1 FROM scoped_projection)"
+                                    : " AND k.release_id=(SELECT release_id FROM scoped_projection)")
+                            + """
     AND k.grams @> dictionary_search_query_grams(q.needle)
     AND strpos(k.key_value,q.needle)>0
 """
