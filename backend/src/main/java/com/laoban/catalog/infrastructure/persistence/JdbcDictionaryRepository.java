@@ -88,7 +88,17 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, boolean scopedExistsGuard) {
-        this(jdbc, json, null, null, 0, false, 0, 0, 0, scopedExistsGuard);
+        this(
+                jdbc,
+                json,
+                (ElasticsearchRankedSearch) null,
+                null,
+                0,
+                false,
+                0,
+                0,
+                0,
+                scopedExistsGuard);
     }
 
     private JdbcDictionaryRepository(
