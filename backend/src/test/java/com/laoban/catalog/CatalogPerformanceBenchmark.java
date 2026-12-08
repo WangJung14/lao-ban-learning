@@ -680,6 +680,7 @@ class CatalogPerformanceBenchmark {
             var dbBefore = dbResources();
             String cpuStatBefore = sustained ? dbFile("/sys/fs/cgroup/cpu.stat") : null;
             String defaultWorkMem = sustained ? pooledWorkMem(pool, null) : null;
+            double memoryBefore = workMemApplied();
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
             var samples = new ArrayList<MixedSample>();
@@ -738,6 +739,10 @@ class CatalogPerformanceBenchmark {
             if (sustained) {
                 report.put("dbSqlExecutionMs", sqlExecutionMs());
                 report.put("defaultWorkMem", defaultWorkMem);
+                double applied = workMemApplied() - memoryBefore;
+                report.put("workMemApplied", applied);
+                if (workMemMiB == 0) assertThat(applied).isZero();
+                else assertThat(applied).isPositive();
                 report.put("dbCpuStatBeforeWorkload", cpuStatBefore);
                 report.put("dbCpuStatAfterWorkload", dbFile("/sys/fs/cgroup/cpu.stat"));
                 report.put("sqlHotspots", sqlHotspots());
@@ -915,6 +920,11 @@ class CatalogPerformanceBenchmark {
             summary.remove("requestSqlSamples");
             System.out.println("R4_MIXED " + json.writeValueAsString(summary));
         }
+    }
+
+    private static double workMemApplied() {
+        return io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.sql.work_mem_applied")
+                .count();
     }
 
     private static String pooledWorkMem(HikariDataSource pool, String expected) throws Exception {
