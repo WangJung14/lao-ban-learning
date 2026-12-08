@@ -334,7 +334,8 @@ WHERE k.normalizer_version=2 AND k.release_id=?
                             // A boolean gate avoids a second, unknown-value equality estimate.
                             + (scopedExistsGuard
                                     ? " AND EXISTS(SELECT 1 FROM scoped_projection)"
-                                    : " AND k.release_id=(SELECT release_id FROM scoped_projection)")
+                                    : " AND k.release_id=(SELECT release_id FROM"
+                                          + " scoped_projection)")
                             + """
     AND k.grams @> dictionary_search_query_grams(q.needle)
     AND strpos(k.key_value,q.needle)>0
