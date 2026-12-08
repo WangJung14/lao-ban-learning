@@ -102,6 +102,8 @@ class CatalogPerformanceBenchmark {
         registry.add("search.sql.cold-max-waiters", () -> Integer.getInteger("r4.maxWaiters", 0));
         registry.add(
                 "search.sql.scoped-work-mem-mib", () -> Integer.getInteger("r4.workMemMiB", 0));
+        registry.add(
+                "search.sql.scoped-exists-guard", () -> Boolean.getBoolean("r4.existsGuard"));
         registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
@@ -176,6 +178,7 @@ class CatalogPerformanceBenchmark {
         }
         var fixture = seed(words, chars);
         if (Boolean.getBoolean("r4.mixed")) {
+            if (Boolean.getBoolean("r4.extendedStats")) configureCardinalityStats();
             jdbc.execute("ANALYZE");
             measureR4Mixed(words, pool, fixture);
             return;
@@ -563,6 +566,19 @@ class CatalogPerformanceBenchmark {
         assertThat(workMemMiB).isIn(0, 8, 16);
         if (workMemMiB != 0) assertThat(sustained).isTrue();
         report.put("scopedWorkMemMiB", workMemMiB);
+        boolean cardinality = Boolean.getBoolean("r4.cardinality");
+        boolean existsGuard = Boolean.getBoolean("r4.existsGuard");
+        boolean extendedStats = Boolean.getBoolean("r4.extendedStats");
+        if (cardinality) {
+            assertThat(sustained).isTrue();
+            assertThat(workMemMiB).isZero();
+            report.put("cardinalityExperiment", true);
+            report.put("scopedExistsGuard", existsGuard);
+            report.put("extendedStats", extendedStats);
+            report.put("statisticsEvidence", cardinalityStats());
+        } else {
+            assertThat(existsGuard || extendedStats).isFalse();
+        }
         report.put("sustained", sustained);
         report.put("fault", fault);
         report.put("earlyAdmission", early);
@@ -747,6 +763,11 @@ class CatalogPerformanceBenchmark {
                 report.put("dbCpuStatBeforeWorkload", cpuStatBefore);
                 report.put("dbCpuStatAfterWorkload", dbFile("/sys/fs/cgroup/cpu.stat"));
                 report.put("sqlHotspots", sqlHotspots());
+                if (cardinality) {
+                    report.put("existsGuardCalls", scopedGuardCalls());
+                    if (existsGuard) assertThat(scopedGuardCalls()).isPositive();
+                    else assertThat(scopedGuardCalls()).isZero();
+                }
                 report.put("esSuccessDuringFault", route("es_success") - esBefore);
                 assertThat(route("es_success") - esBefore).isZero();
                 report.put("remoteFailures", route("remote_or_integrity_failure") - remoteBefore);
@@ -910,6 +931,20 @@ class CatalogPerformanceBenchmark {
                 plans.put("deep", explain("common", 1900));
                 report.put("poolWorkMemAfter", pooledWorkMem(pool, defaultWorkMem));
                 report.put("fallbackPlans", summarizePlans(words, plans));
+                if (cardinality) {
+                    report.put("pairedGuardParityCases", verifyScopedGuardParity());
+                    var pairedPlans = new LinkedHashMap<String, JsonNode>();
+                    for (boolean guard : List.of(false, true)) {
+                        String name = guard ? "exists" : "equality";
+                        pairedPlans.put(name + "-first", explain("common", 0, guard));
+                        pairedPlans.put(name + "-deep", explain("common", 1900, guard));
+                    }
+                    report.put("pairedGuardPlans", summarizePlans(words, pairedPlans));
+                    json.writerWithDefaultPrettyPrinter()
+                            .writeValue(
+                                    output.resolveSibling("paired-guard-plans.json").toFile(),
+                                    pairedPlans);
+                }
                 json.writerWithDefaultPrettyPrinter()
                         .writeValue(output.resolveSibling("fallback-plans.json").toFile(), plans);
             }
@@ -923,8 +958,69 @@ class CatalogPerformanceBenchmark {
         }
     }
 
+    private void configureCardinalityStats() {
+        // Disposable benchmark database only; do not change production schema/statistics.
+        for (String column : List.of("grams", "key_value", "channel", "release_id")) {
+            jdbc.execute(
+                    "ALTER TABLE dictionary_search_keys ALTER COLUMN "
+                            + column
+                            + " SET STATISTICS 1000");
+        }
+        jdbc.execute(
+                """
+CREATE STATISTICS r4_key_scope_stats (mcv, dependencies)
+ON release_id, normalizer_version, channel, entity_type FROM dictionary_search_keys
+""");
+        jdbc.execute("ALTER STATISTICS r4_key_scope_stats SET STATISTICS 1000");
+    }
+
+    private Map<String, Object> cardinalityStats() {
+        var columns =
+                jdbc.queryForList(
+                        """
+SELECT attname AS column_name, attstattarget AS target
+FROM pg_attribute WHERE attrelid='dictionary_search_keys'::regclass
+AND attname IN ('grams','key_value','channel','release_id') ORDER BY attname
+""");
+        var extended =
+                jdbc.queryForList(
+                        """
+SELECT statistics_name, kinds::text AS kinds FROM pg_stats_ext
+WHERE tablename='dictionary_search_keys' AND statistics_name='r4_key_scope_stats'
+""");
+        return Map.of("columns", columns, "extended", extended);
+    }
+
+    private long scopedGuardCalls() {
+        return jdbc.queryForObject(
+                """
+SELECT coalesce(sum(calls),0)::bigint FROM pg_stat_statements
+WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+AND query ~* '^with needles' AND query LIKE '%EXISTS(SELECT 1 FROM scoped_projection)%'
+""",
+                Long.class);
+    }
+
+    private int verifyScopedGuardParity() {
+        var baseline = new JdbcDictionaryRepository(jdbc, json, false);
+        var candidate = new JdbcDictionaryRepository(jdbc, json, true);
+        int checked = 0;
+        for (String term : List.of("common", "a", "书", "nonexistent-r4", "%_")) {
+            for (String type : List.of("ALL", "WORD", "CHARACTER")) {
+                for (int page : List.of(0, 1900, 2500)) {
+                    var query = new CatalogSearch(term, null, null, page, 20, release);
+                    assertThat(candidate.search(query, type))
+                            .isEqualTo(baseline.search(query, type));
+                    checked++;
+                }
+            }
+        }
+        return checked;
+    }
+
     private static double workMemApplied() {
-        return io.micrometer.core.instrument.Metrics.counter("laoban.dictionary.sql.work_mem_applied")
+        return io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.work_mem_applied")
                 .count();
     }
 
@@ -1606,6 +1702,10 @@ SELECT id,entity_type,match_type FROM (
     }
 
     private JsonNode explain(String term, int page) throws Exception {
+        return explain(term, page, Boolean.getBoolean("r4.existsGuard"));
+    }
+
+    private JsonNode explain(String term, int page, boolean guard) throws Exception {
         // Capture the exact SQL and bind values used by the repository; no hand-written proxy plan.
         class Capture extends JdbcTemplate {
             String rankedSql;
@@ -1625,7 +1725,7 @@ SELECT id,entity_type,match_type FROM (
             }
         }
         var capture = new Capture();
-        new JdbcDictionaryRepository(capture)
+        new JdbcDictionaryRepository(capture, json, guard)
                 .search(new CatalogSearch(term, null, null, page, 20, release), "ALL");
         assertThat(capture.rankedSql).isNotBlank();
         var transaction = new TransactionTemplate(transactions);
