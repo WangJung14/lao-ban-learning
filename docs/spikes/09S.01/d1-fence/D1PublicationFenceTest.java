@@ -3,6 +3,7 @@ package com.laoban;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.infrastructure.persistence.JdbcReleaseSearchProjection;
+import com.laoban.offline.infrastructure.JdbcOfflinePackageRepository;
 import org.junit.jupiter.api.*;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,6 +21,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class D1PublicationFenceTest {
  static final String S="d1_research.";
  static String content, reviewSet, validation, context, policy;
+ static JsonNode policyVersions;
+ static String canonicalHash(Object value)throws Exception {
+  return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Parity.parse(new ObjectMapper().writeValueAsBytes(value))));
+ }
  static String hash(String s) throws Exception {
   return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
  }
@@ -30,7 +35,8 @@ class D1PublicationFenceTest {
   content=m.path("contentDigest").asText();reviewSet=m.path("reviewSetDigest").asText();
   validation=m.path("validationDigest").asText();context=m.path("contextDigest").asText();
   // The manifest pins are independently generated/checked by D1 manifest CI step.
-  policy=hash(m.path("policyVersions").toString());
+  policyVersions=m.path("policyVersions");
+  policy=canonicalHash(Map.of("purpose","LEARNING_POLICY_V2_R1","policyVersions",policyVersions));
   for(String pin:List.of(content,reviewSet,validation,context,policy))assertTrue(pin.matches("[0-9a-f]{64}"));
   j.execute("CREATE SCHEMA d1_research");
   j.execute("""
@@ -63,6 +69,16 @@ class D1PublicationFenceTest {
   j.execute("CREATE TABLE d1_research.receipt(draft_id uuid NOT NULL REFERENCES d1_research.draft(id),actor uuid NOT NULL REFERENCES identity_users(id),request_id uuid NOT NULL,payload_digest text NOT NULL,publication_id uuid NOT NULL REFERENCES d1_research.publication(id),PRIMARY KEY(draft_id,actor,request_id))");
   j.execute("CREATE TABLE d1_research.audit(publication_id uuid PRIMARY KEY REFERENCES d1_research.publication(id),actor uuid NOT NULL REFERENCES identity_users(id))");
   j.execute("CREATE TABLE d1_research.outbox(publication_id uuid PRIMARY KEY REFERENCES d1_research.publication(id))");
+  j.execute("""
+   CREATE TABLE d1_research.r1_binding(
+    draft_id uuid PRIMARY KEY REFERENCES d1_research.draft(id),
+    learning_release_id uuid NOT NULL UNIQUE, rights_decision_id uuid NOT NULL,
+    approval_id uuid NOT NULL, reviewer_id uuid NOT NULL REFERENCES identity_users(id),
+    validation_report_digest text NOT NULL, validation_digest text NOT NULL,
+    combined_rights_digest text NOT NULL, rights_allowed boolean NOT NULL,
+    approval_active boolean NOT NULL)
+   """);
+
  }
  @AfterAll static void finish(){CF06PostgresResearchTest.end();}
  record D(F base,UUID reviewer,UUID reviewerSession,UUID draft){}
@@ -106,12 +122,12 @@ class D1PublicationFenceTest {
   F f=d.base;
   Object text=one(c,"SELECT text_decision_id FROM offline_release_eligible WHERE release_id=? AND level_id=? AND content_digest=?",f.release(),f.level(),HASH);
   if(text==null)return null;
-  StringBuilder b=new StringBuilder(text.toString());
-  try(var p=prepared(c,"SELECT asset_id,row_version,decision_id,allowed FROM offline_release_asset_policy WHERE release_id=? ORDER BY asset_id",f.release());var rs=p.executeQuery()){
+  StringBuilder b=new StringBuilder(f.release()+":"+HASH+":"+text+"\n");
+  try(var p=prepared(c,"SELECT asset_id,row_version,decision_id,allowed,format,sha256,size_bytes FROM offline_release_asset_policy WHERE release_id=? ORDER BY asset_id",f.release());var rs=p.executeQuery()){
    int n=0;
    while(rs.next()){
     if(!rs.getBoolean("allowed")||rs.getObject("decision_id")==null)return null;
-    b.append('|').append(rs.getObject("asset_id")).append('|').append(rs.getLong("row_version")).append('|').append(rs.getObject("decision_id"));n++;
+    b.append(rs.getObject("asset_id")).append(':').append(rs.getLong("row_version")).append(':').append(rs.getObject("decision_id")).append(':').append(rs.getString("format")).append(':').append(rs.getString("sha256")).append(':').append(rs.getLong("size_bytes")).append('\n');n++;
    }
    if(n==0)return null;
   }
@@ -325,5 +341,70 @@ class D1PublicationFenceTest {
   assertNotEquals(prior,j.queryForObject("SELECT publication_id FROM "+S+"active WHERE level_id=?",UUID.class,a.base.level()));
   assertEquals(2,count("SELECT count(*) FROM "+S+"publication WHERE level_id=?",a.base.level()));
   assertEquals("REPLAY",runD(a,qa,false)); // historical receipt only, not active entitlement
+ }
+ // R1 research adapter: exact catalog v1 identity from actual locked rows,
+ // distinct learning rights and validation decision pins. This still does not
+ // persist or validate the full per-item Learning ledger (R2).
+ record R1Pins(String report,String approval,String combined){}
+ static R1Pins r1Pins(D d,String catalog,UUID release,UUID rightsDecision,UUID approvalId)throws Exception{
+  String learning=canonicalHash(Map.of("purpose","LEARNING_RIGHTS_V2_R1","learningReleaseId",release.toString(),"contentDigest",content,"decisionId",rightsDecision.toString(),"status","CLEARED","offlineAllowed",true));
+  String combined=canonicalHash(Map.of("catalog",catalog,"companion",learning));
+  Map<String,Object> report=new HashMap<>();
+  report.put("purpose","LEARNING_VALIDATION_REPORT_V2_R1");
+  report.put("draftId",d.draft.toString());report.put("draftVersion",7);
+  report.put("dependency",Map.of("levelId",d.base.level().toString(),"releaseId",d.base.release().toString(),"contentDigest",HASH));
+  report.put("contextDigest",context);report.put("learningReleaseId",release.toString());
+  report.put("contentDigest",content);report.put("reviewSetDigest",reviewSet);
+  report.put("policyVersions",policyVersions);report.put("policyDigest",policy);
+  report.put("catalogRightsDigest",catalog);report.put("learningRightsDigest",learning);report.put("rightsDigest",combined);
+  String rd=canonicalHash(report);
+  String ad=canonicalHash(Map.of("purpose","LEARNING_VALIDATION_APPROVAL_V2_R1","decisionId",approvalId.toString(),"reviewerId",d.reviewer.toString(),"result","APPROVED","active",true,"validationReportDigest",rd));
+  return new R1Pins(rd,ad,combined);
+ }
+ static Request prepareR1(D d)throws Exception{
+  try(Connection c=connection()){
+   fenceD(c,d,d.reviewerSession);
+   String cat=rights(c,d);assertNotNull(cat);
+   UUID release=u(),decision=u(),approval=u();
+   R1Pins p=r1Pins(d,cat,release,decision,approval);
+   update(c,"INSERT INTO "+S+"r1_binding VALUES (?,?,?,?,?,?,?,?,true,true)",d.draft,release,decision,approval,d.reviewer,p.report,p.approval,p.combined);
+   assertEquals("OK",reviewCommand(c,d,true,7,content,context,policy,reviewSet,p.approval));
+   c.commit();return new Request(u(),7,null,content,context,policy,reviewSet,p.approval,cat);
+  }
+ }
+ static String publishR1(D d,Request q)throws Exception{
+  try(Connection c=connection()){
+   fenceD(c,d);String auth=authorized(c,d);if(!auth.equals("OK"))return auth;
+   String cat=rights(c,d);if(cat==null)return "CATALOG_RIGHTS";
+   try(var p=prepared(c,"SELECT * FROM "+S+"r1_binding WHERE draft_id=? FOR UPDATE",d.draft);var rs=p.executeQuery()){
+    if(!rs.next()||!rs.getBoolean("rights_allowed")||!rs.getBoolean("approval_active")||!d.reviewer.equals(rs.getObject("reviewer_id")))return "R1_STALE";
+    R1Pins fresh=r1Pins(d,cat,rs.getObject("learning_release_id",UUID.class),rs.getObject("rights_decision_id",UUID.class),rs.getObject("approval_id",UUID.class));
+    if(!fresh.report.equals(rs.getString("validation_report_digest"))||!fresh.approval.equals(rs.getString("validation_digest"))||!fresh.combined.equals(rs.getString("combined_rights_digest"))||!fresh.approval.equals(q.validation))return "R1_STALE";
+   }
+   String result=publishD(c,d,q,false);c.commit();return result;
+  }
+ }
+ @Test void r1CatalogPinMatchesExistingRepository()throws Exception{
+  D d=fixtureD();
+  String actual=new JdbcOfflinePackageRepository(j,new ObjectMapper()).policy(d.base.release()).orElseThrow().rightsDigest();
+  assertEquals(actual,req(d).rights);
+ }
+ @Test void r1CanonicalApprovalBindsActualCatalogPin()throws Exception{
+  D d=fixtureD();Request q=prepareR1(d);
+  assertEquals("OK",publishR1(d,q));assertEffects(d,1);
+  assertEquals(q.validation,oneValue("SELECT validation_digest FROM "+S+"publication WHERE draft_id=?",d.draft));
+  assertNotEquals(q.validation,oneValue("SELECT validation_report_digest FROM "+S+"r1_binding WHERE draft_id=?",d.draft));
+ }
+ @Test void r1LearningRightsRenewalInvalidatesReport()throws Exception{
+  D d=fixtureD();Request q=prepareR1(d);
+  try(Connection c=connection()){fenceD(c,d);update(c,"UPDATE "+S+"r1_binding SET rights_decision_id=? WHERE draft_id=?",u(),d.draft);c.commit();}
+  assertEquals("R1_STALE",publishR1(d,q));assertEffects(d,0);
+ }
+ @Test void r1CatalogRenewalEvenWithRefreshedClientPinInvalidatesReport()throws Exception{
+  D d=fixtureD();Request q=prepareR1(d);F f=d.base;
+  try(Connection c=connection()){fenceD(c,d);update(c,"INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,offline_allowed,evidence_reference,reason,actor_id) VALUES (?,?,?,'CLEARED',true,'fixture','renewed',?)",u(),f.release(),HASH,f.actor());c.commit();}
+  String fresh=req(d).rights;
+  assertNotEquals(q.rights,fresh);
+  assertEquals("R1_STALE",publishR1(d,new Request(q.id,q.version,q.expectedActive,q.content,q.context,q.policy,q.review,q.validation,fresh)));assertEffects(d,0);
  }
 }

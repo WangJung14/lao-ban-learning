@@ -47,6 +47,7 @@ jobs:
           test "$(git -C integration rev-parse HEAD)" = '5f6b862aa961df7717cbb3747ba3cda89970f56f'
           cp docs/spikes/09S.01/cf06/CF06PostgresResearchTest.java integration/backend/src/test/java/com/laoban/
           cp docs/spikes/09S.01/d1-fence/D1PublicationFenceTest.java integration/backend/src/test/java/com/laoban/
+          { printf 'package com.laoban;\n'; cat docs/spikes/09S.02/d1/Parity.java; } > integration/backend/src/test/java/com/laoban/Parity.java
           cd integration/backend
           mvn -B -Dtest=D1PublicationFenceTest,CF06PostgresResearchTest -Dd1.manifest="$RUNNER_TEMP/companion/learning-manifest.json" test
       - uses: actions/upload-artifact@v4
