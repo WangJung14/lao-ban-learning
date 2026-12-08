@@ -561,7 +561,10 @@ class CatalogPerformanceBenchmark {
         report.put("earlyAdmission", early);
         report.put("waves", waves);
         report.put(
-                "scope", "synthetic singleton release; cache-cold pages during missing ES index");
+                "scope",
+                sustained
+                        ? "paced synthetic singleton release during " + fault
+                        : "synthetic singleton release; cache-cold pages during missing ES index");
         report.put("perRequestMaxSql", "NOT_MEASURED");
         report.put("sqlMeasurement", "synchronous JDBC execute attempts; batch is one invocation");
         report.put(
@@ -632,6 +635,7 @@ class CatalogPerformanceBenchmark {
             assertThat(index).matches("laoban-dict-v1-" + release + "-[0-9a-f-]{36}");
             double remoteBefore = route("remote_or_integrity_failure");
             double circuitBefore = route("circuit_or_busy");
+            esBefore = route("es_success");
             if (fault.equals("missing")) {
                 esRequest(client, "DELETE", "/" + index);
             } else {
@@ -667,6 +671,7 @@ class CatalogPerformanceBenchmark {
             }
             var poolBefore = poolSnapshot(pool);
             var dbBefore = dbResources();
+            String cpuStatBefore = sustained ? dbFile("/sys/fs/cgroup/cpu.stat") : null;
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
             var samples = new ArrayList<MixedSample>();
@@ -709,8 +714,8 @@ class CatalogPerformanceBenchmark {
                     }
                     for (var task : tasks) samples.add(task.get(20, TimeUnit.SECONDS));
                     if (sustained) {
-                        long remaining = TimeUnit.SECONDS.toNanos(1)
-                                - (System.nanoTime() - waveStarted);
+                        long remaining =
+                                TimeUnit.SECONDS.toNanos(1) - (System.nanoTime() - waveStarted);
                         if (remaining > 0) TimeUnit.NANOSECONDS.sleep(remaining);
                     }
                 }
@@ -724,7 +729,11 @@ class CatalogPerformanceBenchmark {
             report.put("aggregateSelectCalls", selectCalls());
             if (sustained) {
                 report.put("dbSqlExecutionMs", sqlExecutionMs());
+                report.put("dbCpuStatBeforeWorkload", cpuStatBefore);
+                report.put("dbCpuStatAfterWorkload", dbFile("/sys/fs/cgroup/cpu.stat"));
                 report.put("sqlHotspots", sqlHotspots());
+                report.put("esSuccessDuringFault", route("es_success") - esBefore);
+                assertThat(route("es_success") - esBefore).isZero();
                 report.put("remoteFailures", route("remote_or_integrity_failure") - remoteBefore);
                 report.put("circuitOrBusy", route("circuit_or_busy") - circuitBefore);
                 if (!fault.equals("missing")) {
