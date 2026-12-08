@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify evidence evaluator unit tests
+        run: python -m unittest discover -s scripts/r4 -p test_verify_resource.py -v
       - name: Configure bounded screening profile
         env:
           PROFILE: ${{ matrix.profile }}
