@@ -69,6 +69,20 @@ class CatalogPerformanceBenchmark {
                             "-c",
                             "pg_stat_statements.track=top");
 
+    static {
+        if (Boolean.getBoolean("r4.resources")) {
+            long memory = Long.getLong("r4.dbMemoryMiB", 1024L) * 1024 * 1024;
+            long cpus = Long.getLong("r4.dbCpus", 1L);
+            db.withCreateContainerCmdModifier(
+                    cmd ->
+                            cmd.getHostConfig()
+                                    .withMemory(memory)
+                                    .withMemorySwap(memory)
+                                    .withCpuPeriod(100000L)
+                                    .withCpuQuota(cpus * 100000L));
+        }
+    }
+
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry registry) {
         registry.add("DB_URL", db::getJdbcUrl);
@@ -482,7 +496,12 @@ class CatalogPerformanceBenchmark {
         assertThat(words).isIn(10000, 50000);
         assertThat(Boolean.getBoolean("r0716.paired")).isTrue();
         assertThat(Integer.getInteger("r4.coldLimit", 0)).isEqualTo(2);
-        assertThat(pool.getMaximumPoolSize()).isEqualTo(5);
+        boolean resources = Boolean.getBoolean("r4.resources");
+        if (resources) {
+            assertThat(pool.getMaximumPoolSize()).isIn(5, 10);
+        } else {
+            assertThat(pool.getMaximumPoolSize()).isEqualTo(5);
+        }
         var client =
                 HttpClient.newBuilder()
                         .connectTimeout(Duration.ofSeconds(5))
@@ -498,7 +517,7 @@ class CatalogPerformanceBenchmark {
         assertThat(Files.exists(output)).isFalse();
         report.put("sha", System.getenv().getOrDefault("R07_SOURCE_SHA", "local-record-sha"));
         report.put("datasetWords", words);
-        report.put("poolSize", 5);
+        report.put("poolSize", pool.getMaximumPoolSize());
         report.put("coldLimit", 2);
         boolean early = Boolean.getBoolean("r4.earlyAdmission");
         int waves = Integer.getInteger("r4.waves", 5);
@@ -750,6 +769,9 @@ class CatalogPerformanceBenchmark {
             report.put("recoveryVerified", true);
             report.put("sqlControls", measureSqlControls(client, fixture, global));
             assertThat(sqlProbe.pendingCount()).isZero();
+            if (resources) {
+                report.put("resourceSizing", resourceSizing());
+            }
             report.put("accepted", true);
         } finally {
             json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
@@ -757,6 +779,26 @@ class CatalogPerformanceBenchmark {
             summary.remove("requestSqlSamples");
             System.out.println("R4_MIXED " + json.writeValueAsString(summary));
         }
+    }
+
+    private Map<String, Object> resourceSizing() {
+        var result = new LinkedHashMap<String, Object>();
+        result.put("dbMemoryLimit", dbFile("/sys/fs/cgroup/memory.max"));
+        result.put("dbMemoryPeak", numericFile("/sys/fs/cgroup/memory.peak"));
+        result.put("dbMemoryEvents", dbFile("/sys/fs/cgroup/memory.events"));
+        result.put("dbCpuQuota", dbFile("/sys/fs/cgroup/cpu.max"));
+        result.put("dbCpuStat", dbFile("/sys/fs/cgroup/cpu.stat"));
+        result.put("jvmMaxHeapBytes", Runtime.getRuntime().maxMemory());
+        result.put("jvmAvailableProcessors", Runtime.getRuntime().availableProcessors());
+        result.put(
+                "dbSizeBytes",
+                jdbc.queryForObject(
+                        "SELECT pg_database_size(current_database())", Long.class));
+        result.put(
+                "dbMaxConnections",
+                jdbc.queryForObject("SHOW max_connections", Integer.class));
+        result.put("dbSharedBuffers", jdbc.queryForObject("SHOW shared_buffers", String.class));
+        return result;
     }
 
     private void assertMixedPage(JsonNode result, List<UUID> ids, int page, int words) {
