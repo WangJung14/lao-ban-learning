@@ -93,6 +93,8 @@ class CatalogPerformanceBenchmark {
         registry.add("search.index.worker.enabled", () -> false);
         registry.add("search.sql.max-cold-in-flight", () -> Integer.getInteger("r4.coldLimit", 0));
         registry.add("search.sql.early-admission", () -> Boolean.getBoolean("r4.earlyAdmission"));
+        registry.add("search.sql.cold-wait-ms", () -> Integer.getInteger("r4.waitMs", 0));
+        registry.add("search.sql.cold-max-waiters", () -> Integer.getInteger("r4.maxWaiters", 0));
         registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
@@ -495,7 +497,23 @@ class CatalogPerformanceBenchmark {
             throws Exception {
         assertThat(words).isIn(10000, 50000);
         assertThat(Boolean.getBoolean("r0716.paired")).isTrue();
-        assertThat(Integer.getInteger("r4.coldLimit", 0)).isEqualTo(2);
+        int coldLimit = Integer.getInteger("r4.coldLimit", 0);
+        int waitMs = Integer.getInteger("r4.waitMs", 0);
+        int maxWaiters = Integer.getInteger("r4.maxWaiters", 0);
+        boolean capacity = Boolean.getBoolean("r4.capacity");
+        if (capacity) {
+            assertThat(words).isEqualTo(50000);
+            assertThat(coldLimit).isIn(2, 3, 4);
+            assertThat(waitMs).isIn(0, 250, 500);
+            assertThat(maxWaiters).isEqualTo(waitMs == 0 ? 0 : 16);
+            assertThat(Boolean.getBoolean("r4.earlyAdmission")).isTrue();
+            assertThat(Boolean.getBoolean("r4.resources")).isTrue();
+            assertThat(pool.getMaximumPoolSize()).isEqualTo(5);
+        } else {
+            assertThat(coldLimit).isEqualTo(2);
+            assertThat(waitMs).isZero();
+            assertThat(maxWaiters).isZero();
+        }
         boolean resources = Boolean.getBoolean("r4.resources");
         if (resources) {
             assertThat(pool.getMaximumPoolSize()).isIn(5, 10);
@@ -518,7 +536,10 @@ class CatalogPerformanceBenchmark {
         report.put("sha", System.getenv().getOrDefault("R07_SOURCE_SHA", "local-record-sha"));
         report.put("datasetWords", words);
         report.put("poolSize", pool.getMaximumPoolSize());
-        report.put("coldLimit", 2);
+        report.put("coldLimit", coldLimit);
+        report.put("waitMs", waitMs);
+        report.put("maxWaiters", maxWaiters);
+        report.put("capacityExperiment", capacity);
         boolean early = Boolean.getBoolean("r4.earlyAdmission");
         int waves = Integer.getInteger("r4.waves", 5);
         assertThat(waves).isBetween(5, 30);
@@ -613,6 +634,11 @@ class CatalogPerformanceBenchmark {
             double rejectedBefore = coldAdmissionCount("rejected");
             double earlyRejectedBefore = coldAdmissionCount("early_rejected");
             double earlyAdmittedBefore = coldAdmissionCount("early_admitted");
+            var queueBefore = new LinkedHashMap<String, Double>();
+            for (String outcome :
+                    List.of("queued", "queue_admitted", "queue_timeout", "queue_full", "queue_interrupted")) {
+                queueBefore.put(outcome, coldAdmissionCount(outcome));
+            }
             var poolBefore = poolSnapshot(pool);
             var dbBefore = dbResources();
             long cpuBefore = processCpu();
@@ -678,8 +704,20 @@ class CatalogPerformanceBenchmark {
             double earlyAdmitted = coldAdmissionCount("early_admitted") - earlyAdmittedBefore;
             report.put("earlyRejected", earlyRejected);
             report.put("earlyAdmitted", earlyAdmitted);
+            var queueCounts = new LinkedHashMap<String, Double>();
+            queueBefore.forEach(
+                    (outcome, before) -> queueCounts.put(outcome, coldAdmissionCount(outcome) - before));
+            report.put("queueCounts", queueCounts);
+            if (waitMs == 0) {
+                assertThat(queueCounts.values()).allMatch(count -> count == 0);
+            } else {
+                assertThat(queueCounts.get("queued")).isPositive();
+                assertThat(queueCounts.get("queue_interrupted")).isZero();
+                assertThat(queueCounts.get("queued"))
+                        .isEqualTo(queueCounts.get("queue_admitted") + queueCounts.get("queue_timeout"));
+            }
             if (early) {
-                assertThat(earlyRejected).isPositive();
+                if (!capacity) assertThat(earlyRejected).isPositive();
                 assertThat(earlyAdmitted).isPositive();
             } else {
                 assertThat(earlyRejected).isZero();
@@ -699,7 +737,11 @@ class CatalogPerformanceBenchmark {
                                 "busy",
                                 rows.stream().filter(x -> x.status() == 503).count(),
                                 "p95AllMs",
-                                durations.get((int) Math.ceil(durations.size() * .95) - 1) / 1e6));
+                                durations.get((int) Math.ceil(durations.size() * .95) - 1) / 1e6,
+                                "p95SuccessMs",
+                                percentile(rows.stream().filter(x -> x.status() == 200).map(MixedSample::nanos).sorted().toList(), .95) == null
+                                        ? -1.0
+                                        : percentile(rows.stream().filter(x -> x.status() == 200).map(MixedSample::nanos).sorted().toList(), .95)));
             }
             report.put("groups", groups);
             assertThat(samples).hasSize(waves * 20);
@@ -731,6 +773,8 @@ class CatalogPerformanceBenchmark {
                                                     x.page(),
                                                     "status",
                                                     x.status(),
+                                                    "nanos",
+                                                    x.nanos(),
                                                     "sql",
                                                     x.sql()))
                             .toList());
@@ -755,7 +799,8 @@ class CatalogPerformanceBenchmark {
                 }
             }
             long rejected = samples.stream().filter(x -> x.status() == 503).count();
-            assertThat(rejected).isPositive().isLessThan(waves * 16L);
+            if (!capacity) assertThat(rejected).isPositive();
+            assertThat(rejected).isLessThan(waves * 16L);
             assertThat(coldAdmissionCount("rejected") - rejectedBefore)
                     .isEqualTo((double) rejected);
             worker.poll();
