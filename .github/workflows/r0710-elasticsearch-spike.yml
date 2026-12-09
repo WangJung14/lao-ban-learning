@@ -22,7 +22,8 @@ permissions:
   contents: read
 concurrency:
   group: r0710-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep the reviewed FULL run alive while the formatting-only successor queues.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/feature/task09-r4-single-flight' }}
 jobs:
   architecture:
     name: Backend full regression

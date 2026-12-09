@@ -14,6 +14,9 @@ WORKFLOWS = {
     "mixed": "task09-r4-mixed.yml",
     "resource": "task09-r4-resource-sizing.yml",
     "adaptive": "task09-r4-adaptive-cache.yml",
+    "window": "task09-r4-page-window.yml",
+    "flight": "task09-r4-single-flight.yml",
+    "diverse": "task09-r4-mixed-search.yml",
 }
 ANCESTORS = (
     "5f6b862aa961df7717cbb3747ba3cda89970f56f",

@@ -913,7 +913,8 @@ class CatalogPerformanceBenchmark {
                 report.put("workloadOversize", pageCacheCount("oversize") - oversizeBefore);
                 if (adaptiveExperiment) {
                     report.put(
-                            "emptyEvictions", pageCacheCount("empty_evicted") - emptyEvictionsBefore);
+                            "emptyEvictions",
+                            pageCacheCount("empty_evicted") - emptyEvictionsBefore);
                 }
             }
             assertThat(samples).hasSize(waves * 20);

@@ -35,11 +35,19 @@ def evaluate(root, sha):
                 require(row["evidenceValid"] is True, "invalid evidence")
                 require(row["productionVerdict"] == "HOLD", "unexpected approval")
                 require(
-                    row["fault"] == fault and row["adaptiveCache"] is adaptive, "wrong cell"
+                    row["fault"] == fault and row["adaptiveCache"] is adaptive,
+                    "wrong cell",
                 )
-                require(row["pageWindowEnabled"] and row["singleFlightEnabled"], "wrong policy")
-                require(row["profile"] == "standard" and row["pool"] == 5, "wrong profile")
-                require(row["coldLimit"] == 2 and row["waitMs"] == 500, "wrong admission")
+                require(
+                    row["pageWindowEnabled"] and row["singleFlightEnabled"],
+                    "wrong policy",
+                )
+                require(
+                    row["profile"] == "standard" and row["pool"] == 5, "wrong profile"
+                )
+                require(
+                    row["coldLimit"] == 2 and row["waitMs"] == 500, "wrong admission"
+                )
                 cold = row["groups"]["cold"]
                 require(cold["attempted"] == 1920, "wrong workload count")
                 require(cold["ok"] + cold["busy"] == 1920, "wrong cold outcomes")
@@ -51,14 +59,17 @@ def evaluate(root, sha):
                     require(part["attempted"] == n, "wrong segment size")
                     require(part["ok"] + part["busy"] == n, "wrong segment outcomes")
                 require(
-                    sum(s["ok"] for s in segments.values()) == cold["ok"], "wrong totals"
+                    sum(s["ok"] for s in segments.values()) == cold["ok"],
+                    "wrong totals",
                 )
                 for kind in ("warm", "detail"):
                     require(row["groups"][kind]["ok"] == 240, "protected failure")
                 require(row["poolMetrics"]["connectionTimeouts"] == 0, "pool timeout")
                 rows.append(row)
         worst_segment = max(
-            s["busy"] / s["attempted"] for r in rows for s in r["mixedSegments"].values()
+            s["busy"] / s["attempted"]
+            for r in rows
+            for s in r["mixedSegments"].values()
         )
         policies.append(
             {
@@ -72,7 +83,9 @@ def evaluate(root, sha):
                 "medianColdSuccessP95Ms": statistics.median(
                     r["groups"]["cold"]["p95SuccessMs"] for r in rows
                 ),
-                "medianEvictions": statistics.median(r["workloadEvictions"] for r in rows),
+                "medianEvictions": statistics.median(
+                    r["workloadEvictions"] for r in rows
+                ),
                 "referencesMetEveryCell": all(
                     r["screeningVerdict"] == "REFERENCES_MET"
                     and all(r["diagnostics"].values())
@@ -103,7 +116,9 @@ def evaluate(root, sha):
         "policies": policies,
         "screeningCandidate": candidate,
         "selectionVerdict": (
-            "REPEATABLE_SYNTHETIC_REFERENCES_MET" if candidate else "FURTHER_REMEDIATION_REQUIRED"
+            "REPEATABLE_SYNTHETIC_REFERENCES_MET"
+            if candidate
+            else "FURTHER_REMEDIATION_REQUIRED"
         ),
         "productionVerdict": "HOLD",
         "mergeVerdict": "HOLD",

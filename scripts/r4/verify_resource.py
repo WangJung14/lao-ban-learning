@@ -146,7 +146,8 @@ def verify(
             require(not any(counts.values()), "unexpected single-flight activity")
     if adaptive is not None:
         require(
-            diverse and page_window is True and single_flight is True, "wrong adaptive scope"
+            diverse and page_window is True and single_flight is True,
+            "wrong adaptive scope",
         )
         require(report["adaptiveExperiment"] is True, "missing adaptive experiment")
         require(report["adaptiveCache"] is adaptive, "wrong adaptive policy")
@@ -177,7 +178,8 @@ def verify(
             require(row["ok"] > 0, "segment never served")
             require(row["p95AllMs"] > 0, "missing segment latency")
         require(
-            sum(row["ok"] for row in segments.values()) == report["groups"]["cold"]["ok"],
+            sum(row["ok"] for row in segments.values())
+            == report["groups"]["cold"]["ok"],
             "segment success accounting",
         )
         require(

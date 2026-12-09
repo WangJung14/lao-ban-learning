@@ -71,7 +71,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             @org.springframework.beans.factory.annotation.Value(
                             "${search.sql.single-flight-enabled:false}")
                     boolean singleFlightEnabled,
-            @org.springframework.beans.factory.annotation.Value("${search.sql.adaptive-cache:false}")
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.adaptive-cache:false}")
                     boolean adaptiveCache) {
         this(
                 jdbc,
