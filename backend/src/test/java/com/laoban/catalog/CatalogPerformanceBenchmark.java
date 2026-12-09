@@ -928,6 +928,10 @@ class CatalogPerformanceBenchmark {
                                                     x.kind(),
                                                     "page",
                                                     x.page(),
+                                                    "segment",
+                                                    x.segment(),
+                                                    "keyword",
+                                                    x.keyword(),
                                                     "status",
                                                     x.status(),
                                                     "nanos",
@@ -1077,7 +1081,9 @@ class CatalogPerformanceBenchmark {
                     Map.of(
                             "attempted", rows.size(),
                             "ok", rows.stream().filter(x -> x.status() == 200).count(),
-                            "busy", rows.stream().filter(x -> x.status() == 503).count()));
+                            "busy", rows.stream().filter(x -> x.status() == 503).count(),
+                            "p95AllMs",
+                            percentile(rows.stream().map(MixedSample::nanos).sorted().toList(), .95)));
         }
         return result;
     }
@@ -1118,6 +1124,11 @@ class CatalogPerformanceBenchmark {
         var warm = sendMeasured(client, scoped).response();
         assertThat(warm.statusCode()).isEqualTo(200);
         assertThat(json.readTree(warm.body()).path("items").size()).isPositive();
+        double hits = pageCacheCount("hit");
+        var cached = sendMeasured(client, scoped).response();
+        assertThat(cached.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(cached.body())).isEqualTo(json.readTree(warm.body()));
+        assertThat(pageCacheCount("hit") - hits).isEqualTo(1);
         jdbc.update(
                 """
 INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,evidence_reference,reason,actor_id)
@@ -1151,7 +1162,7 @@ VALUES (?,?,?,'RESTRICTED','synthetic benchmark only','test revoke',?)
             }
         }
         setFault("healthy");
-        return Map.of("scoped404", 2, "globalEmpty", 2, "visibleReleases", 0);
+        return Map.of("scoped404", 2, "globalEmpty", 2, "visibleReleases", 0, "warmCacheHits", 1);
     }
 
     private int verifyWindowBoundaries(HttpClient client, String global) throws Exception {
