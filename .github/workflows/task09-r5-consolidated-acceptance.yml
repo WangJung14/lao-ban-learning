@@ -1,0 +1,107 @@
+name: Task 09 R5 consolidated synthetic MVP verdict
+on:
+  push:
+    branches: [feature/task09-r5-mvp-harness]
+    paths:
+      - 'scripts/r505_consolidated/**'
+      - '.github/workflows/task09-r5-consolidated-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: r505-consolidated-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: d23391839ed0618ef42db33aac54b65cdcacec60
+  SOURCE_RUN: '48247783427'
+  RESOURCE_SHA: 43354ed5261d50e4fc177149889213efe303617c
+  RESOURCE_RUN: '48248997812'
+jobs:
+  consolidated-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run consolidated evaluator unit tests
+        run: python -m unittest discover -s scripts/r505_consolidated -v
+      - name: Lint and format check consolidated scripts
+        run: |
+          python -m pip install ruff==0.11.13
+          python -m ruff check --config data-pipeline/pyproject.toml scripts/r505_consolidated
+          python -m ruff format --check --config data-pipeline/pyproject.toml scripts/r505_consolidated
+  consolidated-evaluate:
+    needs: consolidated-unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify lineage and zero runtime/benchmark changes
+        run: |
+          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
+          git merge-base --is-ancestor "$RESOURCE_SHA" HEAD
+          git diff --exit-code "$SOURCE_SHA" HEAD -- backend/ mobile/ admin-web/ data-pipeline/ deploy/ contracts/ scripts/r505/ scripts/r505_fault/
+      - name: Collect immutable pinned artifacts (no benchmark reruns)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p consolidated-input/raw consolidated-result
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > consolidated-result/source-run.json
+          test "$(jq -r .head_sha consolidated-result/source-run.json)" = "$SOURCE_SHA"
+          test "$(jq -r .run_attempt consolidated-result/source-run.json)" = 1
+          test "$(jq -r .status consolidated-result/source-run.json)" = completed
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESOURCE_RUN" > consolidated-result/resource-run.json
+          test "$(jq -r .head_sha consolidated-result/resource-run.json)" = "$RESOURCE_SHA"
+          test "$(jq -r .status consolidated-result/resource-run.json)" = completed
+          test "$(jq -r .conclusion consolidated-result/resource-run.json)" = success
+
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" \
+            | jq -s '[.[].artifacts[] | {id,name,expired}]' > consolidated-result/source-artifacts.json
+          jq -r '.[] | select(.expired == false) | .name | select(test("^r505-(healthy-full-(5|10)-round-[123]|fault-(missing|transport|slow|recovery)-(5|10)-round-[123])$"))' \
+            consolidated-result/source-artifacts.json > consolidated-result/raw-names.txt
+          test "$(sort -u consolidated-result/raw-names.txt | wc -l)" = 30
+          while IFS= read -r name; do
+            gh run download "$SOURCE_RUN" --name "$name" --dir "consolidated-input/raw/$name"
+          done < consolidated-result/raw-names.txt
+
+          gh run download "$SOURCE_RUN" --name r505-healthy-verdict --dir consolidated-input/healthy
+          gh run download "$SOURCE_RUN" --name r505-fault-verdict --dir consolidated-input/fault
+          gh run download "$RESOURCE_RUN" --name r505-resource-verdict --dir consolidated-input/resource
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > consolidated-result/source-run-after.json
+          test "$(jq -r .head_sha consolidated-result/source-run-after.json)" = "$SOURCE_SHA"
+          test "$(jq -r .run_attempt consolidated-result/source-run-after.json)" = 1
+      - name: Evaluate R505-07 consolidated verdict
+        run: |
+          python scripts/r505_consolidated/evaluate_consolidated.py \
+            --healthy consolidated-input/healthy/verdict.json \
+            --fault consolidated-input/fault/verdict.json \
+            --resource consolidated-input/resource/verdict.json \
+            --sha "$SOURCE_SHA" \
+            --source-run-id "$SOURCE_RUN" \
+            --resource-run-id "$RESOURCE_RUN" \
+            --raw-root consolidated-input/raw \
+            --output consolidated-result/consolidated-verdict.json \
+            --markdown-output consolidated-result/consolidated-summary.md
+      - name: Publish consolidated verdict summary
+        if: always()
+        run: |
+          if [ -f consolidated-result/consolidated-summary.md ]; then
+            cat consolidated-result/consolidated-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r505-consolidated-verdict
+          path: consolidated-result/
+          if-no-files-found: error
+          retention-days: 14
