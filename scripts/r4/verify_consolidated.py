@@ -13,6 +13,7 @@ WORKFLOWS = {
     "offline": "task08b-offline-package.yml",
     "mixed": "task09-r4-mixed.yml",
     "resource": "task09-r4-resource-sizing.yml",
+    "adaptive": "task09-r4-adaptive-cache.yml",
 }
 ANCESTORS = (
     "5f6b862aa961df7717cbb3747ba3cda89970f56f",
@@ -21,6 +22,8 @@ ANCESTORS = (
     "7d9cdb8b167d664567c65ad0cdd372a702440b78",
     "a07e5126b38db6cd93143cbea92d0c06da995e10",
     "55323963b9a6a6bd73779df9778183ec4784d499",
+    "c00d585074cb48bd38cebe4cccfe32a17c66d255",
+    "2f93adbfe932c6a09b2da3fc82f75dcd5d49e8be",
 )
 HUMAN_GATES = [
     "approved resource/outage and per-request budgets",
@@ -193,11 +196,38 @@ def audit(repo, sha, base):
                     cells[artifact] = verify_resource(data, sha, profile, pool, early)
         return cells
 
+    def adaptive():
+        data = read_artifact(
+            repo, runs["adaptive"], "r4-adaptive-selection", "selection.json"
+        )
+        require(data["sha"] == sha, "adaptive artifact SHA mismatch")
+        require(data["evidenceValid"] is True, "adaptive evidence invalid")
+        require(
+            data["selectionVerdict"] == "REPEATABLE_SYNTHETIC_REFERENCES_MET",
+            "adaptive policy references not met",
+        )
+        candidate = data["screeningCandidate"]
+        require(candidate is not None, "no adaptive policy candidate")
+        require(
+            candidate["cells"] == 6 and candidate["referencesMetEveryCell"] is True,
+            "incomplete adaptive policy evidence",
+        )
+        require(
+            candidate["worstCold503"] <= 0.10 and candidate["worstSegment503"] <= 0.10,
+            "adaptive availability references not met",
+        )
+        require(
+            data["productionVerdict"] == "HOLD" and data["mergeVerdict"] == "HOLD",
+            "unexpected approval",
+        )
+        return candidate
+
     for name, action in (
         ("fullArtifact", full),
         ("offlineArtifact", offline),
         ("mixedArtifacts", mixed),
         ("resourceArtifacts", resource),
+        ("adaptiveArtifact", adaptive),
     ):
         check(name, action)
     result["automatedEvidenceComplete"] = all(
