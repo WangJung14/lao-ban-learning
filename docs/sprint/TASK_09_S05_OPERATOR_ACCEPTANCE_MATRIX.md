@@ -20,8 +20,8 @@ Date: 2026-12-09 | **Branch:** `agent/sprint-0-5-design-acceptance` | **Status:*
 | `OP-03` | R5.02/R5.03 Rights & Linguistic Clearance | **Operator / Content / Legal ONLY** | `BLOCKED_RIGHTS` + `BLOCKED_REVIEW` | `6fe66c0` | `r503-rights-inventory.txt`, `pre-v30-20261208-094141\media-verification.json` | Cleared redistribution licenses for text + 504 audio + 300 strokes; independent review of 21 VI non-NFC, 14 Erhua, 407 syllable inventory, collisions | 504 audio + 300 strokes `PENDING`; placeholder text license; 0 linguistic sign-offs | Data Owner + Legal + Content Reviewer + PO | Complete legal/rights provenance & linguistic review before clearing any asset |
 | `OP-04` | R5.03 Draft Isolation & Search (Demo/Synthetic) | Agent read-only verified | `SYNTHETIC_AND_ISOLATION_PASS_REAL_BLOCKED` | `6fe66c0` | `r503-release-validation.json`, `r503-public-isolation-v2.json`, `r503-public-isolation-unscoped.json`, `r503-search-consolidated.json`, `r503-elasticsearch-integration.log` | Draft denied; 0 draft leak; real HSK1 PG-vs-ES parity | Validation denied (`3,422` issues); isolation `1623/1623` (HTTP 404); search `1021/1021`; ES synthetic `3/3`; **real HSK1 publish & parity BLOCKED** | Backend + Independent QA | Execute real HSK1 seal/publish + PG-vs-ES parity only after `OP-03` clears |
 | `OP-05` | R5.04 Offline ZIP & Size Inventory | Agent read-only verified; real ZIP **Operator** | `BLOCKED_RIGHTS` (real ZIP) | `6fe66c0` | `r504-offline-integration.log`, `r504-zip-verification.json`, `r504-synthetic-package.zip`, `r504-real-media-size.txt` | Actual eligible HSK1 ZIP verified `<=32 MiB`, authorized download, corrupt/interrupted rejection | Backend offline tests `12/12`, Python verifier `4/4`, synthetic ZIP verified (`3,182 B`), real media inventory `791` objects / `5.396 MiB` (`16.86%` of 32 MiB); **actual HSK1 ZIP BLOCKED** | Backend + Independent QA | Build & verify real HSK1 ZIP only after `OP-03` & `OP-04` clear |
-| `OP-06` | R5.05 Missing Resource Diagnostics (`PG CPU`, `isolated JVM peak RSS`, `PG recovery peak`, `per-request max SQL`) | **Tech Lead approval + Harness instrumentation first, then Operator** | `BLOCKED_ENVIRONMENT / NOT_READY` | `d233918` / `43354ed` | Source CI run `48247783427`, resource run `48248997812`, consolidated run `48258505250` | Measure PG `/sys/fs/cgroup/cpu.stat`, isolated forked JVM `VmHWM`/RSS, PG `memory.peak` post-ES-rebuild/recovery, and max SQL/request | Not captured in source artifacts; `CatalogPerformanceBenchmark.java` owns an internal Testcontainers PG container and does not emit PG `cpu.stat`, isolated forked-JVM `VmHWM`, post-recovery PG peak, or per-request max SQL in `r5.mvp` mode (modifying `backend/` or `scripts/r505/` is outside Sprint 0.5/0.5R scope) | Tech Lead + Backend + Performance QA | **Step B is `BLOCKED / NOT_READY`**; obtain Tech Lead approval for bounded diagnostic instrumentation in `CatalogPerformanceBenchmark.java` / `scripts/r505/run_paired.sh` before operator execution |
-| `OP-07` | Disposable PG + Media Restore & Windows NTFS Junction Negative Test | **Operator ONLY** for local V20 dump + backup media copy (synthetic Windows NTFS junction verifier rejection & 32-table/cleanup guards unit-tested locally) | `BLOCKED_ENVIRONMENT` (local V20 dump/media session pending Operator) | `6fe66c0` (backup) / Sprint 0.5R Round 2 HEAD (guards & negative verifier) | `D:\LaoBan-Backups\pre-v30-20261208-094141\laoban-v20.dump`, `media\`, `scripts\r505_consolidated\operator_session_guard.py`, `scripts\r505_consolidated\verify_disposable_media_negatives.py`, `scripts\acceptance\batch_runner.py` | Standalone Git provenance preflight; timed restore into disposable PG17 (`docker run` + `pg_isready` + `docker cp` + `pg_restore`); exact 32-table set & row-count parity (content-hash parity explicitly `false` / not claimed); verified container removal (`docker rm -f` + `docker inspect` + `docker ps -a`); 1-byte corrupt media, missing media, and Windows NTFS junction rejected by actual `batch_runner.py` verifier | V20 fingerprint equality previously recorded (`e6e25a71...`); `operator_session_guard.py` (`17/17` unit tests + real 32-table V20 fingerprint parse PASS) and `verify_disposable_media_negatives.py` (`2/2` Windows tests PASS incl. `WINDOWS_NTFS_JUNCTION -> REPARSE_POINT`) verified locally; live Operator execution on `pre-v30-20261208-094141` pending | DevOps + Independent QA | Run executable safety-checked Step C of §3 Operator Session Runbook |
+| `OP-06` | R5.05 Missing Resource Diagnostics (`PG CPU`, `isolated JVM peak RSS`, `PG recovery peak`) — *`maxSqlExecutions`/`maxSqlSelects` already in raw `cell.json`* | **Tech Lead approval + Harness instrumentation first, then Operator** | `BLOCKED_ENVIRONMENT / NOT_READY` | `d233918` / `43354ed` | Source CI run `48247783427`, resource run `48248997812`, consolidated run `48258505250` | Measure PG `/sys/fs/cgroup/cpu.stat`, isolated forked JVM `VmHWM`/RSS, and PG `memory.peak` post-ES-rebuild/recovery (`maxSqlExecutions` and `maxSqlSelects` are already stored in raw `cell.json` and reconciled by `evaluate_consolidated.py`) | Three diagnostics are missing from source artifacts: `PG CPU` (`cpu.stat`), isolated forked-JVM `VmHWM`, and post-recovery PG `memory.peak` (`CatalogPerformanceBenchmark.java` owns an internal Testcontainers PG container; modifying `backend/` or `scripts/r505/` is outside Sprint 0.5/0.5R scope). Per-request `maxSqlExecutions` & `maxSqlSelects` are already present in archived raw `cell.json` (`MvpBenchmarkPlan.metrics` + `Sample`) and extracted directly by `evaluate_consolidated.py` without re-running benchmarks | Tech Lead + Backend + Performance QA | **Step B is `BLOCKED / NOT_READY`** for the 3 missing items; run `workflow_dispatch` on `task09-r5-consolidated-acceptance.yml` to extract `maxSqlExecutions`/`maxSqlSelects` from archived run `48247783427` |
+| `OP-07` | Disposable PG + Media Restore & Windows NTFS Junction Negative Test | **Operator ONLY** for local V20 dump + backup media copy (synthetic Windows NTFS junction verifier rejection & ID/label cleanup + BOM/32-table guards unit-tested locally; isolated PowerShell TCP probe verified on Windows) | `BLOCKED_ENVIRONMENT` (pending Tech Lead review of Round 3 safety guards + Operator execution) | `6fe66c0` (backup) / Sprint 0.5R Round 3 HEAD | `D:\LaoBan-Backups\pre-v30-20261208-094141\laoban-v20.dump`, `media\`, `scripts\r505_consolidated\operator_session_guard.py`, `scripts\r505_consolidated\verify_disposable_media_negatives.py`, `scripts\acceptance\batch_runner.py` | Standalone Git provenance preflight (exact resolved repo root + branch + SHA + clean `--untracked-files=all`); Docker context/port precheck; exact 64-hex container ID + `laoban.s05.owner` label for all Docker ops & cleanup; timed PG17 restore; BOM-safe 32-table set & row-count parity (`contentHashParityVerified: false`); actual `batch_runner.py` verifier rejection of tamper/missing/NTFS junction | V20 fingerprint equality previously recorded (`e6e25a71...`); `operator_session_guard.py` (`23/23` unit tests + real 32-table V20 fingerprint parse PASS), `verify_disposable_media_negatives.py` (`2/2` Windows tests PASS), and isolated Windows PowerShell TCP closed-port probe (`AVAILABLE_CONNECTION_REFUSED`, `2247ms`) verified locally; live Operator execution pending Tech Lead sign-off | DevOps + Independent QA | Execute Step C on clean Operator checkout only after Tech Lead approves Round 3 safety guards |
 | `OP-08` | Consolidated Local Acceptance Runner (`acceptance.ps1`) & CI Artifact Archive | **Operator / QA ONLY** (needs private source/reports + authenticated `gh`) | `BLOCKED_ENVIRONMENT` | `e421a2a` (S0.5) | `scripts\acceptance\acceptance.ps1`; CI runs `48247783427`, `48248997812`, `48258505250` | Fresh JSON output from `acceptance.ps1` (exit `3` HOLD expected until rights/QA) + archived CI artifacts with SHA-256 before 14-day expiry | Not executed on Sprint 0.5 HEAD; local workstation lacks `gh` CLI auth | Operator + Independent QA | Run Step A & Step D of §3 Operator Session Runbook |
 
 ## 3. Proposed Consolidated Operator Session Runbook (Safety Precheck + Cleanup + Expected Outputs)
@@ -92,22 +92,27 @@ if ($acceptanceExit -ne 3) {
 ### Step B — Capture Missing R5.05 Resource Diagnostics (`BLOCKED / NOT_READY`)
 
 > [!WARNING]
-> **STATUS: `BLOCKED / NOT_READY` — NOT EXECUTABLE TODAY.**
-> No shell command is presented here as executable verification proof because direct code inspection of `backend/src/test/java/com/laoban/catalog/CatalogPerformanceBenchmark.java` and `scripts/r505/run_paired.sh` confirms the current benchmark harness does **not** expose the four missing diagnostics in `r5.mvp` mode, and modifying `backend/` or `scripts/r505/` is strictly forbidden in Sprint 0.5 / Sprint 0.5R.
+> **STATUS: `BLOCKED / NOT_READY` — NOT EXECUTABLE TODAY (3 MISSING DIAGNOSTICS ONLY).**
+> - **Already captured in existing raw evidence (NO harness change or 72,000-request rerun needed)**: `MvpBenchmarkPlan.metrics` and `CatalogPerformanceBenchmark.java` already write per-sample `sqlExecutions`/`sqlSelects` and per-group `maxSqlExecutions`/`maxSqlSelects` into every raw `cell.json`. `scripts/r505_consolidated/evaluate_consolidated.py` now extracts and reconciles `maxSqlExecutions` and `maxSqlSelects` directly from archived raw cells during `workflow_dispatch`.
+> - **Genuinely missing from source artifacts (3 items)**: Direct code inspection of `CatalogPerformanceBenchmark.java` and `scripts/r505/run_paired.sh` confirms the following 3 diagnostics are not emitted in `r5.mvp` mode, and modifying `backend/` or `scripts/r505/` is strictly forbidden in Sprint 0.5 / Sprint 0.5R:
 
-**Verified harness gaps blocking Step B execution:**
+**Verified harness gaps blocking Step B execution (3 items):**
 1. **PG container lifecycle & `cpu.stat`**: `CatalogPerformanceBenchmark.java` starts and owns its own Testcontainers `PostgreSQLContainer` internally inside the JUnit JVM. An external shell script cannot `docker exec` a pre-named PG container, and the `r5.mvp` reporting block (`cell.json`) does not emit `/sys/fs/cgroup/cpu.stat` (`usage_usec`, `nr_throttled`, `throttled_usec`).
 2. **Post-load PG recovery `memory.peak`**: In `r5.mvp` mode (`CatalogPerformanceBenchmark.java` ~line 1698), `dbMemoryPeakBytes` and `dbMemoryEvents` are read at the end of the timed workload before post-load ES rebuild/recovery transitions; there is no second cgroup read after recovery completes.
 3. **Isolated forked JVM peak RSS (`VmHWM`)**: `scripts/r505/run_paired.sh` wraps `mvn` in `/usr/bin/time -v`, which records the maximum RSS of the timed Maven invocation rather than reading `/proc/self/status` (`VmHWM`) inside the forked Surefire/Spring JVM process.
-4. **Per-request max SQL execution count**: Although `RequestSqlProbe` is imported in `CatalogPerformanceBenchmark.java`, the `r5.mvp` `cell.json` output does not aggregate or emit per-request max SQL counts per group.
 
 **Required prerequisite to unblock Step B:**
-- Tech Lead must approve a bounded diagnostic-only change to `CatalogPerformanceBenchmark.java` (and, if needed, `scripts/r505/run_paired.sh`) to emit `dbCpuStatAfterWorkload`, `dbMemoryPeakPostRecoveryBytes`, `dbMemoryEventsPostRecovery`, `jvmVmHwmKiB` (from `/proc/self/status` inside the benchmark JVM), and `maxSqlPerRequestByGroup` in `cell.json` **without changing any workload schedule, pool size, container cap, or pass/fail threshold**. Until that harness change is approved and merged, `OP-06` remains **`BLOCKED / NOT_READY`**.
+- Tech Lead must approve a bounded diagnostic-only change to `CatalogPerformanceBenchmark.java` (and, if needed, `scripts/r505/run_paired.sh`) to emit `dbCpuStatAfterWorkload`, `dbMemoryPeakPostRecoveryBytes`, `dbMemoryEventsPostRecovery`, and `jvmVmHwmKiB` (from `/proc/self/status` inside the benchmark JVM) in `cell.json` **without changing any workload schedule, pool size, container cap, or pass/fail threshold**. Until that harness change is approved and merged, `OP-06` remains **`BLOCKED / NOT_READY`**.
 
 ### Step C — Executable Safety-Checked Disposable PG Restore, Media Tamper/Missing & Windows NTFS Junction Negative Test
 
 > [!IMPORTANT]
-> This procedure is **100% executable standalone** on a Windows Operator host with Docker Desktop + Python 3.12+. It does **not** assume Step A ran earlier: it enforces standalone Git provenance prechecks on both Main and R5-QA repositories (`operator_session_guard.py preflight-git`), refuses pre-existing containers/ports/outputs, measures true end-to-end restore elapsed time (`docker run` + `pg_isready` + `docker cp` + `pg_restore`), validates all 3 fields of `original-v20-fingerprint.txt` and exact 32-table set/row-count parity (`operator_session_guard.py verify-restore-fingerprint` — explicitly scoping proof to **table-set and row-count parity only**, **not** non-empty content-hash parity), invokes the **actual** media verifier (`scripts/acceptance/batch_runner.py:verify_object+plain_path`) via `scripts/r505_consolidated/verify_disposable_media_negatives.py`, and verifies container deletion via `operator_session_guard.py verify-container-cleanup` (`docker rm -f` exit code + `docker inspect` + `docker ps -a`), marking the session FAILED if cleanup fails or the container remains.
+> **Do not execute Step C on an Operator machine until Tech Lead reviews and approves these Round 3 safety guards.**
+> This standalone procedure does **not** assume Step A ran earlier:
+> 1. Verifies exact resolved repository root (`--show-toplevel`), branch, approved 40-hex SHA, and clean `git status --porcelain=v1 --untracked-files=all` on both Main and R5-QA repos (`operator_session_guard.py preflight-git`). *Operator must run on a clean checkout; never delete or auto-stage developer untracked files.*
+> 2. Verifies Docker context/daemon health and name non-collision (checking `$LASTEXITCODE -eq 0`), and probes `127.0.0.1:15439` with PowerShell 5.1–tested `ConnectionRefused` handling (`.Wait(5000)` — verified on Windows at `2247ms`).
+> 3. Launches disposable PG17 with unique `--label "laoban.s05.owner=$ownerLabel"`, captures the exact 64-hex `$containerId`, verifies `docker port $containerId 5432/tcp`, and uses **`$containerId` only** (never name) for `pg_isready`, `docker cp`, `pg_restore`, `psql`, and `verify-container-cleanup`.
+> 4. Emits `$actualCountsFile` as BOM-free UTF-8 (while `operator_session_guard.py` reads `utf-8-sig` for PowerShell 5.1 BOM compatibility), proves **table-set and row-count parity only** (`contentHashParityVerified: false`), runs the actual `batch_runner.py` negative verifier via `verify_disposable_media_negatives.py`, and refuses to delete any container unless pre-delete `docker inspect` proves exact 64-hex ID + `laoban.s05.owner` label ownership.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -126,6 +131,7 @@ if ([string]::IsNullOrWhiteSpace($ExpectedMainSha)) {
 $ExpectedQaSha = '6fe66c0ec04123bcaac7150333556d2370b56348'
 
 $pgName = "laoban-s05-restore-$sessionId"
+$ownerLabel = "laoban-s05-restore-$sessionId"
 $pgPort = 15439
 $dump = 'D:\LaoBan-Backups\pre-v30-20261208-094141\laoban-v20.dump'
 $origFingerprint = 'D:\LaoBan-Backups\pre-v30-20261208-094141\original-v20-fingerprint.txt'
@@ -137,21 +143,42 @@ $restoreReport = "$outDir\03-pg-restore-report.json"
 $mediaNegReport = "$outDir\04-media-negatives.json"
 $cleanupReport = "$outDir\05-container-cleanup.json"
 
-# Safety prechecks: refuse missing inputs, pre-existing outputs/container, or active port
+# Safety prechecks: refuse missing inputs, pre-existing outputs, unhealthy Docker context, name collision, or occupied/ambiguous port
 foreach ($req in @($dump, $origFingerprint, $srcMedia)) {
   if (-not (Test-Path $req)) { throw "PRECHECK FAIL: missing required path $req" }
 }
 foreach ($outFile in @($stepCGitReport, $actualCountsFile, $fingerprintReport, $restoreReport, $mediaNegReport, $cleanupReport)) {
   if (Test-Path $outFile) { throw "PRECHECK FAIL: output already exists $outFile" }
 }
-if (docker ps -a --format '{{.Names}}' | Where-Object { $_ -eq $pgName }) {
-  throw "PRECHECK FAIL: disposable container already exists: $pgName"
+
+$dockerCtx = (docker context show).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $dockerCtx) { throw "PRECHECK FAIL: docker context show failed (exit=$LASTEXITCODE)" }
+$dockerVer = (docker info --format '{{.ServerVersion}}').Trim()
+if ($LASTEXITCODE -ne 0 -or -not $dockerVer) { throw "PRECHECK FAIL: docker info failed (exit=$LASTEXITCODE)" }
+$existingNames = @(docker ps -a --format '{{.Names}}')
+if ($LASTEXITCODE -ne 0) { throw "PRECHECK FAIL: docker ps -a failed (exit=$LASTEXITCODE)" }
+if ($existingNames -contains $pgName) {
+  throw "PRECHECK FAIL: disposable container name collision: $pgName already exists"
 }
+
 $tcpCheck = New-Object System.Net.Sockets.TcpClient
 try {
   $connectTask = $tcpCheck.ConnectAsync('127.0.0.1', $pgPort)
-  if ($connectTask.Wait(500) -and $tcpCheck.Connected) {
-    throw "PRECHECK FAIL: 127.0.0.1:$pgPort is already in use"
+  try {
+    $completed = $connectTask.Wait(5000)
+    if ($completed -and $tcpCheck.Connected) {
+      throw "PRECHECK FAIL: 127.0.0.1:$pgPort is already in use"
+    }
+    if (-not $completed) {
+      throw "PRECHECK FAIL: ambiguous timeout probing 127.0.0.1:$pgPort"
+    }
+  } catch [System.AggregateException] {
+    $sockEx = $_.Exception.InnerExceptions | Where-Object { $_ -is [System.Net.Sockets.SocketException] } | Select-Object -First 1
+    if ($null -ne $sockEx -and $sockEx.SocketErrorCode -eq [System.Net.Sockets.SocketError]::ConnectionRefused) {
+      # ConnectionRefused confirms port is closed/available on Windows PowerShell 5.1.
+    } else {
+      throw "PRECHECK FAIL: ambiguous socket error probing 127.0.0.1:${pgPort}: $($_.Exception.Message)"
+    }
   }
 } finally {
   $tcpCheck.Dispose()
@@ -169,48 +196,57 @@ if ($LASTEXITCODE -ne 0) {
   throw "PRECHECK FAIL: Step C Git provenance guard failed (exit=$LASTEXITCODE); see $stepCGitReport"
 }
 
-$containerStarted = $false
+$containerId = $null
 try {
-  # 1) Start disposable PG 17, wait for pg_isready, transfer dump, and execute pg_restore INSIDE stopwatch
+  # 1) Start disposable PG 17 with unique ownership label, capture exact 64-hex ID, verify bind, wait pg_isready, copy dump, pg_restore INSIDE stopwatch
   $sw = [System.Diagnostics.Stopwatch]::StartNew()
-  $cid = docker run -d --name $pgName `
+  $cidRaw = (docker run -d --name $pgName `
+    --label "laoban.s05.owner=$ownerLabel" `
     -e POSTGRES_DB=laoban_restore `
     -e POSTGRES_USER=laoban `
     -e POSTGRES_PASSWORD=restore_only_local `
     -p "127.0.0.1:${pgPort}:5432" `
-    postgres:17
-  if ($LASTEXITCODE -ne 0 -or -not $cid) { throw "docker run failed with exit code $LASTEXITCODE" }
-  $containerStarted = $true
+    postgres:17).Trim()
+  if ($LASTEXITCODE -ne 0 -or $cidRaw -notmatch '^[0-9a-f]{64}$') {
+    throw "docker run failed or did not return a 64-hex container ID (exit=$LASTEXITCODE, out='$cidRaw')"
+  }
+  $containerId = $cidRaw
+
+  $boundPort = (docker port $containerId 5432/tcp).Trim()
+  if ($LASTEXITCODE -ne 0 -or $boundPort -notmatch "127\.0\.0\.1:${pgPort}") {
+    throw "docker port verification failed for $containerId (exit=$LASTEXITCODE, bound='$boundPort')"
+  }
 
   $ready = $false
   for ($i = 0; $i -lt 60; $i++) {
-    docker exec $pgName pg_isready -U laoban -d laoban_restore | Out-Null
+    docker exec $containerId pg_isready -U laoban -d laoban_restore | Out-Null
     if ($LASTEXITCODE -eq 0) { $ready = $true; break }
     Start-Sleep -Seconds 1
   }
-  if (-not $ready) { throw "PG container $pgName failed pg_isready within 60s" }
+  if (-not $ready) { throw "PG container $containerId failed pg_isready within 60s" }
 
-  docker cp $dump "${pgName}:/tmp/laoban-v20.dump"
+  docker cp $dump "${containerId}:/tmp/laoban-v20.dump"
   if ($LASTEXITCODE -ne 0) { throw "docker cp failed with exit code $LASTEXITCODE" }
 
-  docker exec $pgName pg_restore --no-owner --role=laoban -U laoban -d laoban_restore /tmp/laoban-v20.dump
+  docker exec $containerId pg_restore --no-owner --role=laoban -U laoban -d laoban_restore /tmp/laoban-v20.dump
   if ($LASTEXITCODE -ne 0) { throw "pg_restore failed with exit code $LASTEXITCODE" }
   $sw.Stop()
   $restoreSeconds = [Math]::Round($sw.Elapsed.TotalSeconds, 3)
 
-  # 2) Dump actual restored public table names & row counts and validate via operator_session_guard.py
+  # 2) Dump actual restored public table names & row counts (explicit BOM-free UTF-8) and validate via operator_session_guard.py
   $tablesSql = "SELECT schemaname || '.' || tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1;"
-  $actualTables = @(docker exec $pgName psql -U laoban -d laoban_restore -At -c $tablesSql)
+  $actualTables = @(docker exec $containerId psql -U laoban -d laoban_restore -At -c $tablesSql)
   if ($LASTEXITCODE -ne 0) { throw "psql table listing failed with exit code $LASTEXITCODE" }
 
-  $countLines = @()
+  $countLines = New-Object System.Collections.Generic.List[string]
   foreach ($tbl in $actualTables) {
     if (-not $tbl) { continue }
-    $countOut = (docker exec $pgName psql -U laoban -d laoban_restore -At -c "SELECT count(*) FROM $tbl;").Trim()
+    $countOut = (docker exec $containerId psql -U laoban -d laoban_restore -At -c "SELECT count(*) FROM $tbl;").Trim()
     if ($LASTEXITCODE -ne 0) { throw "psql count failed for $tbl" }
-    $countLines += "${tbl}|${countOut}"
+    $countLines.Add("${tbl}|${countOut}")
   }
-  $countLines | Set-Content $actualCountsFile -Encoding UTF8
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllLines($actualCountsFile, $countLines, $utf8NoBom)
 
   python scripts\r505_consolidated\operator_session_guard.py verify-restore-fingerprint `
     --fingerprint $origFingerprint `
@@ -220,17 +256,23 @@ try {
     throw "Restored DB 32-table fingerprint verification failed (exit=$LASTEXITCODE); see $fingerprintReport"
   }
 
-  @{
-    schemaVersion             = 2
+  $restorePayload = @{
+    schemaVersion             = 3
     timestampUtc              = (Get-Date).ToUniversalTime().ToString('o')
-    disposableContainer       = $pgName
+    dockerContext             = $dockerCtx
+    dockerServerVersion       = $dockerVer
+    disposableContainerId     = $containerId
+    disposableContainerName   = $pgName
+    ownerLabel                = $ownerLabel
+    boundPort                 = $boundPort
     restoreElapsedSeconds     = $restoreSeconds
-    timingIncludes            = @('docker_run', 'pg_isready', 'docker_cp', 'pg_restore')
+    timingIncludes            = @('docker_run', 'docker_port', 'pg_isready', 'docker_cp', 'pg_restore')
     verificationScope         = 'TABLE_SET_AND_ROW_COUNT_PARITY_ONLY'
     contentHashParityVerified = $false
     fingerprintCheckArtifact  = $fingerprintReport
     note                      = 'Proves exact 32-table schema set and row-count parity plus structural 3-field validation of original-v20-fingerprint.txt; does NOT claim byte-exact non-empty content-hash parity.'
-  } | ConvertTo-Json -Depth 4 | Set-Content $restoreReport -Encoding UTF8
+  } | ConvertTo-Json -Depth 4
+  [System.IO.File]::WriteAllText($restoreReport, $restorePayload + "`n", $utf8NoBom)
 
   # 3) Disposable media 1-byte tamper, missing-file & Windows NTFS junction negative verification
   #    Invokes the ACTUAL verifier scripts/acceptance/batch_runner.py (verify_object + plain_path)
@@ -242,21 +284,23 @@ try {
     throw "verify_disposable_media_negatives.py failed with exit code $LASTEXITCODE"
   }
 } finally {
-  if ($containerStarted) {
+  if ($null -ne $containerId) {
     python scripts\r505_consolidated\operator_session_guard.py verify-container-cleanup `
-      --container-name $pgName `
+      --container-id $containerId `
+      --expected-owner-label $ownerLabel `
+      --expected-container-name $pgName `
       --output $cleanupReport
     if ($LASTEXITCODE -ne 0) {
-      throw "CLEANUP FAIL: disposable container $pgName removal could not be verified (exit=$LASTEXITCODE); see $cleanupReport"
+      throw "CLEANUP FAIL: owned disposable container $containerId removal could not be verified (exit=$LASTEXITCODE); see $cleanupReport"
     }
   }
 }
 ```
 - **Expected output**:
-  - `03-stepc-git-provenance.json`: `passed: true`, both Main and R5-QA repos clean on exact approved SHAs/branch.
-  - `03-pg-fingerprint-check.json` & `03-pg-restore-report.json`: `passed: true`, `expectedTableCount: 32`, `actualTableCount: 32`, `verifiedTableCount: 32`, `verificationScope: "TABLE_SET_AND_ROW_COUNT_PARITY_ONLY"`, `contentHashParityVerified: false`, `restoreElapsedSeconds` covering `docker run` + `pg_isready` + `docker cp` + `pg_restore`.
+  - `03-stepc-git-provenance.json`: `passed: true`, both Main and R5-QA repos clean on exact resolved roots, branch, and approved SHAs.
+  - `03-pg-fingerprint-check.json` & `03-pg-restore-report.json`: `passed: true`, `expectedTableCount: 32`, `actualTableCount: 32`, `verifiedTableCount: 32`, `verificationScope: "TABLE_SET_AND_ROW_COUNT_PARITY_ONLY"`, `contentHashParityVerified: false`, `restoreElapsedSeconds` covering `docker run` + `docker port` + `pg_isready` + `docker cp` + `pg_restore`.
   - `04-media-negatives.json`: `allPassed: true`, `disposableWorkspaceRemoved: true`, `validCopyAccepted.passed: true`, `oneByteTamperRejected.actualError: "MEDIA_HASH"`, `missingFileRejected.errorType: "FileNotFoundError"`, `reparseOrLinkRejectedByVerifier.mechanism: "WINDOWS_NTFS_JUNCTION"`, `windowsNtfsJunctionVerified: true`, `verifyObjectError: "REPARSE_POINT"`, `plainPathError: "REPARSE_POINT"`.
-  - `05-container-cleanup.json`: `rmExitCode: 0`, `inspectExitCode` non-zero, `containerRemoved: true`, `cleanupVerified: true` (any cleanup failure or leftover container fails the acceptance session).
+  - `05-container-cleanup.json`: `ownershipVerified: true`, `rmAttempted: true`, `rmExitCode: 0`, `postInspectExitCode` non-zero, `containerRemoved: true`, `cleanupVerified: true` (refuses deletion on any ID/label/name mismatch and fails the acceptance session if cleanup fails or the container remains).
 
 ### Step D — Authenticated GitHub Actions Artifact Archival (Before 14-Day Expiry)
 Execute the exact `gh run download` + SHA-256 manifest script in `TASK_09_S05_EVIDENCE_PROVENANCE.md` §4 for runs `48258505250`, `48248997812`, and `48247783427`, plus trigger `workflow_dispatch` on `task09-r5-consolidated-acceptance.yml` for branch `agent/sprint-0-5-design-acceptance` to archive the hardened `v2` evaluator artifact.

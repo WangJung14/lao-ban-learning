@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -28,8 +29,11 @@ from typing import Any
 
 SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{64}$")
 TABLE_NAME_RE = re.compile(r"^public\.[a-z][a-z0-9_]*$")
 CONTAINER_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,120}$")
+OWNER_LABEL_KEY = "laoban.s05.owner"
+OWNER_LABEL_VAL_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,120}$")
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 EXPECTED_QA_SHA = "6fe66c0ec04123bcaac7150333556d2370b56348"
 MAX_BOUNDED_INT = (1 << 63) - 1
@@ -99,6 +103,10 @@ def _default_runner(argv: list[str]) -> CommandResult:
         return CommandResult(127, "", str(exc))
 
 
+def _norm_path(path: Path) -> str:
+    return os.path.normcase(str(path.resolve()))
+
+
 def _check_single_repo(
     label: str,
     repo_path: Path,
@@ -109,6 +117,8 @@ def _check_single_repo(
 ) -> dict[str, Any]:
     info: dict[str, Any] = {
         "repo": str(repo_path),
+        "resolvedRoot": None,
+        "repoRootMatched": False,
         "expectedSha": expected_sha,
         "expectedBranch": expected_branch,
         "actualBranch": None,
@@ -130,14 +140,25 @@ def _check_single_repo(
         return info
 
     toplevel = runner(["git", "-C", repo_str, "rev-parse", "--show-toplevel"])
-    if toplevel.returncode != 0 or not toplevel.stdout.strip():
+    actual_root_str = toplevel.stdout.strip()
+    if toplevel.returncode != 0 or not actual_root_str:
         errors.append(
             f"{label}: git rev-parse --show-toplevel failed "
             f"(exit={toplevel.returncode})"
         )
         return info
 
+    info["resolvedRoot"] = actual_root_str
     repo_ok = True
+    if _norm_path(Path(actual_root_str)) != _norm_path(repo_path):
+        errors.append(
+            f"{label}: repository root mismatch "
+            f"(actual={actual_root_str}, expected={repo_path})"
+        )
+        repo_ok = False
+    else:
+        info["repoRootMatched"] = True
+
     if expected_branch is not None:
         branch_res = runner(["git", "-C", repo_str, "branch", "--show-current"])
         actual_branch = branch_res.stdout.strip()
@@ -173,7 +194,9 @@ def _check_single_repo(
         )
         repo_ok = False
 
-    status_res = runner(["git", "-C", repo_str, "status", "--porcelain"])
+    status_res = runner(
+        ["git", "-C", repo_str, "status", "--porcelain=v1", "--untracked-files=all"]
+    )
     if status_res.returncode != 0:
         errors.append(
             f"{label}: git status --porcelain failed (exit={status_res.returncode})"
@@ -236,7 +259,7 @@ def parse_and_validate_fingerprint(
     """Validate all 3 fields of original-v20-fingerprint.txt and exact 32-table set."""
     parsed: dict[str, tuple[int, str]] = {}
     errors: list[str] = []
-    lines = text.splitlines()
+    lines = text.lstrip("\ufeff").splitlines()
     if not lines:
         errors.append("fingerprint file is empty")
         return parsed, errors
@@ -305,7 +328,7 @@ def parse_actual_table_counts(text: str) -> tuple[dict[str, int], list[str]]:
     """Parse `public.<table>|<count>` output emitted from restored PostgreSQL."""
     actual: dict[str, int] = {}
     errors: list[str] = []
-    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+    for line_no, raw_line in enumerate(text.lstrip("\ufeff").splitlines(), start=1):
         line = raw_line.strip()
         if not line:
             continue
@@ -391,33 +414,128 @@ def verify_restore_tables(
 
 
 def verify_container_cleanup(
-    container_name: str,
+    container_id: str,
+    expected_owner_label: str,
+    expected_container_name: str | None = None,
     runner: CommandRunner = _default_runner,
 ) -> dict[str, Any]:
-    """Remove disposable container and prove via docker inspect + ps that it is gone."""
+    """Verify exact 64-hex container ID & ownership label before deleting by ID only."""
     errors: list[str] = []
-    if not CONTAINER_NAME_RE.fullmatch(container_name):
-        errors.append(f"invalid disposable container name: '{container_name}'")
+    if not CONTAINER_ID_RE.fullmatch(container_id):
+        errors.append(
+            f"refusing cleanup: container ID is not a 64-hex Docker ID: '{container_id}'"
+        )
+    if not OWNER_LABEL_VAL_RE.fullmatch(expected_owner_label):
+        errors.append(
+            f"refusing cleanup: invalid expected ownership label: '{expected_owner_label}'"
+        )
+    if expected_container_name is not None and not CONTAINER_NAME_RE.fullmatch(
+        expected_container_name
+    ):
+        errors.append(
+            f"refusing cleanup: invalid expected container name: '{expected_container_name}'"
+        )
+    if errors:
         return {
-            "schemaVersion": 1,
-            "containerName": container_name,
+            "schemaVersion": 2,
+            "containerId": container_id,
+            "expectedOwnerLabel": expected_owner_label,
+            "expectedContainerName": expected_container_name,
+            "ownershipVerified": False,
+            "rmAttempted": False,
             "rmExitCode": None,
-            "inspectExitCode": None,
+            "postInspectExitCode": None,
             "containerRemoved": False,
             "cleanupVerified": False,
             "errors": errors,
         }
 
-    rm_res = runner(["docker", "rm", "-f", container_name])
-    if rm_res.returncode != 0:
+    # Inspect exact 64-hex container ID & ownership label BEFORE any deletion.
+    inspect_fmt = (
+        f'{{{{.Id}}}}|{{{{index .Config.Labels "{OWNER_LABEL_KEY}"}}}}|{{{{.Name}}}}'
+    )
+    pre_inspect = runner(["docker", "inspect", "--format", inspect_fmt, container_id])
+    if pre_inspect.returncode != 0:
         errors.append(
-            f"docker rm -f {container_name} failed (exit={rm_res.returncode})"
+            f"pre-delete docker inspect failed for {container_id} "
+            f"(exit={pre_inspect.returncode}); refusing unsafe cleanup"
         )
+        return {
+            "schemaVersion": 2,
+            "containerId": container_id,
+            "expectedOwnerLabel": expected_owner_label,
+            "expectedContainerName": expected_container_name,
+            "ownershipVerified": False,
+            "rmAttempted": False,
+            "rmExitCode": None,
+            "postInspectExitCode": None,
+            "containerRemoved": False,
+            "cleanupVerified": False,
+            "errors": errors,
+        }
 
-    inspect_res = runner(["docker", "inspect", container_name])
-    if inspect_res.returncode == 0:
+    parts = pre_inspect.stdout.strip().split("|")
+    if len(parts) != 3:
         errors.append(
-            f"container {container_name} still exists after docker rm -f "
+            "pre-delete docker inspect returned malformed metadata; refusing cleanup"
+        )
+        return {
+            "schemaVersion": 2,
+            "containerId": container_id,
+            "expectedOwnerLabel": expected_owner_label,
+            "expectedContainerName": expected_container_name,
+            "ownershipVerified": False,
+            "rmAttempted": False,
+            "rmExitCode": None,
+            "postInspectExitCode": None,
+            "containerRemoved": False,
+            "cleanupVerified": False,
+            "errors": errors,
+        }
+
+    actual_id, actual_owner, actual_name = parts
+    clean_name = actual_name.lstrip("/")
+    if actual_id != container_id:
+        errors.append(
+            f"container ID mismatch before deletion "
+            f"(actual={actual_id}, expected={container_id}); refusing cleanup"
+        )
+    if actual_owner != expected_owner_label:
+        errors.append(
+            f"ownership label '{OWNER_LABEL_KEY}' mismatch "
+            f"(actual='{actual_owner}', expected='{expected_owner_label}'); "
+            "refusing to delete non-owned container"
+        )
+    if expected_container_name is not None and clean_name != expected_container_name:
+        errors.append(
+            f"container name mismatch for owned ID "
+            f"(actual='{clean_name}', expected='{expected_container_name}'); "
+            "refusing cleanup"
+        )
+    if errors:
+        return {
+            "schemaVersion": 2,
+            "containerId": container_id,
+            "expectedOwnerLabel": expected_owner_label,
+            "expectedContainerName": expected_container_name,
+            "ownershipVerified": False,
+            "rmAttempted": False,
+            "rmExitCode": None,
+            "postInspectExitCode": None,
+            "containerRemoved": False,
+            "cleanupVerified": False,
+            "errors": errors,
+        }
+
+    # Remove strictly by exact 64-hex container ID (never by name).
+    rm_res = runner(["docker", "rm", "-f", container_id])
+    if rm_res.returncode != 0:
+        errors.append(f"docker rm -f {container_id} failed (exit={rm_res.returncode})")
+
+    post_inspect = runner(["docker", "inspect", container_id])
+    if post_inspect.returncode == 0:
+        errors.append(
+            f"container {container_id} still exists after docker rm -f "
             "(docker inspect succeeded)"
         )
 
@@ -426,31 +544,36 @@ def verify_container_cleanup(
             "docker",
             "ps",
             "-a",
+            "--no-trunc",
             "--filter",
-            f"name=^/{container_name}$",
+            f"id={container_id}",
             "--format",
-            "{{.Names}}",
+            "{{.ID}}",
         ]
     )
     if ps_res.returncode != 0:
         errors.append(f"docker ps -a verification failed (exit={ps_res.returncode})")
     else:
         listed = [line.strip() for line in ps_res.stdout.splitlines() if line.strip()]
-        if container_name in listed:
+        if container_id in listed:
             errors.append(
-                f"container {container_name} still listed in docker ps -a after cleanup"
+                f"container {container_id} still listed in docker ps -a after cleanup"
             )
 
-    removed = inspect_res.returncode != 0 and (
+    removed = post_inspect.returncode != 0 and (
         ps_res.returncode == 0
-        and container_name
+        and container_id
         not in [line.strip() for line in ps_res.stdout.splitlines() if line.strip()]
     )
     return {
-        "schemaVersion": 1,
-        "containerName": container_name,
+        "schemaVersion": 2,
+        "containerId": container_id,
+        "expectedOwnerLabel": expected_owner_label,
+        "expectedContainerName": expected_container_name,
+        "ownershipVerified": True,
+        "rmAttempted": True,
         "rmExitCode": rm_res.returncode,
-        "inspectExitCode": inspect_res.returncode,
+        "postInspectExitCode": post_inspect.returncode,
         "containerRemoved": removed,
         "cleanupVerified": len(errors) == 0 and removed,
         "errors": errors,
@@ -485,7 +608,9 @@ def main(argv: list[str] | None = None) -> int:
     p_fp.add_argument("--output", type=Path, default=None)
 
     p_clean = sub.add_parser("verify-container-cleanup")
-    p_clean.add_argument("--container-name", required=True)
+    p_clean.add_argument("--container-id", required=True)
+    p_clean.add_argument("--expected-owner-label", required=True)
+    p_clean.add_argument("--expected-container-name", default=None)
     p_clean.add_argument("--output", type=Path, default=None)
 
     args = parser.parse_args(argv)
@@ -499,12 +624,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         ok = bool(report["passed"])
     elif args.command == "verify-restore-fingerprint":
-        fp_text = args.fingerprint.read_text(encoding="utf-8")
-        actual_text = args.actual_counts.read_text(encoding="utf-8")
+        fp_text = args.fingerprint.read_text(encoding="utf-8-sig")
+        actual_text = args.actual_counts.read_text(encoding="utf-8-sig")
         report = verify_restore_tables(fp_text, actual_text)
         ok = bool(report["passed"])
     else:
-        report = verify_container_cleanup(args.container_name)
+        report = verify_container_cleanup(
+            args.container_id,
+            args.expected_owner_label,
+            args.expected_container_name,
+        )
         ok = bool(report["cleanupVerified"])
 
     _write_report(args.output, report)
