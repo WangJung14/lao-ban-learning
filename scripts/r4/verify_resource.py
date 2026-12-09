@@ -160,6 +160,7 @@ def verify(
             require(row["attempted"] == attempts, "wrong segment attempts")
             require(row["ok"] + row["busy"] == attempts, "segment accounting")
             require(row["ok"] > 0, "segment never served")
+            require(row["p95AllMs"] > 0, "missing segment latency")
         require(
             sum(row["ok"] for row in segments.values())
             == report["groups"]["cold"]["ok"],
@@ -181,7 +182,7 @@ def verify(
         )
         require(
             report["rightsEvidence"]
-            == {"scoped404": 2, "globalEmpty": 2, "visibleReleases": 0},
+            == {"scoped404": 2, "globalEmpty": 2, "visibleReleases": 0, "warmCacheHits": 1},
             "restricted release check failed",
         )
     require(report["poolSize"] == pool, "wrong pool")
@@ -250,6 +251,15 @@ def verify(
         report["perRequestMaxSql"] == max(row["sql"]["executions"] for row in rows),
         "SQL maximum does not match raw samples",
     )
+    if diverse:
+        for segment, summary in segments.items():
+            observed = [row for row in rows if row["segment"] == segment]
+            require(len(observed) == summary["attempted"], "raw segment count")
+            require(
+                sum(row["status"] == 200 for row in observed) == summary["ok"]
+                and sum(row["status"] == 503 for row in observed) == summary["busy"],
+                "raw segment status accounting",
+            )
     cold_busy = cold["busy"] / cold["attempted"]
     # Diagnostic proposals only; no approved production outage SLA yet.
     diagnostics = {
