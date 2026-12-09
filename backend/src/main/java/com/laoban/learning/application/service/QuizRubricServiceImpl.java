@@ -5,9 +5,15 @@ import com.laoban.learning.application.model.QuizRubricDtos.CreateQuizTemplateCo
 import com.laoban.learning.application.model.QuizRubricDtos.CreateRubricCommand;
 import com.laoban.learning.application.model.QuizRubricDtos.QuizTemplateView;
 import com.laoban.learning.application.model.QuizRubricDtos.RubricRevisionView;
+import com.laoban.learning.application.model.QuizRubricDtos.TargetRevisionAssessmentSnapshot;
+import com.laoban.learning.application.model.QuizRubricDtos.WordAudioAssetVerificationInfo;
 import com.laoban.learning.application.port.in.QuizRubricService;
+import com.laoban.learning.application.port.out.MediaContentVerifier;
+import com.laoban.learning.application.port.out.MediaContentVerifier.AudioVerificationResult;
 import com.laoban.learning.application.port.out.QuizRubricRepository;
 import com.laoban.learning.application.port.out.QuizRubricRepository.RubricHeader;
+import com.laoban.learning.domain.AudioLinkageDomainRules;
+import com.laoban.learning.domain.AudioLinkageDomainRules.AudioEligibilityStatus;
 import com.laoban.learning.domain.LearningValidationException;
 import com.laoban.learning.domain.PinyinNormalizer;
 import com.laoban.learning.domain.QuizRubricDomainRules;
@@ -22,9 +28,12 @@ import java.util.UUID;
 @Service
 public class QuizRubricServiceImpl implements QuizRubricService {
     private final QuizRubricRepository repository;
+    private final MediaContentVerifier mediaVerifier;
 
-    public QuizRubricServiceImpl(QuizRubricRepository repository) {
+    public QuizRubricServiceImpl(
+            QuizRubricRepository repository, MediaContentVerifier mediaVerifier) {
         this.repository = repository;
+        this.mediaVerifier = mediaVerifier;
     }
 
     @Override
@@ -34,12 +43,22 @@ public class QuizRubricServiceImpl implements QuizRubricService {
             throw new LearningValidationException(
                     "RUBRIC_COMMAND_INVALID", "targetId and actorId are required");
         }
+        TargetRevisionAssessmentSnapshot target =
+                requireTargetAndAudio(
+                        command.targetId(),
+                        command.targetRevisionNo(),
+                        command.questionKind(),
+                        command.audioAssetId());
         QuizRubricDomainRules.validateRubricPayload(
                 command.questionKind(),
+                target.wordHanzi(),
+                target.senseGlossVi(),
+                target.canonicalReading(),
+                command.pinyinNotationMode(),
+                command.readingRole(),
                 command.acceptedAnswers(),
                 command.optionsBundle(),
                 command.audioAssetId());
-        verifyTargetAndAudio(command.targetId(), command.targetRevisionNo(), command.audioAssetId());
 
         UUID rubricId = UUID.randomUUID();
         String digest =
@@ -48,9 +67,16 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                         command.targetId(),
                         command.targetRevisionNo(),
                         command.questionKind(),
+                        command.pinyinNotationMode(),
                         command.acceptedAnswers(),
                         command.optionsBundle(),
                         command.audioAssetId());
+        UUID audioWordId =
+                command.questionKind() == QuestionKind.AUDIO_TO_HANZI ? target.wordId() : null;
+        Integer audioWordRev =
+                command.questionKind() == QuestionKind.AUDIO_TO_HANZI
+                        ? target.wordRevisionNo()
+                        : null;
         repository.insertRubric(
                 rubricId, command.targetId(), command.questionKind(), command.actorId());
         repository.insertRubricRevision(
@@ -58,6 +84,8 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                 1,
                 command.targetId(),
                 command.targetRevisionNo(),
+                audioWordId,
+                audioWordRev,
                 command.questionKind(),
                 PinyinNormalizer.VERSION,
                 command.acceptedAnswers(),
@@ -98,12 +126,22 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                     "RUBRIC_IDENTITY_MISMATCH",
                     "Rubric revision must preserve exact targetId and questionKind");
         }
+        TargetRevisionAssessmentSnapshot target =
+                requireTargetAndAudio(
+                        command.targetId(),
+                        command.targetRevisionNo(),
+                        command.questionKind(),
+                        command.audioAssetId());
         QuizRubricDomainRules.validateRubricPayload(
                 command.questionKind(),
+                target.wordHanzi(),
+                target.senseGlossVi(),
+                target.canonicalReading(),
+                command.pinyinNotationMode(),
+                command.readingRole(),
                 command.acceptedAnswers(),
                 command.optionsBundle(),
                 command.audioAssetId());
-        verifyTargetAndAudio(command.targetId(), command.targetRevisionNo(), command.audioAssetId());
 
         int nextRev = repository.nextRubricRevisionNo(command.rubricId());
         String digest =
@@ -112,14 +150,23 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                         command.targetId(),
                         command.targetRevisionNo(),
                         command.questionKind(),
+                        command.pinyinNotationMode(),
                         command.acceptedAnswers(),
                         command.optionsBundle(),
                         command.audioAssetId());
+        UUID audioWordId =
+                command.questionKind() == QuestionKind.AUDIO_TO_HANZI ? target.wordId() : null;
+        Integer audioWordRev =
+                command.questionKind() == QuestionKind.AUDIO_TO_HANZI
+                        ? target.wordRevisionNo()
+                        : null;
         repository.insertRubricRevision(
                 command.rubricId(),
                 nextRev,
                 command.targetId(),
                 command.targetRevisionNo(),
+                audioWordId,
+                audioWordRev,
                 command.questionKind(),
                 PinyinNormalizer.VERSION,
                 command.acceptedAnswers(),
@@ -149,6 +196,7 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                     "TEMPLATE_COMMAND_INVALID",
                     "questionKind, generatorVersion, rubricId, and actorId are required");
         }
+        QuizRubricDomainRules.validateSafeText(command.generatorVersion(), "generatorVersion", 32);
         RubricRevisionView rubricRev =
                 repository
                         .findRubricRevision(command.rubricId(), command.rubricRevisionNo())
@@ -168,6 +216,27 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                             + " does not match pinned rubric kind "
                             + rubricRev.questionKind());
         }
+        TargetRevisionAssessmentSnapshot target =
+                repository
+                        .findTargetAssessmentSnapshot(
+                                rubricRev.targetId(), rubricRev.targetRevisionNo())
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "TARGET_REVISION_NOT_FOUND",
+                                                "Pinned rubric target revision missing"));
+        QuizRubricDomainRules.validateTemplateContracts(
+                command.questionKind(),
+                target.wordHanzi(),
+                target.canonicalReading(),
+                command.stimulusContract(),
+                command.distractorPolicy());
+
+        String stimulusJson =
+                QuizRubricDomainRules.toCanonicalStimulusJson(command.stimulusContract());
+        String distractorJson =
+                QuizRubricDomainRules.toCanonicalDistractorPolicyJson(command.distractorPolicy());
+
         UUID templateId =
                 command.templateId() == null ? UUID.randomUUID() : command.templateId();
         int nextRev = repository.nextTemplateRevisionNo(templateId);
@@ -178,8 +247,8 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                         command.generatorVersion().trim(),
                         rubricRev.rubricId(),
                         rubricRev.revisionNo(),
-                        command.stimulusContractJson(),
-                        command.distractorPolicyJson());
+                        stimulusJson,
+                        distractorJson);
         repository.insertQuizTemplate(
                 templateId,
                 nextRev,
@@ -187,8 +256,8 @@ public class QuizRubricServiceImpl implements QuizRubricService {
                 command.generatorVersion().trim(),
                 rubricRev.rubricId(),
                 rubricRev.revisionNo(),
-                command.stimulusContractJson(),
-                command.distractorPolicyJson(),
+                stimulusJson,
+                distractorJson,
                 digest,
                 command.actorId());
         return repository
@@ -211,17 +280,58 @@ public class QuizRubricServiceImpl implements QuizRubricService {
         return repository.findTemplateRevision(templateId, revisionNo);
     }
 
-    private void verifyTargetAndAudio(UUID targetId, int targetRevisionNo, UUID audioAssetId) {
-        if (!repository.existsTargetRevision(targetId, targetRevisionNo)) {
-            throw new LearningValidationException(
-                    "TARGET_REVISION_NOT_FOUND",
-                    "Target revision not found: " + targetId + " rev " + targetRevisionNo);
+    private TargetRevisionAssessmentSnapshot requireTargetAndAudio(
+            UUID targetId, int targetRevisionNo, QuestionKind kind, UUID audioAssetId) {
+        TargetRevisionAssessmentSnapshot target =
+                repository
+                        .findTargetAssessmentSnapshot(targetId, targetRevisionNo)
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "TARGET_REVISION_NOT_FOUND",
+                                                "Target revision not found: "
+                                                        + targetId
+                                                        + " rev "
+                                                        + targetRevisionNo));
+        if (kind == QuestionKind.AUDIO_TO_HANZI) {
+            if (audioAssetId == null) {
+                throw new LearningValidationException(
+                        "QUIZ_AUDIO_REQUIRED",
+                        "AUDIO_TO_HANZI rubric requires an exact pinned audioAssetId");
+            }
+            WordAudioAssetVerificationInfo asset =
+                    repository
+                            .findWordRevisionAudioAsset(
+                                    target.wordId(), target.wordRevisionNo(), audioAssetId)
+                            .orElseThrow(
+                                    () ->
+                                            new LearningValidationException(
+                                                    "AUDIO_ASSET_WRONG_WORD_REVISION",
+                                                    "AUDIO_TO_HANZI asset is not associated with target word revision in word_revision_media: "
+                                                            + audioAssetId));
+            AudioVerificationResult bytesCheck =
+                    mediaVerifier.verifyAudioBytes(
+                            asset.assetId(),
+                            asset.storageKey(),
+                            asset.objectSha256(),
+                            asset.sizeBytes());
+            AudioEligibilityStatus status =
+                    AudioLinkageDomainRules.evaluateAssetEligibility(
+                            true,
+                            bytesCheck.verified(),
+                            asset.status(),
+                            asset.reviewStatus(),
+                            asset.rightsStatus());
+            if (status != AudioEligibilityStatus.ELIGIBLE) {
+                throw new LearningValidationException(
+                        "AUDIO_ASSET_INELIGIBLE",
+                        "Pinned AUDIO_TO_HANZI asset failed eligibility/integrity check: "
+                                + status
+                                + (bytesCheck.failureCode().isEmpty()
+                                        ? ""
+                                        : ":" + bytesCheck.failureCode()));
+            }
         }
-        if (audioAssetId != null && !repository.isEligibleAudioAsset(audioAssetId)) {
-            throw new LearningValidationException(
-                    "AUDIO_ASSET_INELIGIBLE",
-                    "Pinned AUDIO_TO_HANZI asset is missing, unapproved, or rights-pending: "
-                            + audioAssetId);
-        }
+        return target;
     }
 }

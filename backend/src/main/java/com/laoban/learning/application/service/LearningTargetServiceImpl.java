@@ -33,7 +33,7 @@ public class LearningTargetServiceImpl implements LearningTargetService {
         }
         String targetCode = TargetDomainRules.validateTargetCode(command.targetCode());
         String gloss = TargetDomainRules.validateSenseGlossVi(command.senseGlossVi());
-        String canonicalReading = PinyinNormalizer.canonicalKey(command.reading());
+        String canonicalReading = PinyinNormalizer.canonicalMarkedKey(command.reading());
         String provenance = TargetDomainRules.validateProvenanceRef(command.provenanceRef());
         String contextNote = command.contextNote() == null ? "" : command.contextNote().trim();
 
@@ -129,7 +129,7 @@ public class LearningTargetServiceImpl implements LearningTargetService {
                                                         + " rev "
                                                         + command.wordRevisionNo()));
         String gloss = TargetDomainRules.validateSenseGlossVi(command.senseGlossVi());
-        String canonicalReading = PinyinNormalizer.canonicalKey(command.reading());
+        String canonicalReading = PinyinNormalizer.canonicalMarkedKey(command.reading());
         String provenance = TargetDomainRules.validateProvenanceRef(command.provenanceRef());
         String contextNote = command.contextNote() == null ? "" : command.contextNote().trim();
 

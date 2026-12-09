@@ -1,6 +1,10 @@
 package com.laoban.learning.application.model;
 
+import com.laoban.learning.domain.AudioLinkageDomainRules.ReadingRole;
+import com.laoban.learning.domain.PinyinNormalizer.NotationMode;
+import com.laoban.learning.domain.QuizRubricDomainRules.DistractorPolicy;
 import com.laoban.learning.domain.QuizRubricDomainRules.QuestionKind;
+import com.laoban.learning.domain.QuizRubricDomainRules.StimulusContract;
 
 import java.time.Instant;
 import java.util.List;
@@ -13,6 +17,8 @@ public final class QuizRubricDtos {
             UUID targetId,
             int targetRevisionNo,
             QuestionKind questionKind,
+            NotationMode pinyinNotationMode,
+            ReadingRole readingRole,
             List<String> acceptedAnswers,
             List<String> optionsBundle,
             UUID audioAssetId,
@@ -23,6 +29,8 @@ public final class QuizRubricDtos {
             UUID targetId,
             int targetRevisionNo,
             QuestionKind questionKind,
+            NotationMode pinyinNotationMode,
+            ReadingRole readingRole,
             List<String> acceptedAnswers,
             List<String> optionsBundle,
             UUID audioAssetId,
@@ -34,9 +42,28 @@ public final class QuizRubricDtos {
             String generatorVersion,
             UUID rubricId,
             int rubricRevisionNo,
-            String stimulusContractJson,
-            String distractorPolicyJson,
+            StimulusContract stimulusContract,
+            DistractorPolicy distractorPolicy,
             UUID actorId) {}
+
+    public record TargetRevisionAssessmentSnapshot(
+            UUID targetId,
+            int targetRevisionNo,
+            UUID wordId,
+            int wordRevisionNo,
+            String wordHanzi,
+            String senseGlossVi,
+            String canonicalReading) {}
+
+    public record WordAudioAssetVerificationInfo(
+            UUID assetId,
+            String linkedReading,
+            String status,
+            String reviewStatus,
+            String rightsStatus,
+            String objectSha256,
+            long sizeBytes,
+            String storageKey) {}
 
     public record RubricRevisionView(
             UUID rubricId,
