@@ -46,6 +46,9 @@ JVM_MAX_HEAP_BYTES = 768 * 1024**2
 RECOVERY_PROBE_GUARD_MS = 45_000.0
 OOM_REQUIRED_KEYS = ("oom", "oom_kill")
 OOM_CHECK_KEYS = ("oom", "oom_kill", "oom_group_kill")
+ES_CPU_REQUIRED_KEYS = ("usage_usec", "nr_periods", "nr_throttled", "throttled_usec")
+CPU_SECONDS_TOLERANCE = 1e-6
+MAX_BOUNDED_INT = (1 << 63) - 1
 
 MISSING_DIAGNOSTIC_EVIDENCE = [
     "PG CPU usage was not captured in source benchmark artifacts",
@@ -78,7 +81,7 @@ def read_stripped(path: Path) -> str:
 def parse_unsigned(text: str, name: str, positive: bool = False) -> int:
     require(bool(re.fullmatch(r"[0-9]+", text)), f"invalid {name}")
     value = int(text)
-    require(value >= int(positive), f"invalid {name}")
+    require(int(positive) <= value <= MAX_BOUNDED_INT, f"invalid {name}")
     return value
 
 
@@ -99,37 +102,75 @@ def parse_timed_value(report: str, name: str) -> int:
         re.MULTILINE,
     )
     require(len(matches) == 1, f"missing/ambiguous GNU time {name}")
-    return int(matches[0])
-
-
-def compute_p95_ms(nanos_values: list[int]) -> float:
-    ordered = sorted(nanos_values)
-    index = math.ceil(len(ordered) * 0.95) - 1
-    return ordered[index] / 1_000_000
+    return parse_unsigned(matches[0], f"GNU time {name}")
 
 
 def is_exact_int(value: Any) -> bool:
     return type(value) is int
 
 
-def is_finite_number(value: Any) -> bool:
-    return (
-        not isinstance(value, bool)
-        and isinstance(value, (int, float))
-        and math.isfinite(value)
-    )
-
-
 def safe_int(value: Any) -> int | None:
-    if type(value) is int:
+    if type(value) is int and -MAX_BOUNDED_INT <= value <= MAX_BOUNDED_INT:
         return value
     return None
 
 
 def safe_float(value: Any) -> float | None:
-    if is_finite_number(value):
-        return float(value)
+    if isinstance(value, bool):
+        return None
+    if type(value) is float:
+        return value if math.isfinite(value) else None
+    if type(value) is int:
+        if abs(value) > MAX_BOUNDED_INT:
+            return None
+        try:
+            converted = float(value)
+        except OverflowError:
+            return None
+        return converted if math.isfinite(converted) else None
     return None
+
+
+def is_finite_number(value: Any) -> bool:
+    return safe_float(value) is not None
+
+
+def safe_ratio(numerator: int, denominator: int) -> float | None:
+    num = safe_int(numerator)
+    den = safe_int(denominator)
+    if num is None or den is None or den <= 0:
+        return None
+    try:
+        ratio = num / den
+    except OverflowError:
+        return None
+    return ratio if math.isfinite(ratio) else None
+
+
+def safe_percent(numerator: int, denominator: int) -> float | None:
+    num = safe_int(numerator)
+    den = safe_int(denominator)
+    if num is None or den is None or den <= 0:
+        return None
+    try:
+        pct = (num * 100) / den
+    except OverflowError:
+        return None
+    return pct if math.isfinite(pct) else None
+
+
+def compute_p95_ms(nanos_values: list[int]) -> float:
+    require(len(nanos_values) > 0, "empty latency sample list")
+    validated: list[int] = []
+    for raw_ns in nanos_values:
+        ns = safe_int(raw_ns)
+        require(ns is not None and ns >= 0, "invalid or out-of-range sample latency")
+        validated.append(ns)
+    ordered = sorted(validated)
+    index = math.ceil(len(ordered) * 0.95) - 1
+    p95 = safe_ratio(ordered[index], 1_000_000)
+    require(p95 is not None, "latency P95 overflow")
+    return p95
 
 
 def safe_cell_key(
@@ -184,21 +225,32 @@ def recompute_group_passed(
     attempt_p95_ms: float,
     success_p95_ms: float | None,
 ) -> bool:
+    bounded_attempts = safe_int(attempts)
+    bounded_controlled = safe_int(controlled)
+    bounded_unexpected = safe_int(unexpected)
+    safe_all_p95 = safe_float(attempt_p95_ms)
+    safe_good_p95 = None if success_p95_ms is None else safe_float(success_p95_ms)
+    if (
+        bounded_attempts is None
+        or bounded_controlled is None
+        or bounded_unexpected is None
+        or safe_all_p95 is None
+        or safe_good_p95 is None
+    ):
+        return False
     budget = expected_budget_ms(scenario, group)
     allowed_503_numerator = (
-        attempts if is_controlled_503_allowed(scenario, group) else 0
+        bounded_attempts if is_controlled_503_allowed(scenario, group) else 0
     )
     return (
-        attempts >= 100
-        and unexpected == 0
-        and controlled * 10 <= allowed_503_numerator
-        and math.isfinite(attempt_p95_ms)
-        and attempt_p95_ms >= 0
-        and attempt_p95_ms <= budget
-        and success_p95_ms is not None
-        and math.isfinite(success_p95_ms)
-        and success_p95_ms >= 0
-        and success_p95_ms <= budget
+        bounded_attempts >= 100
+        and bounded_unexpected == 0
+        and bounded_controlled >= 0
+        and bounded_controlled * 10 <= allowed_503_numerator
+        and safe_all_p95 >= 0
+        and safe_all_p95 <= budget
+        and safe_good_p95 >= 0
+        and safe_good_p95 <= budget
     )
 
 
@@ -217,9 +269,9 @@ def validate_and_recompute_perf_row(
         problems.append(f"{label}: missing required group metrics")
         return False
 
-    clients = row.get("clients")
-    if not is_exact_int(clients) or clients not in CLIENTS_LIST:
-        problems.append(f"{label}: invalid clients {clients}")
+    clients = safe_int(row.get("clients"))
+    if clients is None or clients not in CLIENTS_LIST:
+        problems.append(f"{label}: invalid clients {row.get('clients')}")
         return False
     waves = 240 if clients == 5 else 120
     cold_total = waves * (clients - 2)
@@ -241,16 +293,17 @@ def validate_and_recompute_perf_row(
             all_groups_passed = False
             continue
         budget = expected_budget_ms(scenario, group)
-        if not is_exact_int(entry.get("budgetMs")) or entry.get("budgetMs") != budget:
+        raw_budget = safe_int(entry.get("budgetMs"))
+        if raw_budget is None or raw_budget != budget:
             problems.append(
                 f"{label}/{group}: budget {entry.get('budgetMs')} != {budget}"
             )
             all_groups_passed = False
-        attempts = entry.get("attempts")
-        successes = entry.get("successes")
+        attempts = safe_int(entry.get("attempts"))
+        successes = safe_int(entry.get("successes"))
         if (
-            not is_exact_int(attempts)
-            or not is_exact_int(successes)
+            attempts is None
+            or successes is None
             or attempts <= 0
             or successes < 0
             or successes > attempts
@@ -264,29 +317,30 @@ def validate_and_recompute_perf_row(
             )
             all_groups_passed = False
 
-        controlled = entry.get("controlled503", 0)
-        if not is_exact_int(controlled) or controlled < 0:
+        controlled = safe_int(entry.get("controlled503", 0))
+        if controlled is None or controlled < 0:
             problems.append(f"{label}/{group}: invalid controlled503")
             all_groups_passed = False
             continue
         derived_unexpected = attempts - successes - controlled
-        if "unexpected" in entry and (
-            not is_exact_int(entry["unexpected"])
-            or entry["unexpected"] != derived_unexpected
-        ):
-            problems.append(
-                f"{label}/{group}: unexpected {entry['unexpected']} != {derived_unexpected}"
-            )
-            all_groups_passed = False
+        if "unexpected" in entry:
+            raw_unexpected = safe_int(entry["unexpected"])
+            if raw_unexpected is None or raw_unexpected != derived_unexpected:
+                problems.append(
+                    f"{label}/{group}: unexpected {entry['unexpected']} != {derived_unexpected}"
+                )
+                all_groups_passed = False
         if derived_unexpected < 0:
             problems.append(f"{label}/{group}: negative unexpected count")
             all_groups_passed = False
             continue
         if "controlled503Rate" in entry:
-            rate = entry["controlled503Rate"]
+            rate = safe_float(entry["controlled503Rate"])
+            expected_rate = safe_ratio(controlled, attempts)
             if (
-                not is_finite_number(rate)
-                or abs(float(rate) - controlled / attempts) > 1e-9
+                rate is None
+                or expected_rate is None
+                or abs(rate - expected_rate) > 1e-9
             ):
                 problems.append(f"{label}/{group}: controlled503Rate mismatch")
                 all_groups_passed = False
@@ -297,15 +351,14 @@ def validate_and_recompute_perf_row(
             cold_seg_503 += controlled
             cold_seg_unexpected += derived_unexpected
 
-        all_p95 = entry.get("attemptP95Ms")
-        good_p95 = entry.get("successP95Ms")
-        if not is_finite_number(all_p95) or float(all_p95) < 0:
+        all_p95 = safe_float(entry.get("attemptP95Ms"))
+        raw_good_p95 = entry.get("successP95Ms")
+        good_p95 = None if raw_good_p95 is None else safe_float(raw_good_p95)
+        if all_p95 is None or all_p95 < 0:
             problems.append(f"{label}/{group}: invalid attemptP95Ms")
             all_groups_passed = False
             continue
-        if good_p95 is not None and (
-            not is_finite_number(good_p95) or float(good_p95) < 0
-        ):
+        if raw_good_p95 is not None and (good_p95 is None or good_p95 < 0):
             problems.append(f"{label}/{group}: invalid successP95Ms")
             all_groups_passed = False
             continue
@@ -316,8 +369,8 @@ def validate_and_recompute_perf_row(
             attempts,
             controlled,
             derived_unexpected,
-            float(all_p95),
-            float(good_p95) if good_p95 is not None else None,
+            all_p95,
+            good_p95,
         )
         claimed = entry.get("passed")
         if type(claimed) is not bool or claimed != recomputed:
@@ -361,16 +414,16 @@ def validate_and_recompute_perf_row(
     route_ok = row.get("routePassed") is True
     recovery_ok = True
     if scenario != "healthy":
-        probe = row.get("recoveryProbeMs")
+        probe = safe_float(row.get("recoveryProbeMs"))
         recovery_ok = (
             row.get("recoveryPassed") is True
-            and is_finite_number(probe)
-            and 0 <= float(probe) <= RECOVERY_PROBE_GUARD_MS
+            and probe is not None
+            and 0 <= probe <= RECOVERY_PROBE_GUARD_MS
         )
-    timeouts = row.get("connectionTimeouts")
-    timeouts_ok = is_finite_number(timeouts) and float(timeouts) == 0.0
-    maven_exit = row.get("mavenExitCode")
-    maven_ok = is_exact_int(maven_exit) and maven_exit == 0
+    timeouts = safe_float(row.get("connectionTimeouts"))
+    timeouts_ok = timeouts is not None and timeouts == 0.0
+    maven_exit = safe_int(row.get("mavenExitCode"))
+    maven_ok = maven_exit is not None and maven_exit == 0
 
     recomputed_cell = (
         all_groups_passed and route_ok and recovery_ok and timeouts_ok and maven_ok
@@ -403,26 +456,27 @@ def validate_and_recompute_resource_row(
             problems.append(f"{label}: missing {svc} section")
             service_ok[svc] = False
             continue
-        limit_bytes = section.get("limitBytes")
-        peak_bytes = section.get("peakBytes")
-        peak_percent = section.get("peakPercent")
+        limit_bytes = safe_int(section.get("limitBytes"))
+        peak_bytes = safe_int(section.get("peakBytes"))
+        peak_percent = safe_float(section.get("peakPercent"))
         events = section.get("memoryEvents")
         if (
-            not is_exact_int(limit_bytes)
-            or not is_exact_int(peak_bytes)
+            limit_bytes is None
+            or peak_bytes is None
             or limit_bytes != MEMORY_LIMIT_BYTES
             or peak_bytes <= 0
             or not isinstance(events, dict)
             or not set(OOM_REQUIRED_KEYS) <= set(events)
-            or any(not is_exact_int(v) or v < 0 for v in events.values())
+            or any((val := safe_int(v)) is None or val < 0 for v in events.values())
         ):
             problems.append(f"{label}: invalid {svc} memory metrics")
             service_ok[svc] = False
             continue
-        expected_peak_pct = 100.0 * peak_bytes / limit_bytes
+        expected_peak_pct = safe_percent(peak_bytes, limit_bytes)
         if (
-            not is_finite_number(peak_percent)
-            or abs(float(peak_percent) - expected_peak_pct) > 1e-6
+            peak_percent is None
+            or expected_peak_pct is None
+            or abs(peak_percent - expected_peak_pct) > 1e-6
         ):
             problems.append(f"{label}: invalid or missing {svc} peakPercent")
             service_ok[svc] = False
@@ -450,37 +504,45 @@ def validate_and_recompute_resource_row(
             )
         service_ok[svc] = recomputed_svc
 
-    heap_max = row.get("jvmMaxHeapBytes")
-    heap_end = row.get("jvmHeapEndBytes")
+    heap_max = safe_int(row.get("jvmMaxHeapBytes"))
+    heap_end = safe_int(row.get("jvmHeapEndBytes"))
     heap_ok = (
-        is_exact_int(heap_max)
+        heap_max is not None
         and heap_max == JVM_MAX_HEAP_BYTES
-        and is_exact_int(heap_end)
+        and heap_end is not None
         and 0 <= heap_end <= heap_max
     )
     if not heap_ok:
         problems.append(f"{label}: invalid JVM heap bounds")
 
-    app_cpu = row.get("appCpuMeasuredSeconds")
-    es_cpu = row.get("esCpuLifetimeSeconds")
-    maven_rss = row.get("timedMavenMaxRssKiB")
+    app_cpu = safe_float(row.get("appCpuMeasuredSeconds"))
+    es_cpu = safe_float(row.get("esCpuLifetimeSeconds"))
+    es_throttled_periods = safe_int(row.get("esCpuThrottledPeriods"))
+    es_throttled_seconds = safe_float(row.get("esCpuThrottledSeconds"))
+    maven_rss = safe_int(row.get("timedMavenMaxRssKiB"))
     diag_ok = True
-    if not is_finite_number(app_cpu) or float(app_cpu) < 0:
+    if app_cpu is None or app_cpu < 0:
         problems.append(f"{label}: invalid or missing appCpuMeasuredSeconds")
         diag_ok = False
-    if not is_finite_number(es_cpu) or float(es_cpu) < 0:
+    if es_cpu is None or es_cpu < 0:
         problems.append(f"{label}: invalid or missing esCpuLifetimeSeconds")
         diag_ok = False
-    if not is_exact_int(maven_rss) or maven_rss <= 0:
+    if es_throttled_periods is None or es_throttled_periods < 0:
+        problems.append(f"{label}: invalid or missing esCpuThrottledPeriods")
+        diag_ok = False
+    if es_throttled_seconds is None or es_throttled_seconds < 0:
+        problems.append(f"{label}: invalid or missing esCpuThrottledSeconds")
+        diag_ok = False
+    if maven_rss is None or maven_rss <= 0:
         problems.append(f"{label}: invalid or missing timedMavenMaxRssKiB")
         diag_ok = False
 
-    timeouts = row.get("connectionTimeouts")
-    timeouts_ok = is_finite_number(timeouts) and float(timeouts) == 0.0
+    timeouts = safe_float(row.get("connectionTimeouts"))
+    timeouts_ok = timeouts is not None and timeouts == 0.0
     if not timeouts_ok:
         problems.append(f"{label}: invalid or non-zero connectionTimeouts")
-    exit_code = row.get("mavenExitCode")
-    exit_ok = is_exact_int(exit_code) and exit_code == 0
+    exit_code = safe_int(row.get("mavenExitCode"))
+    exit_ok = exit_code is not None and exit_code == 0
     oom_kill_flag = row.get("oomOrKilledProcessObserved")
     if type(oom_kill_flag) is not bool:
         problems.append(f"{label}: invalid oomOrKilledProcessObserved")
@@ -521,6 +583,7 @@ def verify_raw_cell_and_resources(
     waves = 240 if clients == 5 else 120
     fault = scenario in FAULT_SCENARIOS
     data = load_json(location / "cell.json")
+    elapsed = safe_float(data.get("elapsedSeconds"))
     require(
         data["sha"] == source_sha
         and data["mode"] == "FULL_CELL"
@@ -536,9 +599,8 @@ def verify_raw_cell_and_resources(
         and data["offeredRequests"] == ATTEMPTS_PER_CELL
         and data["completedRequests"] == ATTEMPTS_PER_CELL
         and data["completed"] is True
-        and isinstance(data["elapsedSeconds"], (int, float))
-        and math.isfinite(data["elapsedSeconds"])
-        and data["elapsedSeconds"] >= waves,
+        and elapsed is not None
+        and elapsed >= waves,
         "identity/configuration or workload completeness mismatch",
     )
     release_id = data["releaseId"]
@@ -589,9 +651,8 @@ def verify_raw_cell_and_resources(
         seen.add((wave_idx, slot_idx))
         group = sample["group"]
         require(group == schedule[wave_idx][slot_idx]["group"], "sample/plan mismatch")
-        require(
-            type(sample["nanos"]) is int and sample["nanos"] >= 0, "invalid latency"
-        )
+        sample_nanos = safe_int(sample["nanos"])
+        require(sample_nanos is not None and sample_nanos >= 0, "invalid latency")
         by_group[group].append(sample)
 
     for group in ALL_GROUPS:
@@ -613,18 +674,24 @@ def verify_raw_cell_and_resources(
         reported_unexpected = reported.get(
             "unexpected", reported["attempts"] - reported["successes"] - reported_503
         )
+        rep_all_p95 = safe_float(reported.get("attemptP95Ms"))
+        raw_rep_good_p95 = reported.get("successP95Ms")
+        rep_good_p95 = (
+            None if raw_rep_good_p95 is None else safe_float(raw_rep_good_p95)
+        )
         require(
             reported["attempts"] == len(rows)
             and reported["successes"] == len(good)
             and reported_503 == controlled
             and reported_unexpected == unexpected
-            and abs(float(reported["attemptP95Ms"]) - all_p95) <= 1e-6
+            and rep_all_p95 is not None
+            and abs(rep_all_p95 - all_p95) <= 1e-6
             and (
-                (good_p95 is None and reported["successP95Ms"] is None)
+                (good_p95 is None and raw_rep_good_p95 is None)
                 or (
                     good_p95 is not None
-                    and reported["successP95Ms"] is not None
-                    and abs(float(reported["successP95Ms"]) - good_p95) <= 1e-6
+                    and rep_good_p95 is not None
+                    and abs(rep_good_p95 - good_p95) <= 1e-6
                 )
             )
             and reported["passed"] is raw_group_passed,
@@ -667,16 +734,18 @@ def verify_raw_cell_and_resources(
 
     if scenario != "healthy":
         probe_key = "recoveryProbeMs" if fault else "preMeasurementRecoveryMs"
-        probe_val = data[probe_key]
+        probe_val = safe_float(data.get(probe_key))
+        rep_probe_val = safe_float(perf_row.get("recoveryProbeMs"))
         raw_recovery = (
             data["recoveryVerified"] is True
-            and type(probe_val) in (int, float)
-            and math.isfinite(probe_val)
+            and probe_val is not None
             and 0 <= probe_val <= RECOVERY_PROBE_GUARD_MS
         )
         require(
             raw_recovery is perf_row["recoveryPassed"]
-            and abs(float(perf_row["recoveryProbeMs"]) - float(probe_val)) <= 1e-6,
+            and probe_val is not None
+            and rep_probe_val is not None
+            and abs(rep_probe_val - probe_val) <= 1e-6,
             "raw recovery proof disagrees with performance verdict",
         )
 
@@ -724,6 +793,47 @@ def verify_raw_cell_and_resources(
         parse_unsigned(quota_parts[0], "ES cpu quota", True)
         == 2 * parse_unsigned(quota_parts[1], "ES cpu period", True),
         "raw ES CPU cap differs from 2 cores",
+    )
+    es_cpu_counters = parse_counters(
+        read_stripped(location / "es-cpu.stat"),
+        "ES cpu.stat",
+        ES_CPU_REQUIRED_KEYS,
+    )
+    raw_es_cpu_seconds = safe_ratio(es_cpu_counters["usage_usec"], 1_000_000)
+    raw_es_throttled_seconds = safe_ratio(es_cpu_counters["throttled_usec"], 1_000_000)
+    require(
+        raw_es_cpu_seconds is not None and raw_es_throttled_seconds is not None,
+        "ES cpu.stat counter overflow",
+    )
+    raw_app_cpu_seconds = safe_float(data.get("processCpuSeconds"))
+    require(
+        raw_app_cpu_seconds is not None and raw_app_cpu_seconds >= 0,
+        "invalid raw cell.json processCpuSeconds",
+    )
+    rep_app_cpu_seconds = safe_float(res_row.get("appCpuMeasuredSeconds"))
+    require(
+        rep_app_cpu_seconds is not None
+        and abs(rep_app_cpu_seconds - raw_app_cpu_seconds) <= CPU_SECONDS_TOLERANCE,
+        "raw cell.json processCpuSeconds disagrees with resource verdict appCpuMeasuredSeconds",
+    )
+    rep_es_cpu_seconds = safe_float(res_row.get("esCpuLifetimeSeconds"))
+    require(
+        rep_es_cpu_seconds is not None
+        and abs(rep_es_cpu_seconds - raw_es_cpu_seconds) <= CPU_SECONDS_TOLERANCE,
+        "raw es-cpu.stat usage_usec disagrees with resource verdict esCpuLifetimeSeconds",
+    )
+    rep_es_throttled_periods = safe_int(res_row.get("esCpuThrottledPeriods"))
+    require(
+        rep_es_throttled_periods is not None
+        and rep_es_throttled_periods == es_cpu_counters["nr_throttled"],
+        "raw es-cpu.stat nr_throttled disagrees with resource verdict esCpuThrottledPeriods",
+    )
+    rep_es_throttled_seconds = safe_float(res_row.get("esCpuThrottledSeconds"))
+    require(
+        rep_es_throttled_seconds is not None
+        and abs(rep_es_throttled_seconds - raw_es_throttled_seconds)
+        <= CPU_SECONDS_TOLERANCE,
+        "raw es-cpu.stat throttled_usec disagrees with resource verdict esCpuThrottledSeconds",
     )
     cluster = load_json(location / "es-identity.json")
     container = read_stripped(location / "es-container-id.txt")
@@ -817,6 +927,7 @@ def verify_raw_paired_evidence(
                         KeyError,
                         TypeError,
                         AttributeError,
+                        OverflowError,
                     ) as exc:
                         problems.append(f"raw {label}: {exc}")
                 if len(schedules) == 2 and schedules[0] != schedules[1]:
@@ -886,9 +997,10 @@ def _extract_service_peak(row: Any, svc: str) -> dict[str, Any] | None:
     if peak_bytes is None or limit_bytes is None or limit_bytes <= 0:
         return None
     peak_percent = safe_float(section.get("peakPercent"))
-    display_percent = (
-        peak_percent if peak_percent is not None else 100.0 * peak_bytes / limit_bytes
-    )
+    computed_percent = safe_percent(peak_bytes, limit_bytes)
+    display_percent = peak_percent if peak_percent is not None else computed_percent
+    if display_percent is None:
+        return None
     events = section.get("memoryEvents")
     events_valid = (
         isinstance(events, dict)
@@ -962,7 +1074,10 @@ def summarize_regime(
             attempt_p95 = metrics["attempt_p95"]
             success_p95 = metrics["success_p95"]
             budget_ms = metrics["budget_ms"]
-            rate_503 = controlled / attempts
+            rate_503 = safe_ratio(controlled, attempts)
+            if rate_503 is None:
+                failed_cells += 1
+                continue
 
             total_attempts += attempts
             total_successes += successes
@@ -998,9 +1113,10 @@ def summarize_regime(
                         **provenance,
                     }
             if worst_503 is None or rate_503 > worst_503["rate"]:
+                pct_503 = safe_percent(controlled, attempts)
                 worst_503 = {
                     "rate": round(rate_503, 6),
-                    "percent": round(rate_503 * 100.0, 4),
+                    "percent": round(pct_503, 4) if pct_503 is not None else None,
                     "count": controlled,
                     "attempts": attempts,
                     **provenance,
@@ -1138,8 +1254,15 @@ def collect_failing_cells(
                             "attempts": metrics["attempts"],
                             "successes": metrics["successes"],
                             "controlled503": metrics["controlled"],
-                            "controlled503Percent": round(
-                                metrics["controlled"] * 100.0 / metrics["attempts"], 4
+                            "controlled503Percent": (
+                                round(pct_503, 4)
+                                if (
+                                    pct_503 := safe_percent(
+                                        metrics["controlled"], metrics["attempts"]
+                                    )
+                                )
+                                is not None
+                                else None
                             ),
                             "unexpected": metrics["unexpected"],
                             "attemptP95Ms": round(metrics["attempt_p95"], 3),
@@ -1228,6 +1351,7 @@ def summarize_policy(
         int(val)
         for _, row in p_perf
         if (val := safe_float(row.get("connectionTimeouts"))) is not None
+        and 0 <= val <= MAX_BOUNDED_INT
     ]
 
     diagnostics = {

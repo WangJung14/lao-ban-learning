@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
@@ -20,7 +21,11 @@ from evaluate_consolidated import (
     compute_p95_ms,
     evaluate_consolidated,
     expected_budget_ms,
+    is_finite_number,
     render_markdown,
+    safe_float,
+    safe_percent,
+    safe_ratio,
 )
 
 SHA = "d" * 40
@@ -962,6 +967,334 @@ class ConsolidatedVerdictMutationTest(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 1)
             self.assertNotIn("Traceback", proc.stderr)
+            payload = json.loads(out_p.read_text(encoding="utf-8"))
+            self.assertEqual(payload["consolidatedVerdict"], "HOLD")
+            self.assertFalse(payload["evidenceComplete"])
+            self.assertIn("`HOLD`", md_p.read_text(encoding="utf-8"))
+
+    def test_mutation_cpu_diagnostics_cross_verified_against_raw_evidence(
+        self,
+    ) -> None:
+        """S05-TL-05: all 9 raw-vs-summary CPU diagnostic tamper cases must HOLD."""
+        script = Path(__file__).resolve().parent / "evaluate_consolidated.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            raw_root = tmp_dir / "raw"
+            base_healthy, base_fault, base_resource = build_verdicts(raw_root=raw_root)
+            cell_dir = raw_root / "r505-healthy-full-5-round-1" / "control"
+            cpu_stat_path = cell_dir / "es-cpu.stat"
+            orig_cpu_stat = cpu_stat_path.read_text(encoding="utf-8")
+
+            # Cases 1-4: tamper resource verdict CPU fields while raw files stay intact.
+            summary_cases = [
+                (
+                    "tamper_appCpuMeasuredSeconds",
+                    lambda r: r.__setitem__("appCpuMeasuredSeconds", 99.9),
+                    "appCpuMeasuredSeconds",
+                ),
+                (
+                    "tamper_esCpuLifetimeSeconds",
+                    lambda r: r.__setitem__("esCpuLifetimeSeconds", 12.34),
+                    "esCpuLifetimeSeconds",
+                ),
+                (
+                    "tamper_esCpuThrottledPeriods",
+                    lambda r: r.__setitem__("esCpuThrottledPeriods", 7),
+                    "esCpuThrottledPeriods",
+                ),
+                (
+                    "tamper_esCpuThrottledSeconds",
+                    lambda r: r.__setitem__("esCpuThrottledSeconds", 0.5),
+                    "esCpuThrottledSeconds",
+                ),
+            ]
+            for name, mutate, expected_token in summary_cases:
+                with self.subTest(case=name):
+                    res_copy = copy.deepcopy(base_resource)
+                    mutate(res_copy["rows"][0])
+                    verdict = evaluate_consolidated(
+                        base_healthy,
+                        base_fault,
+                        res_copy,
+                        SHA,
+                        SOURCE_RUN_ID,
+                        RESOURCE_RUN_ID,
+                        raw_root,
+                    )
+                    self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                    self.assertFalse(verdict["evidenceComplete"])
+                    self.assertTrue(
+                        any(expected_token in p for p in verdict["problems"]),
+                        f"expected {expected_token} in {verdict['problems']}",
+                    )
+                    self.assertIn("`HOLD`", render_markdown(verdict))
+
+            # Cases 5-7: tamper individual counters in raw es-cpu.stat.
+            raw_counter_cases = [
+                (
+                    "tamper_raw_usage_usec",
+                    "usage_usec 46200000\nnr_periods 100\n"
+                    "nr_throttled 0\nthrottled_usec 0",
+                    "esCpuLifetimeSeconds",
+                ),
+                (
+                    "tamper_raw_nr_throttled",
+                    "usage_usec 45200000\nnr_periods 100\n"
+                    "nr_throttled 5\nthrottled_usec 0",
+                    "esCpuThrottledPeriods",
+                ),
+                (
+                    "tamper_raw_throttled_usec",
+                    "usage_usec 45200000\nnr_periods 100\n"
+                    "nr_throttled 0\nthrottled_usec 250000",
+                    "esCpuThrottledSeconds",
+                ),
+            ]
+            for name, bad_content, expected_token in raw_counter_cases:
+                with self.subTest(case=name):
+                    try:
+                        cpu_stat_path.write_text(bad_content, encoding="utf-8")
+                        verdict = evaluate_consolidated(
+                            base_healthy,
+                            base_fault,
+                            base_resource,
+                            SHA,
+                            SOURCE_RUN_ID,
+                            RESOURCE_RUN_ID,
+                            raw_root,
+                        )
+                        self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                        self.assertFalse(verdict["evidenceComplete"])
+                        self.assertTrue(
+                            any(expected_token in p for p in verdict["problems"]),
+                            f"expected {expected_token} in {verdict['problems']}",
+                        )
+                        self.assertIn("`HOLD`", render_markdown(verdict))
+                    finally:
+                        cpu_stat_path.write_text(orig_cpu_stat, encoding="utf-8")
+
+            # Case 8: missing es-cpu.stat file.
+            with self.subTest(case="delete_es_cpu_stat"):
+                try:
+                    cpu_stat_path.unlink()
+                    verdict = evaluate_consolidated(
+                        base_healthy,
+                        base_fault,
+                        base_resource,
+                        SHA,
+                        SOURCE_RUN_ID,
+                        RESOURCE_RUN_ID,
+                        raw_root,
+                    )
+                    self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                    self.assertFalse(verdict["evidenceComplete"])
+                    self.assertEqual(verdict["rawCellsVerified"], 59)
+                    self.assertIn("`HOLD`", render_markdown(verdict))
+                finally:
+                    cpu_stat_path.write_text(orig_cpu_stat, encoding="utf-8")
+
+            # Case 9: malformed es-cpu.stat format.
+            with self.subTest(case="malformed_es_cpu_stat"):
+                try:
+                    cpu_stat_path.write_text(
+                        "usage_usec not_an_int\nbad line here\n", encoding="utf-8"
+                    )
+                    verdict = evaluate_consolidated(
+                        base_healthy,
+                        base_fault,
+                        base_resource,
+                        SHA,
+                        SOURCE_RUN_ID,
+                        RESOURCE_RUN_ID,
+                        raw_root,
+                    )
+                    self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                    self.assertFalse(verdict["evidenceComplete"])
+                    self.assertTrue(
+                        any("ES cpu.stat" in p for p in verdict["problems"])
+                    )
+                    self.assertIn("`HOLD`", render_markdown(verdict))
+                finally:
+                    cpu_stat_path.write_text(orig_cpu_stat, encoding="utf-8")
+
+            # CLI exit code check for CPU mismatch.
+            res_bad = copy.deepcopy(base_resource)
+            res_bad["rows"][0]["esCpuLifetimeSeconds"] = 999.0
+            healthy_p = tmp_dir / "healthy.json"
+            fault_p = tmp_dir / "fault.json"
+            resource_p = tmp_dir / "resource.json"
+            out_p = tmp_dir / "cpu-out.json"
+            healthy_p.write_text(json.dumps(base_healthy), encoding="utf-8")
+            fault_p.write_text(json.dumps(base_fault), encoding="utf-8")
+            resource_p.write_text(json.dumps(res_bad), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--healthy",
+                    str(healthy_p),
+                    "--fault",
+                    str(fault_p),
+                    "--resource",
+                    str(resource_p),
+                    "--sha",
+                    SHA,
+                    "--source-run-id",
+                    str(SOURCE_RUN_ID),
+                    "--resource-run-id",
+                    str(RESOURCE_RUN_ID),
+                    "--raw-root",
+                    str(raw_root),
+                    "--output",
+                    str(out_p),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("Traceback", proc.stderr)
+            payload = json.loads(out_p.read_text(encoding="utf-8"))
+            self.assertEqual(payload["consolidatedVerdict"], "HOLD")
+            self.assertTrue(
+                any("esCpuLifetimeSeconds" in p for p in payload["problems"])
+            )
+
+    def test_mutation_numeric_overflow_nan_inf_and_bool_fail_closed(self) -> None:
+        """S05-TL-06: huge ints, NaN, +/-Inf, and booleans must never raise OverflowError."""
+        huge = 10**400
+        # Direct helper safety checks.
+        self.assertFalse(is_finite_number(huge))
+        self.assertIsNone(safe_float(huge))
+        self.assertIsNone(safe_percent(huge, MEMORY_LIMIT_BYTES))
+        self.assertIsNone(safe_ratio(huge, 1_000_000))
+        for bad in (float("nan"), float("inf"), float("-inf"), True, False):
+            self.assertFalse(is_finite_number(bad))
+            self.assertIsNone(safe_float(bad))
+        with self.assertRaises(ValueError):
+            compute_p95_ms([huge])
+
+        cases = [
+            (
+                "huge_int_p95",
+                lambda h, f, r: h["rows"][0]["groups"]["detail"].__setitem__(
+                    "attemptP95Ms", huge
+                ),
+            ),
+            (
+                "huge_int_cpu",
+                lambda h, f, r: r["rows"][0].__setitem__("appCpuMeasuredSeconds", huge),
+            ),
+            (
+                "huge_int_es_cpu",
+                lambda h, f, r: r["rows"][0].__setitem__("esCpuLifetimeSeconds", huge),
+            ),
+            (
+                "huge_int_pg_peakBytes",
+                lambda h, f, r: r["rows"][0]["pg"].__setitem__("peakBytes", huge),
+            ),
+            (
+                "huge_int_es_peakBytes",
+                lambda h, f, r: r["rows"][0]["es"].__setitem__("peakBytes", huge),
+            ),
+            (
+                "huge_int_memory_limit",
+                lambda h, f, r: r["rows"][0]["pg"].__setitem__("limitBytes", huge),
+            ),
+            (
+                "nan_p95_and_cpu",
+                lambda h, f, r: (
+                    h["rows"][0]["groups"]["warm"].__setitem__(
+                        "attemptP95Ms", float("nan")
+                    ),
+                    r["rows"][0].__setitem__("appCpuMeasuredSeconds", float("nan")),
+                ),
+            ),
+            (
+                "pos_inf_p95_and_peakPct",
+                lambda h, f, r: (
+                    h["rows"][0]["groups"]["warm"].__setitem__(
+                        "successP95Ms", float("inf")
+                    ),
+                    r["rows"][0]["es"].__setitem__("peakPercent", float("inf")),
+                ),
+            ),
+            (
+                "neg_inf_cpu_and_p95",
+                lambda h, f, r: (
+                    h["rows"][0]["groups"]["detail"].__setitem__(
+                        "attemptP95Ms", float("-inf")
+                    ),
+                    r["rows"][0].__setitem__("esCpuLifetimeSeconds", float("-inf")),
+                ),
+            ),
+            (
+                "bool_as_numbers",
+                lambda h, f, r: (
+                    h["rows"][0]["groups"]["warm"].__setitem__("attemptP95Ms", True),
+                    r["rows"][0]["pg"].__setitem__("peakBytes", True),
+                    r["rows"][0].__setitem__("esCpuThrottledPeriods", False),
+                    r["rows"][0].__setitem__("connectionTimeouts", False),
+                ),
+            ),
+        ]
+        for name, mutate in cases:
+            with self.subTest(case=name):
+                healthy, fault, resource = build_verdicts()
+                mutate(healthy, fault, resource)
+                verdict = evaluate_consolidated(
+                    healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+                )
+                self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                self.assertFalse(verdict["evidenceComplete"])
+                self.assertIn("`HOLD`", render_markdown(verdict))
+
+        # CLI end-to-end with 401-digit integer in JSON + real raw_root must exit 1 cleanly.
+        script = Path(__file__).resolve().parent / "evaluate_consolidated.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            raw_root = tmp_dir / "raw"
+            healthy, fault, resource = build_verdicts(raw_root=raw_root)
+            healthy["rows"][0]["groups"]["detail"]["attemptP95Ms"] = huge
+            resource["rows"][0]["pg"]["peakBytes"] = huge
+            healthy_p = tmp_dir / "healthy.json"
+            fault_p = tmp_dir / "fault.json"
+            resource_p = tmp_dir / "resource.json"
+            out_p = tmp_dir / "overflow-out.json"
+            md_p = tmp_dir / "overflow-out.md"
+            healthy_p.write_text(json.dumps(healthy), encoding="utf-8")
+            fault_p.write_text(json.dumps(fault), encoding="utf-8")
+            resource_p.write_text(json.dumps(resource), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--healthy",
+                    str(healthy_p),
+                    "--fault",
+                    str(fault_p),
+                    "--resource",
+                    str(resource_p),
+                    "--sha",
+                    SHA,
+                    "--source-run-id",
+                    str(SOURCE_RUN_ID),
+                    "--resource-run-id",
+                    str(RESOURCE_RUN_ID),
+                    "--raw-root",
+                    str(raw_root),
+                    "--output",
+                    str(out_p),
+                    "--markdown-output",
+                    str(md_p),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertNotIn("OverflowError", proc.stderr)
             payload = json.loads(out_p.read_text(encoding="utf-8"))
             self.assertEqual(payload["consolidatedVerdict"], "HOLD")
             self.assertFalse(payload["evidenceComplete"])
