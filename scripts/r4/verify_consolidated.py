@@ -27,6 +27,7 @@ ANCESTORS = (
     "55323963b9a6a6bd73779df9778183ec4784d499",
     "c00d585074cb48bd38cebe4cccfe32a17c66d255",
     "2f93adbfe932c6a09b2da3fc82f75dcd5d49e8be",
+    "7c78e108d2b875c422e72eb66c882e8c0dd56ace",
 )
 HUMAN_GATES = [
     "approved resource/outage and per-request budgets",
@@ -119,10 +120,82 @@ def verify_resource(data, sha, profile, pool, early):
     return data["screeningVerdict"]
 
 
-def audit(repo, sha, base):
+ADAPTIVE_REVIEW_SHA = "7c78e108d2b875c422e72eb66c882e8c0dd56ace"
+ADAPTIVE_REVIEW_RUN = 48210190190
+
+
+def verify_adaptive_rejection(data):
+    require(data["sha"] == ADAPTIVE_REVIEW_SHA, "adaptive review SHA mismatch")
+    require(data["evidenceValid"] is True, "adaptive review evidence invalid")
+    require(data["screeningCandidate"] is None, "adaptive review changed")
+    require(
+        data["selectionVerdict"] == "FURTHER_REMEDIATION_REQUIRED",
+        "adaptive review verdict changed",
+    )
+    require(
+        data["productionVerdict"] == "HOLD" and data["mergeVerdict"] == "HOLD",
+        "unexpected adaptive approval",
+    )
+    policies = data["policies"]
+    require(len(policies) == 2, "missing adaptive policy controls")
+    require(
+        {p["adaptiveCache"] for p in policies} == {False, True},
+        "wrong adaptive policies",
+    )
+    require(
+        all(p["cells"] == 6 and p["referencesMetEveryCell"] is False for p in policies),
+        "adaptive review incomplete",
+    )
+    return {"decision": "ADAPTIVE_NOT_SELECTED", "sha": data["sha"]}
+
+
+def verify_fairness_selection(data, sha):
+    require(data["sha"] == sha, "fairness artifact SHA mismatch")
+    require(data["evidenceValid"] is True, "fairness evidence invalid")
+    require(
+        data["productionVerdict"] == "HOLD" and data["mergeVerdict"] == "HOLD",
+        "unexpected fairness approval",
+    )
+    require(
+        data["selectionVerdict"] == "REPEATABLE_SYNTHETIC_REFERENCES_MET",
+        "fairness policy references not met",
+    )
+    policies = data["policies"]
+    require(len(policies) == 2, "incomplete paired evidence")
+    require(
+        {p["fairAdmission"] for p in policies} == {False, True},
+        "wrong fairness controls",
+    )
+    require(all(p["cells"] == 6 for p in policies), "incomplete paired cells")
+    candidate = data["screeningCandidate"]
+    require(candidate is not None and candidate in policies, "no fairness candidate")
+    require(candidate["referencesMetEveryCell"] is True, "fairness candidate failed")
+    require(
+        0 <= candidate["worstCold503"] <= 0.10
+        and 0 <= candidate["worstSegment503"] <= 0.10,
+        "fairness availability references not met",
+    )
+    segments = candidate["worstBySegment"]
+    require(
+        set(segments) == {"sequential", "random", "selective", "missing", "language"},
+        "missing fairness segment evidence",
+    )
+    require(
+        all(0 <= value <= 0.10 for value in segments.values()),
+        "fairness segment references not met",
+    )
+    require(
+        max(segments.values()) == candidate["worstSegment503"],
+        "fairness segment maximum mismatch",
+    )
+    return candidate
+
+
+def audit(repo, sha, base, policy="adaptive"):
     result = {
         "sha": sha,
         "develop": base,
+        "policyGate": policy,
         "checks": {},
         "humanGates": HUMAN_GATES,
         "mergeVerdict": "HOLD",
@@ -146,7 +219,11 @@ def audit(repo, sha, base):
 
     check("lineage", lineage)
     runs = {}
-    for name, file in WORKFLOWS.items():
+    workflows = dict(WORKFLOWS)
+    if policy == "fairness":
+        del workflows["adaptive"]
+        workflows["fairness"] = "task09-r4-admission-fairness.yml"
+    for name, file in workflows.items():
 
         def workflow(name=name, file=file):
             response = api(
@@ -225,14 +302,37 @@ def audit(repo, sha, base):
         )
         return candidate
 
+    def prior_adaptive():
+        # Historical decision only, never current-head acceptance.
+        run = api(f"repos/{repo}/actions/runs/{ADAPTIVE_REVIEW_RUN}")
+        require(run["head_sha"] == ADAPTIVE_REVIEW_SHA, "wrong adaptive review run")
+        require(
+            run["status"] == "completed" and run["conclusion"] == "success",
+            "adaptive review run incomplete",
+        )
+        data = read_artifact(
+            repo, ADAPTIVE_REVIEW_RUN, "r4-adaptive-selection", "selection.json"
+        )
+        return verify_adaptive_rejection(data)
+
+    def fairness():
+        data = read_artifact(
+            repo, runs["fairness"], "r4-fairness-selection", "selection.json"
+        )
+        return verify_fairness_selection(data, sha)
+
     for name, action in (
         ("fullArtifact", full),
         ("offlineArtifact", offline),
         ("mixedArtifacts", mixed),
         ("resourceArtifacts", resource),
-        ("adaptiveArtifact", adaptive),
     ):
         check(name, action)
+    if policy == "fairness":
+        check("adaptiveHistoricalRejection", prior_adaptive)
+        check("fairnessArtifact", fairness)
+    else:
+        check("adaptiveArtifact", adaptive)
     result["automatedEvidenceComplete"] = all(
         row["status"] == "PASS" for row in checks.values()
     )
@@ -245,8 +345,11 @@ def main():
     parser.add_argument("--sha", required=True, help="full candidate commit SHA")
     parser.add_argument("--develop", required=True, help="reviewed develop SHA")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--policy", choices=["adaptive", "fairness"], default="adaptive"
+    )
     args = parser.parse_args()
-    result = audit(args.repo, args.sha, args.develop)
+    result = audit(args.repo, args.sha, args.develop, args.policy)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
     return 0 if result["automatedEvidenceComplete"] else 2

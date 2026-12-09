@@ -1,6 +1,13 @@
 import unittest
 
-from verify_consolidated import select_run, verify_full, verify_resource
+from verify_consolidated import (
+    ADAPTIVE_REVIEW_SHA,
+    select_run,
+    verify_adaptive_rejection,
+    verify_fairness_selection,
+    verify_full,
+    verify_resource,
+)
 
 
 class ConsolidatedEvidenceTest(unittest.TestCase):
@@ -57,6 +64,63 @@ class ConsolidatedEvidenceTest(unittest.TestCase):
         data["productionVerdict"] = "GO"
         with self.assertRaisesRegex(ValueError, "production"):
             verify_resource(data, "abc", "lean", 5, True)
+
+    def test_fairness_gate_rejects_missing_candidate_and_bad_segment(self):
+        control = {
+            "fairAdmission": False,
+            "cells": 6,
+            "referencesMetEveryCell": False,
+        }
+        fair = {
+            "fairAdmission": True,
+            "cells": 6,
+            "referencesMetEveryCell": True,
+            "worstCold503": 0.04,
+            "worstSegment503": 0.08,
+            "worstBySegment": {
+                key: 0.08
+                for key in ("sequential", "random", "selective", "missing", "language")
+            },
+        }
+        evidence = {
+            "sha": "abc",
+            "evidenceValid": True,
+            "productionVerdict": "HOLD",
+            "mergeVerdict": "HOLD",
+            "selectionVerdict": "REPEATABLE_SYNTHETIC_REFERENCES_MET",
+            "policies": [control, fair],
+            "screeningCandidate": fair,
+        }
+        self.assertIs(verify_fairness_selection(evidence, "abc"), fair)
+        with self.assertRaisesRegex(ValueError, "SHA"):
+            verify_fairness_selection(evidence, "other")
+        fair["worstBySegment"]["missing"] = 0.11
+        with self.assertRaisesRegex(ValueError, "segment"):
+            verify_fairness_selection(evidence, "abc")
+        fair["worstBySegment"]["missing"] = 0.08
+        evidence["screeningCandidate"] = None
+        with self.assertRaisesRegex(ValueError, "no fairness candidate"):
+            verify_fairness_selection(evidence, "abc")
+
+    def test_historical_adaptive_rejection_is_not_a_policy_approval(self):
+        data = {
+            "sha": ADAPTIVE_REVIEW_SHA,
+            "evidenceValid": True,
+            "productionVerdict": "HOLD",
+            "mergeVerdict": "HOLD",
+            "selectionVerdict": "FURTHER_REMEDIATION_REQUIRED",
+            "screeningCandidate": None,
+            "policies": [
+                {"adaptiveCache": flag, "cells": 6, "referencesMetEveryCell": False}
+                for flag in (False, True)
+            ],
+        }
+        self.assertEqual(
+            verify_adaptive_rejection(data)["decision"], "ADAPTIVE_NOT_SELECTED"
+        )
+        data["sha"] = "abc"
+        with self.assertRaisesRegex(ValueError, "SHA"):
+            verify_adaptive_rejection(data)
 
 
 if __name__ == "__main__":

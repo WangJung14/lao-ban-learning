@@ -158,7 +158,8 @@ def verify(
         require(all(v >= 0 for v in counts.values()), "invalid fairness metrics")
         require(counts["fair_interrupted"] == 0, "interrupted fair acquisition")
         require(
-            counts["fair_observed_queue"] <= counts["fair_attempt"], "invalid queue count"
+            counts["fair_observed_queue"] <= counts["fair_attempt"],
+            "invalid queue count",
         )
         if fair:
             require(counts["fair_attempt"] > 0, "fair acquisition not exercised")
