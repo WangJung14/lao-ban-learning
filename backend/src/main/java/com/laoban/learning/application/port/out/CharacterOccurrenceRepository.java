@@ -1,8 +1,9 @@
 package com.laoban.learning.application.port.out;
 
-import com.laoban.learning.application.model.CharacterOccurrenceDtos.CharacterOccurrenceView;
+import com.laoban.learning.application.model.CharacterOccurrenceDtos.AssociatedStrokeAssetSnapshot;
 import com.laoban.learning.application.model.CharacterOccurrenceDtos.CharacterRevisionSnapshot;
-import com.laoban.learning.application.model.CharacterOccurrenceDtos.StrokeAssetSnapshot;
+import com.laoban.learning.application.model.CharacterOccurrenceDtos.StoredOccurrenceRow;
+import com.laoban.learning.application.model.CharacterOccurrenceDtos.WordCharacterLinkSnapshot;
 import com.laoban.learning.domain.CharacterStrokeDomainRules.StrokeEligibilityStatus;
 
 import java.util.List;
@@ -12,10 +13,12 @@ import java.util.UUID;
 public interface CharacterOccurrenceRepository {
     Optional<String> findWordRevisionHanzi(UUID wordId, int wordRevisionNo);
 
-    Optional<CharacterRevisionSnapshot> findCharacterRevision(
-            UUID characterId, int characterRevisionNo);
+    List<WordCharacterLinkSnapshot> findWordCharacterLinks(UUID wordId, int wordRevisionNo);
 
-    Optional<StrokeAssetSnapshot> findStrokeAsset(UUID assetId);
+    Optional<CharacterRevisionSnapshot> findCharacterRevision(UUID characterId, int revisionNo);
+
+    Optional<AssociatedStrokeAssetSnapshot> findCharacterRevisionStrokeAsset(
+            UUID characterId, int characterRevisionNo, UUID strokeAssetId);
 
     void insertOccurrence(
             UUID wordId,
@@ -25,9 +28,13 @@ public interface CharacterOccurrenceRepository {
             int characterRevisionNo,
             UUID strokeAssetId,
             Integer declaredStrokeCount,
-            StrokeEligibilityStatus eligibilityStatus,
+            StrokeEligibilityStatus snapshotStatus,
             String blockingReason,
-            UUID createdBy);
+            String snapshotAssetStatus,
+            String snapshotReviewStatus,
+            String snapshotRightsStatus,
+            String verificationEvidenceRef,
+            UUID actorId);
 
-    List<CharacterOccurrenceView> findOccurrences(UUID wordId, int wordRevisionNo);
+    List<StoredOccurrenceRow> findOccurrenceRows(UUID wordId, int wordRevisionNo);
 }

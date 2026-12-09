@@ -1,12 +1,16 @@
 package com.laoban.learning.application.service;
 
+import com.laoban.learning.application.model.CharacterOccurrenceDtos.AssociatedStrokeAssetSnapshot;
 import com.laoban.learning.application.model.CharacterOccurrenceDtos.CharacterOccurrenceView;
 import com.laoban.learning.application.model.CharacterOccurrenceDtos.CharacterRevisionSnapshot;
 import com.laoban.learning.application.model.CharacterOccurrenceDtos.OccurrenceInput;
 import com.laoban.learning.application.model.CharacterOccurrenceDtos.RecordWordOccurrencesCommand;
-import com.laoban.learning.application.model.CharacterOccurrenceDtos.StrokeAssetSnapshot;
+import com.laoban.learning.application.model.CharacterOccurrenceDtos.StoredOccurrenceRow;
+import com.laoban.learning.application.model.CharacterOccurrenceDtos.WordCharacterLinkSnapshot;
 import com.laoban.learning.application.port.in.CharacterOccurrenceService;
 import com.laoban.learning.application.port.out.CharacterOccurrenceRepository;
+import com.laoban.learning.application.port.out.MediaContentVerifier;
+import com.laoban.learning.application.port.out.MediaContentVerifier.StrokeVerificationResult;
 import com.laoban.learning.domain.CharacterStrokeDomainRules;
 import com.laoban.learning.domain.CharacterStrokeDomainRules.HanPosition;
 import com.laoban.learning.domain.CharacterStrokeDomainRules.StrokeEligibilityStatus;
@@ -24,9 +28,12 @@ import java.util.UUID;
 @Service
 public class CharacterOccurrenceServiceImpl implements CharacterOccurrenceService {
     private final CharacterOccurrenceRepository repository;
+    private final MediaContentVerifier mediaVerifier;
 
-    public CharacterOccurrenceServiceImpl(CharacterOccurrenceRepository repository) {
+    public CharacterOccurrenceServiceImpl(
+            CharacterOccurrenceRepository repository, MediaContentVerifier mediaVerifier) {
         this.repository = repository;
+        this.mediaVerifier = mediaVerifier;
     }
 
     @Override
@@ -54,6 +61,14 @@ public class CharacterOccurrenceServiceImpl implements CharacterOccurrenceServic
                                                         + command.wordRevisionNo()));
         List<HanPosition> expectedPositions =
                 CharacterStrokeDomainRules.extractHanPositions(wordHanzi);
+
+        // S1-TL-01: Reconcile against authoritative word_character_links for exact revision.
+        Map<Integer, WordCharacterLinkSnapshot> authoritativeLinks = new HashMap<>();
+        for (WordCharacterLinkSnapshot link :
+                repository.findWordCharacterLinks(command.wordId(), command.wordRevisionNo())) {
+            authoritativeLinks.put(link.position(), link);
+        }
+
         Map<Integer, OccurrenceInput> byPosition = new HashMap<>();
         for (OccurrenceInput input : command.occurrences()) {
             if (byPosition.put(input.codepointPosition(), input) != null) {
@@ -79,6 +94,18 @@ public class CharacterOccurrenceServiceImpl implements CharacterOccurrenceServic
                         "Missing Han occurrence at codepoint position "
                                 + expected.codepointPosition());
             }
+            WordCharacterLinkSnapshot authLink =
+                    authoritativeLinks.get(expected.codepointPosition());
+            if (authLink == null
+                    || !authLink.characterId().equals(input.characterId())
+                    || authLink.characterRevisionNo() != input.characterRevisionNo()) {
+                throw new LearningValidationException(
+                        "WORD_CHARACTER_LINK_MISMATCH",
+                        "Occurrence at position "
+                                + expected.codepointPosition()
+                                + " does not match authoritative word_character_links");
+            }
+
             CharacterRevisionSnapshot charRev =
                     repository
                             .findCharacterRevision(input.characterId(), input.characterRevisionNo())
@@ -102,24 +129,52 @@ public class CharacterOccurrenceServiceImpl implements CharacterOccurrenceServic
                                 + "'");
             }
 
-            Optional<StrokeAssetSnapshot> assetOpt =
+            Optional<AssociatedStrokeAssetSnapshot> assetOpt =
                     input.strokeAssetId() == null
                             ? Optional.empty()
-                            : repository.findStrokeAsset(input.strokeAssetId());
-            boolean assetLinked =
-                    assetOpt.isPresent() && "STROKE_DATA".equals(assetOpt.get().mediaType());
-            StrokeEligibilityStatus status =
+                            : repository.findCharacterRevisionStrokeAsset(
+                                    charRev.characterId(),
+                                    charRev.revisionNo(),
+                                    input.strokeAssetId());
+            if (input.strokeAssetId() != null && assetOpt.isEmpty()) {
+                throw new LearningValidationException(
+                        "STROKE_ASSET_WRONG_CHARACTER_REVISION",
+                        "Stroke asset "
+                                + input.strokeAssetId()
+                                + " is not associated with character revision in character_revision_media");
+            }
+
+            // Authoritative stroke payload & count verification (zero caller trust).
+            StrokeVerificationResult verification =
+                    assetOpt
+                            .map(
+                                    a ->
+                                            mediaVerifier.verifyStrokePayload(
+                                                    a.assetId(),
+                                                    a.storageKey(),
+                                                    a.objectSha256(),
+                                                    a.sizeBytes()))
+                            .orElse(
+                                    new StrokeVerificationResult(
+                                            false, null, "", "STROKE_ASSET_MISSING"));
+
+            StrokeEligibilityStatus snapshotStatus =
                     CharacterStrokeDomainRules.evaluateStrokeEligibility(
-                            assetLinked,
-                            input.strokePayloadValid(),
-                            input.payloadStrokeCount(),
+                            assetOpt.isPresent(),
+                            verification.verified(),
+                            verification.parsedStrokeCount(),
                             charRev.strokeCount(),
-                            assetOpt.map(StrokeAssetSnapshot::status).orElse(null),
-                            assetOpt.map(StrokeAssetSnapshot::reviewStatus).orElse(null),
-                            assetOpt.map(StrokeAssetSnapshot::rightsStatus).orElse(null));
+                            assetOpt.map(AssociatedStrokeAssetSnapshot::status).orElse(null),
+                            assetOpt.map(AssociatedStrokeAssetSnapshot::reviewStatus).orElse(null),
+                            assetOpt.map(AssociatedStrokeAssetSnapshot::rightsStatus).orElse(null));
             String blockingReason =
-                    status == StrokeEligibilityStatus.ELIGIBLE ? "" : status.name();
-            UUID verifiedAssetId = assetLinked ? assetOpt.get().assetId() : null;
+                    snapshotStatus == StrokeEligibilityStatus.ELIGIBLE
+                            ? ""
+                            : (verification.failureCode().isEmpty()
+                                    ? snapshotStatus.name()
+                                    : snapshotStatus.name() + ":" + verification.failureCode());
+            UUID verifiedAssetId =
+                    assetOpt.map(AssociatedStrokeAssetSnapshot::assetId).orElse(null);
 
             repository.insertOccurrence(
                     command.wordId(),
@@ -129,16 +184,62 @@ public class CharacterOccurrenceServiceImpl implements CharacterOccurrenceServic
                     charRev.revisionNo(),
                     verifiedAssetId,
                     charRev.strokeCount(),
-                    status,
+                    snapshotStatus,
                     blockingReason,
+                    assetOpt.map(AssociatedStrokeAssetSnapshot::status).orElse(null),
+                    assetOpt.map(AssociatedStrokeAssetSnapshot::reviewStatus).orElse(null),
+                    assetOpt.map(AssociatedStrokeAssetSnapshot::rightsStatus).orElse(null),
+                    verification.evidenceRef(),
                     command.actorId());
         }
-        return repository.findOccurrences(command.wordId(), command.wordRevisionNo());
+        return findOccurrences(command.wordId(), command.wordRevisionNo());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<CharacterOccurrenceView> findOccurrences(UUID wordId, int wordRevisionNo) {
-        return repository.findOccurrences(wordId, wordRevisionNo);
+        return repository.findOccurrenceRows(wordId, wordRevisionNo).stream()
+                .map(this::toViewWithLiveEligibility)
+                .toList();
+    }
+
+    private CharacterOccurrenceView toViewWithLiveEligibility(StoredOccurrenceRow row) {
+        StrokeEligibilityStatus liveStatus;
+        if (row.strokeAssetId() == null
+                || row.liveStorageKey() == null
+                || row.liveSha256() == null
+                || row.liveSizeBytes() == null) {
+            liveStatus = StrokeEligibilityStatus.BLOCKED_MISSING_STROKE;
+        } else {
+            StrokeVerificationResult liveCheck =
+                    mediaVerifier.verifyStrokePayload(
+                            row.strokeAssetId(),
+                            row.liveStorageKey(),
+                            row.liveSha256(),
+                            row.liveSizeBytes());
+            liveStatus =
+                    CharacterStrokeDomainRules.evaluateStrokeEligibility(
+                            true,
+                            liveCheck.verified(),
+                            liveCheck.parsedStrokeCount(),
+                            row.declaredStrokeCount(),
+                            row.liveAssetStatus(),
+                            row.liveReviewStatus(),
+                            row.liveRightsStatus());
+        }
+        return new CharacterOccurrenceView(
+                row.wordId(),
+                row.wordRevisionNo(),
+                row.codepointPosition(),
+                row.characterId(),
+                row.characterRevisionNo(),
+                row.strokeAssetId(),
+                row.declaredStrokeCount(),
+                row.snapshotEligibilityStatus(),
+                liveStatus,
+                row.blockingReason(),
+                row.verificationEvidenceRef(),
+                row.createdBy(),
+                row.createdAt());
     }
 }
