@@ -37,6 +37,7 @@ def verify(
     page_window=None,
     single_flight=None,
     diverse=False,
+    adaptive=None,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
@@ -143,6 +144,20 @@ def verify(
             require(counts["follower"] > 0, "flight follower not exercised")
         else:
             require(not any(counts.values()), "unexpected single-flight activity")
+    if adaptive is not None:
+        require(
+            diverse and page_window is True and single_flight is True, "wrong adaptive scope"
+        )
+        require(report["adaptiveExperiment"] is True, "missing adaptive experiment")
+        require(report["adaptiveCache"] is adaptive, "wrong adaptive policy")
+        require(
+            0 <= report["emptyEvictions"] <= report["workloadEvictions"],
+            "invalid empty eviction count",
+        )
+        if adaptive:
+            require(report["emptyEvictions"] > 0, "empty quota not exercised")
+        else:
+            require(report["emptyEvictions"] == 0, "unexpected adaptive eviction")
     if diverse:
         require(page_window is not None, "mixed workload requires window experiment")
         require(report["mixedSearchExperiment"] is True, "missing mixed workload")
@@ -162,8 +177,7 @@ def verify(
             require(row["ok"] > 0, "segment never served")
             require(row["p95AllMs"] > 0, "missing segment latency")
         require(
-            sum(row["ok"] for row in segments.values())
-            == report["groups"]["cold"]["ok"],
+            sum(row["ok"] for row in segments.values()) == report["groups"]["cold"]["ok"],
             "segment success accounting",
         )
         require(
@@ -177,12 +191,24 @@ def verify(
         require(
             pollution["distinctKeys"] == 80
             and pollution["evictions"] >= 17
-            and pollution["targetReloads"] == 1,
+            and pollution["targetReloads"] == (0 if adaptive else 1),
             "cache pollution test incomplete",
         )
+        if adaptive:
+            require(
+                pollution["emptyEvictions"] == pollution["evictions"]
+                and pollution["positiveKeys"] == 80
+                and pollution["positiveTargetReloads"] == 1,
+                "adaptive cache protection or positive eviction incomplete",
+            )
         require(
             report["rightsEvidence"]
-            == {"scoped404": 2, "globalEmpty": 2, "visibleReleases": 0, "warmCacheHits": 1},
+            == {
+                "scoped404": 2,
+                "globalEmpty": 2,
+                "visibleReleases": 0,
+                "warmCacheHits": 1,
+            },
             "restricted release check failed",
         )
     require(report["poolSize"] == pool, "wrong pool")
@@ -347,6 +373,11 @@ def verify(
             pollutionEvidence=report["pollutionEvidence"],
             rightsEvidence=report["rightsEvidence"],
         )
+    if adaptive is not None:
+        result.update(
+            adaptiveCache=adaptive,
+            emptyEvictions=report["emptyEvictions"],
+        )
     return result
 
 
@@ -367,6 +398,7 @@ def main():
     parser.add_argument("--page-window", choices=["true", "false"])
     parser.add_argument("--single-flight", choices=["true", "false"])
     parser.add_argument("--diverse", action="store_true")
+    parser.add_argument("--adaptive", choices=["true", "false"])
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -398,6 +430,7 @@ def main():
             None if args.page_window is None else args.page_window == "true",
             None if args.single_flight is None else args.single_flight == "true",
             args.diverse,
+            None if args.adaptive is None else args.adaptive == "true",
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
