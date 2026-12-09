@@ -10,11 +10,25 @@ import java.util.Objects;
 final class ManagedSearchPageCache {
     static final int MAX_PAGES = 64;
     static final int MAX_TEXT_CHARS = 65536;
+    static final int MAX_NEGATIVE_PAGES = 8;
+    private final boolean adaptive;
 
     record Key(CatalogSearch query, String type, String digest, String levelName, String version) {}
 
     private final Map<Key, JdbcRankedSearch.RankedPage> pages =
             new LinkedHashMap<>(16, 0.75f, true);
+
+    ManagedSearchPageCache() {
+        this(false);
+    }
+
+    ManagedSearchPageCache(boolean adaptive) {
+        this.adaptive = adaptive;
+    }
+
+    synchronized int size() {
+        return pages.size();
+    }
 
     synchronized JdbcRankedSearch.RankedPage get(Key key) {
         return pages.get(key);
@@ -43,11 +57,34 @@ final class ManagedSearchPageCache {
         }
         synchronized (this) {
             pages.put(key, page);
-            if (pages.size() > MAX_PAGES) {
-                pages.remove(pages.keySet().iterator().next());
-                metric("evicted");
+            if (adaptive) {
+                // Empty pages (including out-of-range) have their own bounded LRU quota.
+                // They cannot displace a positive entry. Positive entries can borrow unused quota.
+                long empty = pages.values().stream().filter(p -> p.items().isEmpty()).count();
+                if (empty > MAX_NEGATIVE_PAGES) evictEmpty();
+                if (pages.size() > MAX_PAGES && !evictEmpty()) evictOldest();
+            } else if (pages.size() > MAX_PAGES) {
+                evictOldest();
             }
         }
+    }
+
+    private boolean evictEmpty() {
+        var iterator = pages.entrySet().iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next().getValue().items().isEmpty()) {
+                iterator.remove();
+                metric("evicted");
+                metric("empty_evicted");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void evictOldest() {
+        pages.remove(pages.keySet().iterator().next());
+        metric("evicted");
     }
 
     private static void metric(String outcome) {
