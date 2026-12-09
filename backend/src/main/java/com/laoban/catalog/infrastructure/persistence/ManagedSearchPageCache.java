@@ -37,11 +37,23 @@ final class ManagedSearchPageCache {
     void put(Key key, JdbcRankedSearch.RankedPage page) {
         // Bound entry count and retained text, including character reading glosses.
         // This is not an exact JVM RSS budget. No database work under the cache lock.
-        if (page.items().size() > 100 || textChars(page) > MAX_TEXT_CHARS) return;
+        if (page.items().size() > 100 || textChars(page) > MAX_TEXT_CHARS) {
+            metric("oversize");
+            return;
+        }
         synchronized (this) {
             pages.put(key, page);
-            if (pages.size() > MAX_PAGES) pages.remove(pages.keySet().iterator().next());
+            if (pages.size() > MAX_PAGES) {
+                pages.remove(pages.keySet().iterator().next());
+                metric("evicted");
+            }
         }
+    }
+
+    private static void metric(String outcome) {
+        io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.page_cache", "outcome", outcome)
+                .increment();
     }
 
     private static long textChars(JdbcRankedSearch.RankedPage page) {
