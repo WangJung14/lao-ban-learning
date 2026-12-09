@@ -1,6 +1,6 @@
 # R5 handover — Real HSK1 Dataset & MVP Performance Acceptance (proposal)
 
-Status: planned, not executed, PO approval pending. Source reviewed runtime SHA `a8f3f3ef5995a4f49bed4a4dab7d3cc2255410b5` (use final approved candidate SHA at execution). Existing local operator evidence belongs to an earlier baseline; do not reuse as final acceptance. No commands executed on user machine by this document.
+Status: PO-approved scope on 2026-12-09; R5.01 preparation underway, real data acceptance not executed. Source reviewed runtime SHA `a8f3f3ef5995a4f49bed4a4dab7d3cc2255410b5` (use final approved candidate SHA at execution). Existing local operator evidence belongs to an earlier baseline; do not reuse as final acceptance. No commands executed on user machine by this document.
 
 ## Scope and test environment
 
@@ -19,15 +19,15 @@ Use isolated PostgreSQL 17, candidate Flyway migration chain (through V30 at R4 
 
 All coverage numbers are planned expected targets, not observed results. Inspect earlier language findings (attached erhua, non-NFC, closure framing) and resolve or route to explicit affected gate; do not modify corpus merely to obtain a pass. Audio fallback/native provenance and distribution rights must be established; local use does not grant public distribution.
 
-## Proposed performance acceptance envelope (DEC-R4C-03; not approved SLA)
+## PO-approved MVP screening envelope (DEC-R4C-03; not a production SLA)
 
-Single application instance, 504 actual published words. Start with 5 simultaneous HTTP clients sustained, 10 simultaneous burst clients, not user-count/throughput forecast. Proposal: 3 independent rounds per arm, each scenario at least 120 s; alternate arm order, fresh cache/DB/ES process state or verified equivalent reset; fixed query manifest/seed, no automatic retry, record offered/completed rates, all HTTP outcomes, timeouts, all-attempt and successful latencies separately. If a segment lacks at least 100 valid attempts in a round, extend workload or mark insufficient, not PASS. Plan exact schedule/query oracle before running. Do not manufacture 50K records or deep pages absent in real corpus.
+Single application instance, 504 actual published words. Start with 5 simultaneous HTTP clients sustained, 10 simultaneous burst clients, not user-count/throughput forecast. Approved plan: 3 independent rounds per arm, each scenario at least 120 s; alternate arm order, fresh cache/DB/ES process state or verified equivalent reset; fixed query manifest/seed, no automatic retry, record offered/completed rates, all HTTP outcomes, timeouts, all-attempt and successful latencies separately. If a segment lacks at least 100 valid attempts in a round, extend workload or mark insufficient, not PASS. Plan exact schedule/query oracle before running. Do not manufacture 50K records or deep pages absent in real corpus.
 
-Query distribution proposed: 30% common/adjacent valid pages, 20% scattered valid pages, 20% selective, 15% no-match, 15% Hanzi/pinyin/Vietnamese variants. Include protected repeated warm query and detail requests within client budget (record separately), explicit boundary/empty results, and a separate rights-restriction test. No grouping by actual result after running; classify from independently approved oracle first. Compare same offered schedule and input for each arm.
+Planned query distribution: 30% common/adjacent valid pages, 20% scattered valid pages, 20% selective, 15% no-match, 15% Hanzi/pinyin/Vietnamese variants. Include protected repeated warm query and detail requests within client budget (record separately), explicit boundary/empty results, and a separate rights-restriction test. No grouping by actual result after running; classify from independently approved oracle first. Compare same offered schedule and input for each arm.
 
 Scenarios: healthy ES; missing index/transport outage; controlled slow ES; recovery to ES path; cold and warmed cache. Faults isolated from real service. Resource observation: PG/ES caps as in R4 standard for comparability, app RSS + heap + host/cgroup, SQL calls, peak DB/ES memory, Hikari pending/timeouts, 503 distribution, publication peak measured separately in R6. Do not equate JVM heap with total memory.
 
-| Proposed reference | Healthy | Fault |
+| MVP screening reference | Healthy | Fault |
 |---|---|---|
 | Correct response parity, rights, counts, no unintended 5xx | 100%, zero leaks | 100% of successful responses, expected controlled 503 only; zero leaks |
 | Cold 503 total AND every segment | 0% under envelope | <=10% each round (retain R4 per-segment criterion) |

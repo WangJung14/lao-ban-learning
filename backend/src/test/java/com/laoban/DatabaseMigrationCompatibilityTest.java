@@ -16,6 +16,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 class DatabaseMigrationCompatibilityTest {
     private static final UUID USER_ID = UUID.fromString("10000000-0000-4000-8000-000000000001");
@@ -176,6 +177,127 @@ VALUES (?,1,1,?,1,'xué')
                                     WORD_ID))
                     .isEqualTo(1);
         }
+    }
+
+    @Test
+    void r5FreshSchemaIncludesAllVersionedMigrationsWithoutDemo() {
+        try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")) {
+            postgres.start();
+            var dataSource =
+                    new DriverManagerDataSource(
+                            postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            var jdbc = new JdbcTemplate(dataSource);
+            var flyway =
+                    Flyway.configure()
+                            .dataSource(dataSource)
+                            .locations("classpath:db/migration")
+                            .load();
+            flyway.migrate();
+            assertR5VersionHistory(jdbc);
+            assertR5OfflineSchema(jdbc);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog_releases", Long.class))
+                    .isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM words", Long.class)).isZero();
+            flyway.validate();
+            assertThat(flyway.migrate().migrationsExecuted).isZero();
+        }
+    }
+
+    @Test
+    void r5UpgradeV29ToV30PreservesHistoryAndExistingCatalogRows() {
+        try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")) {
+            postgres.start();
+            var dataSource =
+                    new DriverManagerDataSource(
+                            postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            var jdbc = new JdbcTemplate(dataSource);
+            migrate(dataSource, "7");
+            seedV7Data(jdbc);
+            migrate(dataSource, "29");
+            String historySql =
+                    "SELECT version, description, type, script, checksum, success"
+                            + " FROM flyway_schema_history WHERE version IS NOT NULL"
+                            + " AND version::integer <= 29 ORDER BY version::integer";
+            var historyBefore = jdbc.queryForList(historySql);
+            assertThat(historyBefore).hasSize(29);
+            String wordSql = "SELECT * FROM word_revisions WHERE word_id=? ORDER BY revision_no";
+            String releaseSql = "SELECT * FROM catalog_releases WHERE id=?";
+            String linksSql = "SELECT * FROM release_words WHERE release_id=? ORDER BY word_id";
+            String userSql = "SELECT id,email,role,status FROM identity_users WHERE id=?";
+            var wordBefore = jdbc.queryForList(wordSql, WORD_ID);
+            var releaseBefore = jdbc.queryForList(releaseSql, RELEASE_ID);
+            var linksBefore = jdbc.queryForList(linksSql, RELEASE_ID);
+            var userBefore = jdbc.queryForList(userSql, USER_ID);
+            assertThat(wordBefore).hasSize(1);
+            assertThat(releaseBefore).hasSize(1);
+            assertThat(linksBefore).hasSize(1);
+            assertThat(userBefore).hasSize(1);
+            var flyway =
+                    Flyway.configure()
+                            .dataSource(dataSource)
+                            .locations("classpath:db/migration")
+                            .load();
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+            assertR5VersionHistory(jdbc);
+            assertR5OfflineSchema(jdbc);
+            assertThat(jdbc.queryForList(historySql)).isEqualTo(historyBefore);
+            assertThat(jdbc.queryForList(wordSql, WORD_ID)).isEqualTo(wordBefore);
+            assertThat(jdbc.queryForList(releaseSql, RELEASE_ID)).isEqualTo(releaseBefore);
+            assertThat(jdbc.queryForList(linksSql, RELEASE_ID)).isEqualTo(linksBefore);
+            assertThat(jdbc.queryForList(userSql, USER_ID)).isEqualTo(userBefore);
+            flyway.validate();
+            assertThat(flyway.migrate().migrationsExecuted).isZero();
+        }
+    }
+
+    private static void assertR5VersionHistory(JdbcTemplate jdbc) {
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT version::integer FROM flyway_schema_history"
+                                        + " WHERE version IS NOT NULL AND success"
+                                        + " ORDER BY version::integer",
+                                Integer.class))
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, 30).boxed().toList());
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM flyway_schema_history WHERE NOT success",
+                                Long.class))
+                .isZero();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT checksum FROM flyway_schema_history WHERE version='27'",
+                                Integer.class))
+                .isEqualTo(27002);
+    }
+
+    private static void assertR5OfflineSchema(JdbcTemplate jdbc) {
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT table_name FROM information_schema.tables"
+                                        + " WHERE table_schema='public' AND table_name IN"
+                                        + " ('offline_media_decisions','offline_content_packages')"
+                                        + " ORDER BY table_name",
+                                String.class))
+                .containsExactly("offline_content_packages", "offline_media_decisions");
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT table_name FROM information_schema.views"
+                                        + " WHERE table_schema='public' AND table_name IN"
+                                        + " ('offline_release_media','offline_release_eligible',"
+                                        + "'offline_release_asset_policy') ORDER BY table_name",
+                                String.class))
+                .containsExactly(
+                        "offline_release_asset_policy",
+                        "offline_release_eligible",
+                        "offline_release_media");
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM offline_content_packages", Long.class))
+                .isZero();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM offline_media_decisions", Long.class))
+                .isZero();
     }
 
     private static void migrate(DriverManagerDataSource dataSource, String target) {

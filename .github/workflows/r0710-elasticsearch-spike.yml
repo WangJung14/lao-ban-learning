@@ -1,7 +1,7 @@
 name: R07.16-17 Final Search Acceptance
 on:
   push:
-    branches: [spike/r07-10-elasticsearch, feature/offline-content-package, docs/task09-pedagogical-foundation, feature/task09-r4-performance, feature/task09-r4-early-admission, feature/task09-r4-sql-instrumentation, feature/task09-r4-resource-sizing, feature/task09-r4-single-flight]
+    branches: [spike/r07-10-elasticsearch, feature/offline-content-package, docs/task09-pedagogical-foundation, feature/task09-r4-performance, feature/task09-r4-early-admission, feature/task09-r4-sql-instrumentation, feature/task09-r4-resource-sizing, feature/task09-r4-single-flight, feature/task09-r4-admission-fairness]
   workflow_dispatch:
     inputs:
       mode:
@@ -23,7 +23,7 @@ permissions:
 concurrency:
   group: r0710-${{ github.ref }}
   # Keep the reviewed FULL run alive while the formatting-only successor queues.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/feature/task09-r4-single-flight' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/feature/task09-r4-single-flight' && github.ref != 'refs/heads/feature/task09-r4-admission-fairness' }}
 jobs:
   architecture:
     name: Backend full regression

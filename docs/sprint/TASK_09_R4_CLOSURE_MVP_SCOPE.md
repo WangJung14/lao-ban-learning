@@ -1,6 +1,6 @@
 # R4 Closure — MVP Performance Scope, Runtime Policy Freeze & Technical Debt Handover
 
-Date: 2026-12-09. Status: engineering investigation closed; MVP scope and risk decision proposed, not PO-approved; 50K performance acceptance HOLD; merge/deployment HOLD.
+Date: 2026-12-09. Status: engineering investigation closed; MVP scope/technical-debt handover approved by PO on 2026-12-09; release risk acceptance still pending; 50K performance acceptance HOLD; merge/deployment HOLD.
 
 ## 1. Evidence baseline and immutable scope
 
@@ -56,14 +56,14 @@ Control: existing defaults, all optimization switches off and cold limit/wait/wa
 
 ## 3. Scope boundary and PO decisions
 
-Proposed MVP: single released HSK1 corpus (504 words, 300 Han, 828 links, 504 audio, 300 stroke), guest lookup and existing approved offline scope. No HSK2+, 50K public catalogue commitment, multi-instance capacity claim or paid availability SLA. Mandatory functional/security/integrity and existing offline/Task09 design requirements are NOT scope exceptions. Proposed numerical load envelope and scenarios are in R5 handoff; PO and independent QA must approve before executing the acceptance gate. No production traffic limit or guarantee can be inferred from corpus size.
+Proposed MVP: single released HSK1 corpus (504 words, 300 Han, 828 links, 504 audio, 300 stroke), guest lookup and existing approved offline scope. No HSK2+, 50K public catalogue commitment, multi-instance capacity claim or paid availability SLA. Mandatory functional/security/integrity and existing offline/Task09 design requirements are NOT scope exceptions. PO approved the proposed MVP envelope and references; cold latency budget and exact workload require agreement before R5.05; independent QA review remains mandatory. No production traffic limit or guarantee can be inferred from corpus size.
 
-- DEC-R4C-01: approve separating MVP real-corpus acceptance from 50K scale acceptance. Proposed: approve limited MVP evaluation, retain 50K HOLD and explicit risk; no waiver for correctness/security. PENDING PO.
-- DEC-R4C-02: approve control/candidate profile for R5 (fair/adaptive OFF; no default changes). PENDING PO.
-- DEC-R4C-03: approve proposed load, latency/availability references, resource budget and outage behavior, or replace with explicit measurable envelope before testing. PENDING PO.
-- DEC-R4C-04: approve named technical-debt ownership, severity and scale-release triggers; no automatic merge or deploy approval. PENDING PO.
+- DEC-R4C-01: approve separating MVP real-corpus acceptance from 50K scale acceptance. Proposed: approve limited MVP evaluation, retain 50K HOLD and explicit risk; no waiver for correctness/security. APPROVED by PO on 2026-12-09 (scope only).
+- DEC-R4C-02: approve control/candidate profile for R5 (fair/adaptive OFF; no default changes). APPROVED by PO on 2026-12-09 (scope only).
+- DEC-R4C-03: approve proposed load, latency/availability references, resource budget and outage behavior, or replace with explicit measurable envelope before testing. APPROVED by PO on 2026-12-09 (scope only).
+- DEC-R4C-04: approve named technical-debt ownership, severity and scale-release triggers; no automatic merge or deploy approval. APPROVED by PO on 2026-12-09 (scope only).
 
-If approved, create a separate MVP acceptance record with exact SHA, real data evidence, explicit scope, independent QA and PO decision. Do not turn the existing 50K checker green or substitute smaller corpus evidence into it. If scope is rejected, 50K acceptance remains required before release; no open-ended optimization without a budget and exit criteria. No acceptance of new SLA implied by starting this task.
+Under the approved scope, create a separate MVP acceptance record with exact SHA, real data evidence, explicit scope, independent QA and PO decision. Do not turn the existing 50K checker green or substitute smaller corpus evidence into it. No open-ended optimization without a budget and exit criteria. No acceptance of a production SLA, deployment or merge implied by this approval.
 
 ## 4. Gate ledger (reviewed runtime SHA)
 
@@ -102,6 +102,6 @@ Priority proposed: P0 blocks MVP release; P1 blocks scale/feature activation or 
 
 ## 6. Integration and handover
 
-Stack verified: #15 -> develop, #16 -> #15, #17 -> #16, #18 -> #17, #19 -> #18, #20 -> #19, #21 -> #20, #22 -> #21, #23 -> #22. All draft. Propose one reviewed integrated candidate against develop after scope approval; alternative is explicitly authorized stack-order merge preserving ancestry. No merging intermediate branches as a workaround for gate failure. Before actual merge: compare current develop, review complete diff and migration ordering, run exact-head acceptance, independent QA/PO sign-off; afterward verify lineage and resulting CI before any branch deletion. No destructive cleanup now.
+Stack verified: #15 -> develop, #16 -> #15, #17 -> #16, #18 -> #17, #19 -> #18, #20 -> #19, #21 -> #20, #22 -> #21, #23 -> #22. All draft. Propose one reviewed integrated candidate against develop after acceptance; alternative is explicitly authorized stack-order merge preserving ancestry. No merging intermediate branches as a workaround for gate failure. Before actual merge: compare current develop, review complete diff and migration ordering, run exact-head acceptance, independent QA/PO sign-off; afterward verify lineage and resulting CI before any branch deletion. No destructive cleanup now.
 
 Next: R5 Real HSK1 Dataset Acceptance, using separate handoff. R6 Operational Readiness, then R7 independent QA and consolidated review. Planning/evidence collection can proceed without approving release. R4 investigation closed, R4 50K acceptance remains HOLD, R4.08.12 policy gate remains unresolved for 50K. No new optimization work without PO decision.
