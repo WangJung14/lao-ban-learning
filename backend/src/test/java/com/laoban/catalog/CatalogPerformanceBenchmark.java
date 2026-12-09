@@ -427,6 +427,8 @@ class CatalogPerformanceBenchmark {
     private record MixedSample(
             String kind,
             int page,
+            String keyword,
+            String segment,
             int status,
             long nanos,
             byte[] body,
@@ -599,6 +601,11 @@ class CatalogPerformanceBenchmark {
         } else {
             assertThat(pageWindow).isFalse();
         }
+        boolean diverse = Boolean.getBoolean("r4.diverse");
+        if (diverse) {
+            assertThat(windowExperiment && sustained).isTrue();
+            report.put("mixedSearchExperiment", true);
+        }
         report.put("sustained", sustained);
         report.put("fault", fault);
         report.put("earlyAdmission", early);
@@ -721,6 +728,8 @@ class CatalogPerformanceBenchmark {
             double windowHitsBefore = windowCount("hit");
             double windowLoadsBefore = windowCount("load");
             var flightBefore = flightCounts();
+            double evictionsBefore = pageCacheCount("evicted");
+            double oversizeBefore = pageCacheCount("oversize");
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
             var samples = new ArrayList<MixedSample>();
@@ -737,8 +746,12 @@ class CatalogPerformanceBenchmark {
                     var tasks = new ArrayList<java.util.concurrent.Future<MixedSample>>();
                     for (int i = 0; i < 20; i++) {
                         String kind = i < 16 ? "cold" : i < 18 ? "warm" : "detail";
-                        int page = i < 16 ? wave * 16 + i + 1 : 0;
-                        String request = kind.equals("detail") ? detail : global + "&page=" + page;
+                        var searchCase = searchCase(diverse, wave, i);
+                        int page = searchCase.page();
+                        String request =
+                                kind.equals("detail")
+                                        ? detail
+                                        : searchPath(searchCase.keyword(), page);
                         tasks.add(
                                 executor.submit(
                                         () -> {
@@ -750,6 +763,8 @@ class CatalogPerformanceBenchmark {
                                             return new MixedSample(
                                                     kind,
                                                     page,
+                                                    searchCase.keyword(),
+                                                    searchCase.segment(),
                                                     response.statusCode(),
                                                     System.nanoTime() - start,
                                                     response.body(),
@@ -881,6 +896,11 @@ class CatalogPerformanceBenchmark {
                                 successP95 == null ? -1.0 : successP95));
             }
             report.put("groups", groups);
+            if (diverse) {
+                report.put("mixedSegments", mixedSegments(samples));
+                report.put("workloadEvictions", pageCacheCount("evicted") - evictionsBefore);
+                report.put("workloadOversize", pageCacheCount("oversize") - oversizeBefore);
+            }
             assertThat(samples).hasSize(waves * 20);
             var sqlGroups = new LinkedHashMap<String, Object>();
             for (String kind : List.of("cold", "warm", "detail")) {
@@ -922,19 +942,38 @@ class CatalogPerformanceBenchmark {
                     "perRequestMaxSelect",
                     samples.stream().mapToLong(x -> x.sql().selectCalls()).max().orElseThrow());
             assertThat(sqlProbe.pendingCount()).isZero();
+            var baseline = new JdbcDictionaryRepository(jdbc, json, false);
+            var expectedPages = new LinkedHashMap<CatalogSearch, JsonNode>();
+            int parity = 0;
             for (var sample : samples) {
                 var body = json.readTree(sample.body());
                 if (sample.kind().equals("detail")) {
                     assertThat(sample.status()).isEqualTo(200);
                     assertThat(body).isEqualTo(json.readTree(detailExpected.body()));
                 } else if (sample.status() == 200) {
-                    assertMixedPage(body, orderedIds, sample.page(), words);
+                    if (diverse && !sample.keyword().equals("common")) {
+                        var query =
+                                new CatalogSearch(
+                                        sample.keyword(), null, null, sample.page(), 20, release);
+                        var expected = expectedPages.get(query);
+                        if (expected == null) {
+                            expected =
+                                    json.readTree(
+                                            json.writeValueAsString(baseline.search(query, "ALL")));
+                            expectedPages.put(query, expected);
+                        }
+                        assertThat(body).isEqualTo(expected);
+                    } else {
+                        assertMixedPage(body, orderedIds, sample.page(), words);
+                    }
+                    parity++;
                 } else {
                     assertThat(sample.kind()).isEqualTo("cold");
                     assertThat(sample.status()).isEqualTo(503);
                     assertThat(body.path("code").asText()).isEqualTo("RELEASE_UNAVAILABLE");
                 }
             }
+            if (diverse) report.put("mixedSearchParity", parity);
             long rejected = samples.stream().filter(x -> x.status() == 503).count();
             if (!capacity) assertThat(rejected).isPositive();
             assertThat(rejected).isLessThan(waves * 16L);
@@ -943,6 +982,7 @@ class CatalogPerformanceBenchmark {
             if (windowExperiment) {
                 report.put("windowBoundaryCases", verifyWindowBoundaries(client, global));
             }
+            if (diverse) report.put("pollutionEvidence", verifyPollution(client));
             if (fault.equals("missing")) {
                 worker.poll();
             } else {
@@ -993,6 +1033,7 @@ class CatalogPerformanceBenchmark {
                 json.writerWithDefaultPrettyPrinter()
                         .writeValue(output.resolveSibling("fallback-plans.json").toFile(), plans);
             }
+            if (diverse) report.put("rightsEvidence", verifyRestrictedRelease(client, global));
             report.put("accepted", true);
         } finally {
             if (sustained && !fault.equals("missing")) setFault("healthy");
@@ -1001,6 +1042,116 @@ class CatalogPerformanceBenchmark {
             summary.remove("requestSqlSamples");
             System.out.println("R4_MIXED " + json.writeValueAsString(summary));
         }
+    }
+
+    private record SearchCase(String keyword, int page, String segment) {}
+
+    private static SearchCase searchCase(boolean diverse, int wave, int slot) {
+        if (slot >= 16) return new SearchCase("common", 0, "protected");
+        if (!diverse) return new SearchCase("common", wave * 16 + slot + 1, "sequential");
+        if (slot < 6) return new SearchCase("common", wave * 6 + slot + 1, "sequential");
+        if (slot < 10) {
+            int page = 1 + Math.floorMod(wave * 137 + slot * 257, 2400);
+            return new SearchCase("common", page, "random");
+        }
+        if (slot < 13) {
+            return new SearchCase("common sample " + (wave * 3 + slot + 2), 0, "selective");
+        }
+        if (slot < 15) return new SearchCase("absent-r4-" + (wave * 2 + slot), 0, "missing");
+        return new SearchCase(wave % 2 == 0 ? "一" : "a", 0, "language");
+    }
+
+    private static String searchPath(String keyword, int page) {
+        return "/api/v1/search?keyword="
+                + java.net.URLEncoder.encode(keyword, java.nio.charset.StandardCharsets.UTF_8)
+                + "&size=20&page="
+                + page;
+    }
+
+    private static Map<String, Object> mixedSegments(List<MixedSample> samples) {
+        var result = new LinkedHashMap<String, Object>();
+        for (String segment : List.of("sequential", "random", "selective", "missing", "language")) {
+            var rows = samples.stream().filter(x -> x.segment().equals(segment)).toList();
+            result.put(
+                    segment,
+                    Map.of(
+                            "attempted", rows.size(),
+                            "ok", rows.stream().filter(x -> x.status() == 200).count(),
+                            "busy", rows.stream().filter(x -> x.status() == 503).count()));
+        }
+        return result;
+    }
+
+    private static double pageCacheCount(String outcome) {
+        return io.micrometer.core.instrument.Metrics.counter(
+                        "laoban.dictionary.sql.page_cache", "outcome", outcome)
+                .count();
+    }
+
+    private Map<String, Object> verifyPollution(HttpClient client) throws Exception {
+        String target = searchPath("needleunique", 0);
+        var initial = sendMeasured(client, target).response();
+        assertThat(initial.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(initial.body()).path("totalElements").asLong()).isEqualTo(1);
+        double evictions = pageCacheCount("evicted");
+        for (int i = 0; i < 80; i++) {
+            var response = sendMeasured(client, searchPath("pollution-r4-" + i, 0)).response();
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(response.body()).path("totalElements").asLong()).isZero();
+        }
+        double delta = pageCacheCount("evicted") - evictions;
+        assertThat(delta).isGreaterThanOrEqualTo(17);
+        long calls = rankingCalls();
+        var replay = sendMeasured(client, target).response();
+        assertThat(replay.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(replay.body())).isEqualTo(json.readTree(initial.body()));
+        long reload = rankingCalls() - calls;
+        assertThat(reload).isEqualTo(1);
+        return Map.of("distinctKeys", 80, "evictions", delta, "targetReloads", reload);
+    }
+
+    private Map<String, Object> verifyRestrictedRelease(HttpClient client, String global)
+            throws Exception {
+        // Warm the SQL cache again after recovery diagnostics; force reader failure.
+        setFault("transport");
+        String scoped = global + "&releaseId=" + release;
+        var warm = sendMeasured(client, scoped).response();
+        assertThat(warm.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(warm.body()).path("items").size()).isPositive();
+        jdbc.update(
+                """
+INSERT INTO release_distribution_decisions(id,release_id,content_digest,status,evidence_reference,reason,actor_id)
+VALUES (?,?,?,'RESTRICTED','synthetic benchmark only','test revoke',?)
+""",
+                UUID.randomUUID(),
+                release,
+                digest,
+                actor);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM visible_catalog_levels", Long.class))
+                .isZero();
+        // All readers start after the committed distribution decision.
+        try (var executor = Executors.newFixedThreadPool(4)) {
+            var futures = new ArrayList<java.util.concurrent.Future<HttpResponse<byte[]>>>();
+            for (int i = 0; i < 4; i++) {
+                String path = i < 2 ? scoped : global;
+                futures.add(executor.submit(() -> sendMeasured(client, path).response()));
+            }
+            for (int i = 0; i < 4; i++) {
+                var response = futures.get(i).get(15, TimeUnit.SECONDS);
+                if (i < 2) {
+                    assertThat(response.statusCode()).isEqualTo(404);
+                } else {
+                    assertThat(response.statusCode()).isEqualTo(200);
+                    var body = json.readTree(response.body());
+                    assertThat(body.path("totalElements").asLong()).isZero();
+                    assertThat(body.path("items").size()).isZero();
+                }
+            }
+        }
+        setFault("healthy");
+        return Map.of("scoped404", 2, "globalEmpty", 2, "visibleReleases", 0);
     }
 
     private int verifyWindowBoundaries(HttpClient client, String global) throws Exception {
@@ -1023,7 +1174,7 @@ class CatalogPerformanceBenchmark {
                         .response();
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(json.readTree(response.body()))
-                    .isEqualTo(json.readTree(json.writeValueAsString(expected)));
+                .isEqualTo(json.readTree(json.writeValueAsString(expected)));
         return checked + 1;
     }
 
