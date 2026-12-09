@@ -92,7 +92,7 @@ class CatalogPerformanceBenchmark {
         registry.add(
                 "search.index.reader.url",
                 () ->
-                        Boolean.getBoolean("r4.sustained")
+                        (Boolean.getBoolean("r4.sustained") || Boolean.getBoolean("r5.mvp"))
                                 ? "http://127.0.0.1:19211"
                                 : "http://127.0.0.1:19210");
         registry.add("search.index.worker.enabled", () -> false);
@@ -108,7 +108,9 @@ class CatalogPerformanceBenchmark {
         registry.add(
                 "search.sql.single-flight-enabled", () -> Boolean.getBoolean("r4.singleFlight"));
         registry.add("search.sql.adaptive-cache", () -> Boolean.getBoolean("r4.adaptiveCache"));
-        registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
+        registry.add(
+                "r4.sql-count.enabled",
+                () -> Boolean.getBoolean("r4.mixed") || Boolean.getBoolean("r5.mvp"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
                 () -> Integer.getInteger("r07.poolSize", 5));
@@ -181,6 +183,14 @@ class CatalogPerformanceBenchmark {
             jdbc.execute("ALTER INDEX dictionary_search_grams_idx SET (fastupdate=on)");
         }
         var fixture = seed(words, chars);
+        if (Boolean.getBoolean("r5.mvp")) {
+            assertThat(words).isEqualTo(504);
+            assertThat(chars).isEqualTo(300);
+            assertThat(fixture.links()).isEqualTo(828L);
+            jdbc.execute("ANALYZE");
+            measureMvp(pool, fixture);
+            return;
+        }
         if (Boolean.getBoolean("r4.mixed")) {
             if (Boolean.getBoolean("r4.extendedStats")) configureCardinalityStats();
             jdbc.execute("ANALYZE");
@@ -1440,6 +1450,359 @@ ORDER BY total_exec_time DESC LIMIT 10
         return io.micrometer.core.instrument.Metrics.counter(
                         "laoban.dictionary.sql.cold_admission", "outcome", outcome)
                 .count();
+    }
+
+    // R5 is a separate opt-in workload. Existing R07/R4 selectors are unchanged.
+    private void measureMvp(HikariDataSource pool, Fixture fixture) throws Exception {
+        assertThat(Boolean.getBoolean("r0716.paired")).isTrue();
+        assertThat(Boolean.getBoolean("r4.mixed")).isFalse();
+        assertThat(Boolean.getBoolean("r4.resources")).isTrue();
+        assertThat(Boolean.getBoolean("r4.fairAdmission")).isFalse();
+        assertThat(Boolean.getBoolean("r4.adaptiveCache")).isFalse();
+        assertThat(Boolean.getBoolean("r4.existsGuard")).isFalse();
+        assertThat(Integer.getInteger("r4.workMemMiB", 0)).isZero();
+        assertThat(pool.getMaximumPoolSize()).isEqualTo(5);
+        assertThat(sqlProbe).isNotNull();
+        String scenario = System.getProperty("r5.scenario", "healthy");
+        assertThat(scenario).isIn("healthy", "missing", "transport", "slow", "recovery");
+        String policy = System.getProperty("r5.policy", "control");
+        assertThat(policy).isIn("control", "candidate");
+        boolean candidate = policy.equals("candidate");
+        assertThat(Integer.getInteger("r4.coldLimit", 0)).isEqualTo(candidate ? 2 : 0);
+        assertThat(Integer.getInteger("r4.waitMs", 0)).isEqualTo(candidate ? 500 : 0);
+        assertThat(Integer.getInteger("r4.maxWaiters", 0)).isEqualTo(candidate ? 16 : 0);
+        assertThat(Boolean.getBoolean("r4.earlyAdmission")).isEqualTo(candidate);
+        assertThat(Boolean.getBoolean("r4.pageWindow")).isEqualTo(candidate);
+        assertThat(Boolean.getBoolean("r4.singleFlight")).isEqualTo(candidate);
+        int clients = Integer.getInteger("r5.clients", 5);
+        int round = Integer.getInteger("r5.round", 1);
+        boolean smoke = Boolean.getBoolean("r5.smoke");
+        int waves = smoke ? 20 : MvpBenchmarkPlan.fullWaves(clients);
+        var schedule = MvpBenchmarkPlan.schedule(clients, waves, round);
+        String sha = System.getenv().getOrDefault("R07_SOURCE_SHA", "");
+        assertThat(sha).matches("[0-9a-f]{40}");
+        Path modeFile = Path.of(System.getProperty("r4.faultFile"));
+        assertThat(Files.readString(modeFile).strip()).isEqualTo("healthy");
+        var report = new LinkedHashMap<String, Object>();
+        report.put("sha", sha);
+        report.put("scope", "synthetic sealed R07 fixture; NOT real HSK1 acceptance");
+        report.put("mode", smoke ? "SMOKE" : "FULL_CELL");
+        report.put("scenario", scenario);
+        report.put("policy", policy);
+        report.put("clients", clients);
+        report.put("round", round);
+        report.put("waves", waves);
+        report.put("datasetWords", 504);
+        report.put("datasetCharacters", 300);
+        report.put("links", fixture.links());
+        report.put("releaseId", release);
+        report.put("poolSize", pool.getMaximumPoolSize());
+        report.put("schedule", schedule);
+        report.put("coldDefinition", "cold-intent; unique raw request keys, not proven cache misses");
+        report.put("pacing", "one synchronous wave per second; late starts recorded, no dropped attempts");
+        report.put("completed", false);
+        report.put("fullAcceptance", false);
+        Path output = Path.of("target", "r505", "cell.json");
+        Files.createDirectories(output.getParent());
+        Files.createFile(output);
+        var samples = new ArrayList<MvpBenchmarkPlan.Sample>();
+        var lateness = new ArrayList<Double>();
+        report.put("samples", samples);
+        report.put("waveLatenessMs", lateness);
+        var client =
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(5))
+                        .version(HttpClient.Version.HTTP_1_1)
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build();
+        try {
+            var cluster = esRequest(client, "GET", "/");
+            assertThat(cluster.path("cluster_name").asText()).isEqualTo("laoban-r0710-spike");
+            assertThat(cluster.path("version").path("number").asText()).isEqualTo("8.19.26");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM visible_catalog_levels", Long.class))
+                    .isEqualTo(1L);
+            assertThat(fixture.word()).isEqualTo(MvpBenchmarkPlan.seedId("word", 1));
+            assertThat(fixture.character()).isEqualTo(MvpBenchmarkPlan.seedId("char", 1));
+            var active = json.readTree(send(client, "/api/v1/levels/" + level + "/release").body());
+            assertThat(active.path("id").asText()).isEqualTo(release.toString());
+            assertThat(active.path("counts").path("words").asInt()).isEqualTo(504);
+            assertThat(active.path("counts").path("characters").asInt()).isEqualTo(300);
+            assertThat(active.path("counts").path("links").asInt()).isEqualTo(828);
+
+            // Oracle uses seed facts + the Java ranking reference, not SQL projection or ES output.
+            var entities = MvpBenchmarkPlan.seedEntities();
+            var rankings = new java.util.HashMap<String, List<MvpBenchmarkPlan.Hit>>();
+            for (var wave : schedule) {
+                for (var q : wave) {
+                    if (!q.group().equals("detail")) {
+                        rankings.computeIfAbsent(q.keyword(), k -> MvpBenchmarkPlan.rank(k, entities));
+                    }
+                }
+            }
+            assertThat(rankings.get("common")).hasSize(503);
+            var warm = new MvpBenchmarkPlan.Query("warm", "common", 0, 20, "");
+            var detailBodies = new java.util.HashMap<String, JsonNode>();
+            for (String type : List.of("word", "character")) {
+                var q = new MvpBenchmarkPlan.Query("detail", "", 0, 0, type);
+                var response = send(client, q.path(release, fixture.word(), fixture.character()));
+                assertThat(response.statusCode()).isEqualTo(200);
+                var body = json.readTree(response.body());
+                assertThat(body.path("releaseId").asText()).isEqualTo(release.toString());
+                assertThat(body.path("revisionNo").asInt()).isEqualTo(1);
+                assertThat(body.path("hanzi").asText()).isEqualTo(MvpBenchmarkPlan.han(1));
+                if (type.equals("word")) {
+                    assertThat(body.path("id").asText()).isEqualTo(fixture.word().toString());
+                    assertThat(body.path("pinyin").asText()).isEqualTo("ā");
+                    assertThat(body.path("meaningVi").asText()).isEqualTo("needleunique");
+                    assertThat(body.path("characters").size()).isEqualTo(1);
+                    assertThat(body.path("characters").get(0).path("characterId").asText())
+                            .isEqualTo(fixture.character().toString());
+                } else {
+                    assertThat(body.path("id").asText()).isEqualTo(fixture.character().toString());
+                    assertThat(body.path("readings").get(0).path("pinyin").asText()).isEqualTo("ā");
+                    assertThat(body.path("meaningVi").asText()).isEqualTo("synthetic character");
+                }
+                detailBodies.put(type, body);
+            }
+            for (int i = 0; i < 10; i++) {
+                assertMvpSearch(client, fixture, warm, rankings.get("common"));
+            }
+            var worker =
+                    new com.laoban.catalog.infrastructure.search.DictionaryIndexWorker(
+                            new com.laoban.catalog.infrastructure.search.DictionaryIndexOutbox(
+                                    jdbc, json),
+                            json,
+                            "http://127.0.0.1:19210",
+                            "");
+            worker.poll();
+            String index = mvpReadyIndex();
+            assertThat(jdbc.queryForObject(
+                            "SELECT document_count FROM dictionary_index_outbox WHERE release_id=?",
+                            Long.class,
+                            release))
+                    .isEqualTo(804L);
+            long esBefore = route("es_success");
+            assertMvpSearch(client, fixture, warm, rankings.get("common"));
+            assertThat(route("es_success") - esBefore).isEqualTo(1L);
+
+            if (scenario.equals("missing") || scenario.equals("recovery")) {
+                esRequest(client, "DELETE", "/" + index);
+                if (scenario.equals("recovery")) {
+                    assertMvpSearch(client, fixture, warm, rankings.get("common"));
+                    assertMvpPending();
+                    worker.poll();
+                    assertThat(mvpReadyIndex()).isNotEqualTo(index);
+                    report.put("preMeasurementRecoveryMs",
+                            awaitMvpRecovery(client, fixture, warm, rankings.get("common")));
+                }
+            } else if (scenario.equals("transport") || scenario.equals("slow")) {
+                setFault(scenario);
+            }
+
+            boolean fault = List.of("missing", "transport", "slow").contains(scenario);
+            awaitFullPool(pool);
+            awaitIdle(pool);
+            resetStats();
+            var poolBefore = poolSnapshot(pool);
+            long routeBefore = route("es_success");
+            long remoteBefore = route("remote_or_integrity_failure");
+            long circuitBefore = route("circuit_or_busy");
+            double cacheBefore = sqlCacheCount("hit");
+            long cpuBefore = processCpu();
+            long started = System.nanoTime();
+            try (var executor = Executors.newFixedThreadPool(clients)) {
+                for (int wave = 0; wave < schedule.size(); wave++) {
+                    long due = started + TimeUnit.SECONDS.toNanos(wave);
+                    long remaining = due - System.nanoTime();
+                    if (remaining > 0) TimeUnit.NANOSECONDS.sleep(remaining);
+                    lateness.add(Math.max(0L, System.nanoTime() - due) / 1e6);
+                    var ready = new CountDownLatch(clients);
+                    var go = new CountDownLatch(1);
+                    var tasks = new ArrayList<java.util.concurrent.Future<MvpBenchmarkPlan.Sample>>();
+                    final int waveNumber = wave;
+                    for (int slot = 0; slot < clients; slot++) {
+                        final int position = slot;
+                        var q = schedule.get(wave).get(slot);
+                        tasks.add(executor.submit(() -> {
+                            ready.countDown();
+                            go.await();
+                            return mvpSample(client, fixture, q, rankings, detailBodies, waveNumber, position);
+                        }));
+                    }
+                    try {
+                        assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                    } finally {
+                        go.countDown();
+                    }
+                    for (var task : tasks) samples.add(task.get(20, TimeUnit.SECONDS));
+                }
+                long remaining = started + TimeUnit.SECONDS.toNanos(waves) - System.nanoTime();
+                if (remaining > 0) TimeUnit.NANOSECONDS.sleep(remaining);
+            }
+            double elapsed = (System.nanoTime() - started) / 1e9;
+            awaitIdle(pool);
+            report.put("elapsedSeconds", elapsed);
+            report.put("offeredRequests", (long) waves * clients);
+            report.put("completedRequests", samples.size());
+            report.put("throughput", samples.size() / elapsed);
+            report.put("connectionTimeouts", poolSnapshot(pool).timeouts() - poolBefore.timeouts());
+            report.put("sqlSelectCalls", selectCalls());
+            report.put("sqlExecutionMs", sqlExecutionMs());
+            report.put("processCpuSeconds", (processCpu() - cpuBefore) / 1e9);
+            report.put("jvmMaxHeapBytes", Runtime.getRuntime().maxMemory());
+            report.put("jvmHeapUsedAfterBytes", ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
+            report.put("dbMemoryLimit", numericFile("/sys/fs/cgroup/memory.max"));
+            report.put("dbMemoryPeakBytes", numericFile("/sys/fs/cgroup/memory.peak"));
+            report.put("dbMemoryEvents", dbFile("/sys/fs/cgroup/memory.events"));
+            long esSuccess = route("es_success") - routeBefore;
+            long remoteFailures = route("remote_or_integrity_failure") - remoteBefore;
+            long circuit = route("circuit_or_busy") - circuitBefore;
+            report.put("esSuccesses", esSuccess);
+            report.put("remoteFailures", remoteFailures);
+            report.put("circuitOrBusy", circuit);
+            report.put("sqlPageCacheHits", sqlCacheCount("hit") - cacheBefore);
+            var grouped = new LinkedHashMap<String, Map<String, Object>>();
+            for (String group : MvpBenchmarkPlan.GROUPS) {
+                grouped.put(group, MvpBenchmarkPlan.metrics(
+                        samples.stream().filter(x -> x.group().equals(group)).toList(), group, fault));
+            }
+            grouped.put("cold", MvpBenchmarkPlan.metrics(
+                    samples.stream().filter(x -> MvpBenchmarkPlan.COLD.contains(x.group())).toList(),
+                    "cold", fault));
+            report.put("groups", grouped);
+            long successfulSearches = samples.stream()
+                    .filter(x -> !x.group().equals("detail") && x.status() == 200 && x.failure() == null)
+                    .count();
+            boolean routeVerified = fault ? esSuccess == 0 && remoteFailures > 0
+                    : esSuccess == successfulSearches && esSuccess > 0;
+            report.put("routeVerified", routeVerified);
+            assertThat(samples).hasSize(waves * clients);
+            assertThat(sqlProbe.pendingCount()).isZero();
+            assertThat(routeVerified).isTrue();
+            if (scenario.equals("missing")) {
+                assertMvpPending();
+                worker.poll();
+                assertThat(mvpReadyIndex()).isNotEqualTo(index);
+            } else if (fault) {
+                setFault("healthy");
+            }
+            if (fault) {
+                report.put("recoveryProbeMs",
+                        awaitMvpRecovery(client, fixture, warm, rankings.get("common")));
+            }
+            report.put("recoveryVerified", fault || scenario.equals("recovery"));
+            boolean noUnexpected = samples.stream().noneMatch(x -> x.failure() != null);
+            report.put("correctnessPassed", noUnexpected);
+            report.put("cellLatencyAvailabilityPassed",
+                    !smoke && elapsed >= 120 && grouped.values().stream()
+                            .allMatch(m -> Boolean.TRUE.equals(m.get("passed")))
+                            && poolSnapshot(pool).timeouts() - poolBefore.timeouts() == 0);
+            report.put("completed", true);
+            // Threshold failures are retained as evidence, not mistaken for missing/broken harness.
+            // Any corrupt response, timeout or unexpected status is a test failure even in smoke.
+            assertThat(noUnexpected).isTrue();
+        } finally {
+            json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
+            setFault("healthy");
+        }
+    }
+
+    private String mvpReadyIndex() {
+        String index = jdbc.queryForObject(
+                "SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND state='READY'",
+                String.class, release);
+        assertThat(index).matches("laoban-dict-v1-" + release + "-[0-9a-f-]{36}");
+        return index;
+    }
+
+    private void assertMvpPending() {
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM dictionary_index_outbox WHERE release_id=?",
+                        String.class, release))
+                .isEqualTo("PENDING");
+    }
+
+    private long awaitMvpRecovery(HttpClient client, Fixture fixture, MvpBenchmarkPlan.Query q,
+            List<MvpBenchmarkPlan.Hit> expected) throws Exception {
+        long start = System.nanoTime();
+        long deadline = start + TimeUnit.SECONDS.toNanos(45);
+        while (System.nanoTime() < deadline) {
+            long before = route("es_success");
+            assertMvpSearch(client, fixture, q, expected);
+            if (route("es_success") > before) return (System.nanoTime() - start) / 1_000_000;
+            Thread.sleep(500);
+        }
+        throw new IllegalStateException("No proven ES recovery within 45 seconds");
+    }
+
+    private void assertMvpSearch(HttpClient client, Fixture fixture, MvpBenchmarkPlan.Query q,
+            List<MvpBenchmarkPlan.Hit> expected) throws Exception {
+        var response = send(client, q.path(release, fixture.word(), fixture.character()));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(mvpMatches(json.readTree(response.body()), q, expected)).isTrue();
+    }
+
+    private boolean mvpMatches(JsonNode body, MvpBenchmarkPlan.Query q,
+            List<MvpBenchmarkPlan.Hit> hits) {
+        var page = MvpBenchmarkPlan.page(hits, q);
+        if (body.path("totalElements").asLong(-1) != hits.size()
+                || body.path("totalPages").asLong(-1) != (hits.size() + q.size() - 1) / q.size()
+                || body.path("page").asInt(-1) != q.page()
+                || body.path("size").asInt(-1) != q.size()
+                || !body.path("items").isArray() || body.path("items").size() != page.size()) return false;
+        for (int i = 0; i < page.size(); i++) {
+            var expected = page.get(i);
+            var e = expected.entity();
+            var actual = body.path("items").get(i);
+            if (!actual.path("id").asText().equals(e.id().toString())
+                    || !actual.path("type").asText().equals(e.type())
+                    || !actual.path("releaseId").asText().equals(release.toString())
+                    || !actual.path("levelId").asText().equals(level.toString())
+                    || !actual.path("releaseVersion").asText().equals("benchmark-1")
+                    || actual.path("revisionNo").asInt(-1) != 1
+                    || !actual.path("hanzi").asText().equals(e.hanzi())
+                    || !actual.path("traditional").isNull() && !actual.path("traditional").isMissingNode()
+                    || !actual.path("meaningVi").asText().equals(e.meaning())
+                    || !actual.path("pinyin").isArray() || actual.path("pinyin").size() != 1
+                    || !actual.path("pinyin").get(0).asText().equals(e.pinyin())
+                    || !actual.path("matchType").asText().equals(expected.match().type())) return false;
+        }
+        return true;
+    }
+
+    private MvpBenchmarkPlan.Sample mvpSample(HttpClient client, Fixture fixture,
+            MvpBenchmarkPlan.Query q, Map<String, List<MvpBenchmarkPlan.Hit>> rankings,
+            Map<String, JsonNode> details, int wave, int slot) throws InterruptedException {
+        long start = System.nanoTime();
+        long nanos;
+        int status = 0;
+        long executions = -1, selects = -1;
+        String failure = null;
+        try {
+            var measured = sendMeasured(client, q.path(release, fixture.word(), fixture.character()));
+            nanos = System.nanoTime() - start;
+            var response = measured.response();
+            status = response.statusCode();
+            executions = measured.sql().executions();
+            selects = measured.sql().selectCalls();
+            if (status == 200) {
+                var body = json.readTree(response.body());
+                boolean match = q.group().equals("detail")
+                        ? body.equals(details.get(q.detail()))
+                        : mvpMatches(body, q, rankings.get(q.keyword()));
+                if (!match) failure = "PARITY_MISMATCH";
+            } else if (status != 503 || !json.readTree(response.body()).path("code").asText()
+                    .equals("RELEASE_UNAVAILABLE")) {
+                failure = "UNEXPECTED_STATUS_OR_PROBLEM";
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        } catch (Exception e) {
+            nanos = System.nanoTime() - start;
+            failure = e.getClass().getSimpleName();
+        }
+        return new MvpBenchmarkPlan.Sample(wave, slot, q.group(), status, nanos, failure, executions, selects);
     }
 
     private void measurePaired(
