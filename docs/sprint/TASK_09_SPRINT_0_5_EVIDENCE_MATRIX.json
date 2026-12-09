@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09",
+  "sprint": "Sprint 0.5 (DEC-WF-04)",
+  "branch": "agent/sprint-0-5-design-acceptance",
+  "baselineSha": "f965c1f2139c9298eb11455a009d955a4b49897d",
+  "startHeadSha": "e421a2ad141c1a958405d62b5aafd699b89f560a",
+  "verdict": "READY_FOR_TECH_LEAD_REVIEW",
+  "learningRuntimeAuthorized": false,
+  "candidateDefault": "OFF",
+  "mergeAuthorization": "HOLD",
+  "productionRelease": "DISABLED",
+  "allGatesRemainHold": true,
+  "workPackages": [
+    {
+      "id": "WP0",
+      "title": "Preflight, provenance and artifact archive ledger",
+      "status": "READY_FOR_REVIEW",
+      "blockerType": "BLOCKED_ENVIRONMENT",
+      "artifacts": [
+        "docs/sprint/TASK_09_S05_EVIDENCE_PROVENANCE.md",
+        "docs/sprint/TASK_09_S05_ARTIFACT_MANIFEST.json"
+      ],
+      "summary": "Ancestry/clean tree verified; 22 local R5 files SHA-256 verified read-only; CI runs 48247783427, 48248997812, 48257228352, 48258505250 linked; local GitHub artifact ZIP download blocked on missing gh/GITHUB_TOKEN."
+    },
+    {
+      "id": "WP1",
+      "title": "R505-07 consolidated evaluator hardening and mutation tests",
+      "status": "PASS",
+      "blockerType": null,
+      "artifacts": [
+        "scripts/r505_consolidated/evaluate_consolidated.py",
+        "scripts/r505_consolidated/test_evaluate_consolidated.py",
+        "docs/sprint/TASK_09_S05_R505_EVALUATOR_REVIEW.md"
+      ],
+      "summary": "Hardened evaluator to v2 with independent raw sample/cgroup/OOM recomputation and anti-forgery detection; fixed missing-group KeyError; 11/11 mutation tests + Ruff PASS. Workflow file untouched per scope; Tech Lead workflow_dispatch needed for live CI run on Sprint 0.5 branch."
+    },
+    {
+      "id": "WP2",
+      "title": "R5.06 Operator acceptance matrix and consolidated local session runbook",
+      "status": "READY_FOR_REVIEW",
+      "blockerType": "BLOCKED_ENVIRONMENT",
+      "artifacts": [
+        "docs/sprint/TASK_09_S05_OPERATOR_ACCEPTANCE_MATRIX.md"
+      ],
+      "summary": "Reconciled R5.01-R5.06 with strict real vs synthetic, inventory vs rights, draft vs published, local vs prod boundaries; prepared prechecked cleanup-safe commands for PG CPU, isolated JVM VmHWM, PG recovery peak, max SQL, disposable PG/media restore, Windows NTFS junction, and acceptance.ps1."
+    },
+    {
+      "id": "WP3",
+      "title": "Eight BE-DESIGN candidate review dossiers",
+      "status": "READY_FOR_REVIEW",
+      "blockerType": "BLOCKED_REVIEW",
+      "artifacts": [
+        "docs/sprint/TASK_09_S05_BE_DESIGN_REVIEW_PACKAGE.md"
+      ],
+      "summary": "Completed review dossiers for 09S.01, 09E.01, 09G.01, 09K.01, 09M.01, 09R.01, 09S.02, 09R.05 with exact V10 inspection and fresh synthetic golden fixture host verification; zero tasks promoted to APPROVED or READY_TO_CODE."
+    },
+    {
+      "id": "WP4",
+      "title": "QA09-01..12 disposition and closure criteria matrix",
+      "status": "READY_FOR_REVIEW",
+      "blockerType": "BLOCKED_REVIEW",
+      "artifacts": [
+        "docs/sprint/TASK_09_S05_QA09_DISPOSITION_MATRIX.md",
+        "docs/sprint/TASK_09_S05_QA09_DISPOSITION_MATRIX.json"
+      ],
+      "summary": "12/12 findings reconciled (5 RESEARCH_PASS, 7 PARTIAL, 0 CLOSED) with explicit closure criteria and required independent reviewers."
+    },
+    {
+      "id": "WP5",
+      "title": "Gate phase mapping and Sprint 1 DoR proposal",
+      "status": "READY_FOR_REVIEW",
+      "blockerType": "BLOCKED_POLICY",
+      "artifacts": [
+        "docs/sprint/TASK_09_S05_GATE_PHASE_MAPPING_PROPOSAL.md",
+        "docs/sprint/TASK_09_S05_DOR_MATRIX.json"
+      ],
+      "summary": "PROPOSED_NOT_APPROVED 5-phase classification separating entry vs release evidence without relaxing any gate; 5 Sprint 1 tasks (09E.02, 09K.02, 09M.02, 09F.01, 09H.01) mapped with 86-task DAG verified acyclic."
+    },
+    {
+      "id": "WP6",
+      "title": "Final Sprint 0.5 handoff and automated register verification",
+      "status": "READY_FOR_TECH_LEAD_REVIEW",
+      "blockerType": null,
+      "artifacts": [
+        "docs/sprint/TASK_09_SPRINT_0_5_FINAL_HANDOFF.md",
+        "docs/sprint/TASK_09_SPRINT_0_5_EVIDENCE_MATRIX.json",
+        "scripts/r505_consolidated/test_s0_matrices.py"
+      ],
+      "summary": "Consolidated handoff, machine-readable evidence matrix, and automated invariant tests verifying all Sprint 0/0.5 registers and HOLD gate preservation."
+    }
+  ],
+  "beDesignTasks": [
+    {"id": "09S.01", "status": "READY_FOR_REVIEW", "blocker": "BLOCKED_REVIEW"},
+    {"id": "09E.01", "status": "READY_FOR_REVIEW", "blocker": "BLOCKED_REVIEW"},
+    {"id": "09G.01", "status": "READY_FOR_REVIEW", "blocker": "BLOCKED_REVIEW"},
+    {"id": "09K.01", "status": "READY_FOR_REVIEW", "blocker": "BLOCKED_REVIEW"},
+    {"id": "09M.01", "status": "READY_FOR_REVIEW", "blocker": "BLOCKED_REVIEW"},
+    {"id": "09R.01", "status": "READY_FOR_REVIEW", "blocker": "BLOCKED_REVIEW"},
+    {"id": "09S.02", "status": "READY_FOR_REVIEW", "blocker": "BLOCKED_REVIEW"},
+    {"id": "09R.05", "status": "BLOCKED_REVIEW", "blocker": "BLOCKED_ENVIRONMENT"}
+  ],
+  "sprint1Tasks": [
+    {"id": "09E.02", "status": "BLOCKED_POLICY"},
+    {"id": "09K.02", "status": "BLOCKED_DEPENDENCY"},
+    {"id": "09M.02", "status": "BLOCKED_DEPENDENCY"},
+    {"id": "09F.01", "status": "BLOCKED_POLICY"},
+    {"id": "09H.01", "status": "BLOCKED_POLICY"}
+  ],
+  "automatedChecksExecutedLocally": {
+    "ruffConsolidated": "PASS (3 files)",
+    "r505ConsolidatedUnitAndMutationTests": "15/15 PASS (11 mutation/adversarial + 4 register/DAG invariants)",
+    "r505TestsJdk21": "12/12 PASS",
+    "r505FaultTests": "7/7 PASS",
+    "r505ResourcesTests": "9/9 PASS",
+    "r4Tests": "27/27 PASS",
+    "acceptanceRunnerTests": "5/5 PASS",
+    "offlineVerifierTests": "4/4 PASS",
+    "javaMvpBenchmarkPlanTest": "6/6 PASS",
+    "syntheticDesignFixtureHostProbes": {
+      "finalFreezeVerifyPy": "PACKET_INTEGRITY_PASS",
+      "cf03VerifyMjs": "PASS (raw=15, closure=23, pinyin=30, inventory=407)",
+      "cf05VerifyMjs": "PASS_RESEARCH (101/101)",
+      "r2TrustVerifyMjs": "PASS (30/30)",
+      "cf07TestsPy": "4/4 PASS",
+      "cf07FramingMjs": "PASS (5/5)",
+      "r1BindingsVerifyMjs": "PASS (27/27, 6 digest vectors)",
+      "r3BackupVerifyMjs": "PASS (19/19)",
+      "r3RestoreProbePy": "PASS (3/3, 1000 events)",
+      "r3FallbackProbePy": "PASS (20 workers, 2 admitted, 18 busy)",
+      "checkCandidateMjs": "PASS (29/29)",
+      "resourceSpikePy": "PASS (504/10k/50k)",
+      "fsrsReferenceModelMjs": "PASS (independent numerical vectors)"
+    }
+  }
+}
