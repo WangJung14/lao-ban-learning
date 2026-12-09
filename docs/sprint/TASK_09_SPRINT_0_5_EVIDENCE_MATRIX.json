@@ -1,16 +1,44 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedAt": "2026-12-09",
-  "sprint": "Sprint 0.5 (DEC-WF-04)",
+  "sprint": "Sprint 0.5 / Sprint 0.5R (DEC-WF-04)",
   "branch": "agent/sprint-0-5-design-acceptance",
   "baselineSha": "f965c1f2139c9298eb11455a009d955a4b49897d",
   "startHeadSha": "e421a2ad141c1a958405d62b5aafd699b89f560a",
+  "reviewedBaselineSha": "42adc2e2cc1da910ed808150364d7179fcdd47d8",
+  "exactHeadCiStatus": "NOT_RUN_PENDING_TECH_LEAD_WORKFLOW_DISPATCH",
   "verdict": "READY_FOR_TECH_LEAD_REVIEW",
   "learningRuntimeAuthorized": false,
   "candidateDefault": "OFF",
   "mergeAuthorization": "HOLD",
   "productionRelease": "DISABLED",
   "allGatesRemainHold": true,
+  "remediatedFindings": [
+    {
+      "id": "S05-TL-01",
+      "severity": "HIGH",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Raw 60/60 paired evidence made mandatory for gating PASS; --raw-root required in CLI; summary-only helper calls fail closed as non-gating HOLD; regression tests added for omitted --raw-root and 59/60 partial raw evidence."
+    },
+    {
+      "id": "S05-TL-02",
+      "severity": "HIGH",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Removed placeholder comments from WP2 runbook; marked Step B (OP-06) explicitly BLOCKED/NOT_READY pending TL-approved harness instrumentation; implemented executable safety-checked Step C PG17 restore timing + 32-table count verification + verify_disposable_media_negatives.py invoking actual batch_runner.py verifier against 1-byte tamper, missing file, and Windows NTFS junction."
+    },
+    {
+      "id": "S05-TL-03",
+      "severity": "MEDIUM",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Hardened validation, summarization, failing-cell collection, attempt counting, and Markdown rendering against null/non-dict groups, missing group fields, missing/malformed pg/es sections, and missing resource display fields; mutation tests confirm structured HOLD and clean Markdown with non-zero CLI exit."
+    },
+    {
+      "id": "S05-TL-04",
+      "severity": "LOW",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Reconciled synthetic host verification probe count to 13 with identical probe lists across TASK_09_S05_BE_DESIGN_REVIEW_PACKAGE.md, TASK_09_SPRINT_0_5_FINAL_HANDOFF.md, and TASK_09_SPRINT_0_5_EVIDENCE_MATRIX.json, enforced by test_s0_matrices.py."
+    }
+  ],
   "workPackages": [
     {
       "id": "WP0",
@@ -26,14 +54,14 @@
     {
       "id": "WP1",
       "title": "R505-07 consolidated evaluator hardening and mutation tests",
-      "status": "PASS",
+      "status": "READY_FOR_REVIEW",
       "blockerType": null,
       "artifacts": [
         "scripts/r505_consolidated/evaluate_consolidated.py",
         "scripts/r505_consolidated/test_evaluate_consolidated.py",
         "docs/sprint/TASK_09_S05_R505_EVALUATOR_REVIEW.md"
       ],
-      "summary": "Hardened evaluator to v2 with independent raw sample/cgroup/OOM recomputation and anti-forgery detection; fixed missing-group KeyError; 11/11 mutation tests + Ruff PASS. Workflow file untouched per scope; Tech Lead workflow_dispatch needed for live CI run on Sprint 0.5 branch."
+      "summary": "Hardened evaluator to v2 with mandatory 60/60 raw verification for gating PASS (S05-TL-01), independent raw sample/cgroup/OOM recomputation, defensive summarization/rendering for malformed nested inputs (S05-TL-03), and 17/17 unit+mutation+regression tests + Ruff PASS. Workflow file untouched per scope; Tech Lead workflow_dispatch needed for exact-head CI."
     },
     {
       "id": "WP2",
@@ -41,9 +69,11 @@
       "status": "READY_FOR_REVIEW",
       "blockerType": "BLOCKED_ENVIRONMENT",
       "artifacts": [
-        "docs/sprint/TASK_09_S05_OPERATOR_ACCEPTANCE_MATRIX.md"
+        "docs/sprint/TASK_09_S05_OPERATOR_ACCEPTANCE_MATRIX.md",
+        "scripts/r505_consolidated/verify_disposable_media_negatives.py",
+        "scripts/r505_consolidated/test_disposable_media_negatives.py"
       ],
-      "summary": "Reconciled R5.01-R5.06 with strict real vs synthetic, inventory vs rights, draft vs published, local vs prod boundaries; prepared prechecked cleanup-safe commands for PG CPU, isolated JVM VmHWM, PG recovery peak, max SQL, disposable PG/media restore, Windows NTFS junction, and acceptance.ps1."
+      "summary": "Reconciled R5.01-R5.06 with strict domain boundaries; explicitly marked Step B (OP-06) BLOCKED/NOT_READY pending TL-approved harness instrumentation; implemented executable safety-checked Step C PG17 restore timing (docker run + pg_isready + docker cp + pg_restore + 32-table count parity) and verify_disposable_media_negatives.py invoking actual batch_runner.py verifier (S05-TL-02)."
     },
     {
       "id": "WP3",
@@ -107,15 +137,17 @@
     {"id": "09F.01", "status": "BLOCKED_POLICY"},
     {"id": "09H.01", "status": "BLOCKED_POLICY"}
   ],
+  "syntheticDesignFixtureHostProbesCount": 13,
   "automatedChecksExecutedLocally": {
-    "ruffConsolidated": "PASS (3 files)",
-    "r505ConsolidatedUnitAndMutationTests": "15/15 PASS (11 mutation/adversarial + 4 register/DAG invariants)",
+    "ruffConsolidated": "PASS (5 files)",
+    "r505ConsolidatedUnitAndMutationTests": "23/23 PASS (17 evaluator mutation/regression + 2 disposable media/junction verifier + 4 register/DAG invariants)",
     "r505TestsJdk21": "12/12 PASS",
     "r505FaultTests": "7/7 PASS",
     "r505ResourcesTests": "9/9 PASS",
     "r4Tests": "27/27 PASS",
     "acceptanceRunnerTests": "5/5 PASS",
     "offlineVerifierTests": "4/4 PASS",
+    "totalPythonAutomatedTests": 87,
     "javaMvpBenchmarkPlanTest": "6/6 PASS",
     "syntheticDesignFixtureHostProbes": {
       "finalFreezeVerifyPy": "PACKET_INTEGRITY_PASS",

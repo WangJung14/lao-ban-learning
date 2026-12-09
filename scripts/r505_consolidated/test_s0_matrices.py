@@ -16,6 +16,8 @@ S05_MANIFEST_PATH = SPRINT_DIR / "TASK_09_S05_ARTIFACT_MANIFEST.json"
 S05_QA09_PATH = SPRINT_DIR / "TASK_09_S05_QA09_DISPOSITION_MATRIX.json"
 S05_DOR_PATH = SPRINT_DIR / "TASK_09_S05_DOR_MATRIX.json"
 S05_HANDOFF_MATRIX_PATH = SPRINT_DIR / "TASK_09_SPRINT_0_5_EVIDENCE_MATRIX.json"
+S05_BE_DESIGN_DOC_PATH = SPRINT_DIR / "TASK_09_S05_BE_DESIGN_REVIEW_PACKAGE.md"
+S05_FINAL_HANDOFF_DOC_PATH = SPRINT_DIR / "TASK_09_SPRINT_0_5_FINAL_HANDOFF.md"
 
 REQUIRED_MATRIX_FIELDS = {
     "gate",
@@ -140,6 +142,24 @@ class S0AndS05MatrixValidationTest(unittest.TestCase):
                 t["status"] in ("READY_FOR_REVIEW", "BLOCKED_REVIEW")
                 for t in handoff["beDesignTasks"]
             )
+        )
+        # S05-TL-04: synthetic host probe count must stay reconciled across all docs.
+        probes = handoff["automatedChecksExecutedLocally"][
+            "syntheticDesignFixtureHostProbes"
+        ]
+        self.assertEqual(handoff["syntheticDesignFixtureHostProbesCount"], 13)
+        self.assertEqual(len(probes), 13)
+        self.assertIn("(13 Probes)", S05_BE_DESIGN_DOC_PATH.read_text(encoding="utf-8"))
+        self.assertIn(
+            "(13 Probes)", S05_FINAL_HANDOFF_DOC_PATH.read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            [f["id"] for f in handoff["remediatedFindings"]],
+            ["S05-TL-01", "S05-TL-02", "S05-TL-03", "S05-TL-04"],
+        )
+        self.assertEqual(
+            handoff["exactHeadCiStatus"],
+            "NOT_RUN_PENDING_TECH_LEAD_WORKFLOW_DISPATCH",
         )
 
     def test_backlog_86_tasks_dependency_dag_is_acyclic(self) -> None:

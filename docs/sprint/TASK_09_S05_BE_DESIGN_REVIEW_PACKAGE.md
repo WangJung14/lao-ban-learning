@@ -192,3 +192,27 @@ Date: 2026-12-09 | **Branch:** `agent/sprint-0-5-design-acceptance` | **Overall 
 - **Evidence**: Fresh exact-head host runs: `node docs/spikes/09R.05/cf05/verify.mjs` **`PASS_RESEARCH` (`101/101` checks)**; `node docs/spikes/09R.05/r2/verify.mjs` **`PASS` (`30/30` checks)**. Zero mobile/native code added to BE09.
 - **Reviewers**: Security Reviewer + Tech Lead + PO.
 - **Status**: **`BLOCKED_REVIEW`** (Host threat model & crypto vectors `READY_FOR_REVIEW`; native device matrix `NOT_RUN` / `BLOCKED_ENVIRONMENT`).
+
+---
+
+## 9. Reconciled Synthetic Host Verification Probe Inventory (13 Probes)
+
+All **13** synthetic golden-fixture host probes executed locally in Sprint 0.5 (reconciled 1-to-1 with `TASK_09_SPRINT_0_5_FINAL_HANDOFF.md` and `TASK_09_SPRINT_0_5_EVIDENCE_MATRIX.json`; synthetic host research only — never substitutes for live DB, native Android/iOS, or real HSK1 rights clearance):
+
+| # | Probe Command | Related BE-DESIGN Task(s) | Observed Result |
+|---:|---|---|---|
+| 1 | `python docs/spikes/09S.02/final-freeze/verify.py` | `09S.02` | `PACKET_INTEGRITY_PASS` (`19` ops, `80` schemas) |
+| 2 | `node docs/spikes/09S.02/cf03/verify.mjs` | `09E.01`, `09G.01`, `09K.01` | `PASS` (`raw=15`, `closure=23`, `pinyin=30`, `inventory=407`) |
+| 3 | `node docs/spikes/09R.05/cf05/verify.mjs` | `09R.05` | `PASS_RESEARCH` (`101/101`) |
+| 4 | `node docs/spikes/09R.05/r2/verify.mjs` | `09R.05` | `PASS` (`30/30`) |
+| 5 | `python -m unittest discover -s docs/spikes/09R.01/cf07 -p 'test_*.py' -v` | `09R.01` | `4/4 PASS` |
+| 6 | `node docs/spikes/09R.01/cf07/test_framing.mjs` | `09R.01` | `PASS` (`5/5`) |
+| 7 | `node docs/spikes/09S.02/r1/verify.mjs <tmp>/r1` | `09S.02`, `09R.01` | `PASS` (`27/27`, `6` digest vectors) |
+| 8 | `node docs/spikes/09R.01/r3/verify.mjs <tmp>/r3-backup.bin` | `09R.01` | `PASS` (`19/19`, `1,000` events) |
+| 9 | `python docs/spikes/09R.01/r3/restore_probe.py <tmp>/r3-backup.bin` | `09R.01` | `PASS` (`3/3`, `1,000` events) |
+| 10 | `python docs/spikes/09R.01/r3/fallback_probe.py` | `09R.01`, `09S.01` | `PASS` (`20` workers, `2` admitted, `18` busy) |
+| 11 | `node docs/spikes/09S.02/check-candidate.mjs` | `09E.01`, `09K.01`, `09S.02` | `PASS` (`29/29`) |
+| 12 | `python docs/spikes/09R.01/resource_spike.py` | `09R.01` | `PASS` (`504/10k/50k`) |
+| 13 | `node docs/spikes/09M.01/reference-model.mjs` | `09M.01` | `PASS` (independent FSRS-6 numerical vectors) |
+
+*Excluded from the 13 executed probes*: `docs/spikes/09S.02/d1-final/verify.py` (skipped locally due to missing `openapi_spec_validator`; historical CI validated 19 ops / 80 schemas / 29 negatives on `72e0a3e`) and `docs/spikes/09S.01/d1-fence/writer_inventory.py` (intentionally fails closed when HEAD != PR #15 pin `5f6b862`).
