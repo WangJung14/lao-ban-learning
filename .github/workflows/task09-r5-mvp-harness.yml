@@ -39,8 +39,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Independent evidence evaluator tests
-        run: python -m unittest discover -s scripts/r505 -p 'test_*.py' -v
+      - name: Independent evidence evaluator and transport regression tests
+        run: |
+          set -euo pipefail
+          git show 6d8202acbd3448adc904bb196f04b00f89d71f9b:scripts/r505/diagnostic_proxy.py > "$RUNNER_TEMP/r505-legacy-proxy.py"
+          R505_LEGACY_PROXY="$RUNNER_TEMP/r505-legacy-proxy.py" python -m unittest discover -s scripts/r505 -p 'test_*.py' -v 2>&1 | tee r505-transport-tests.log
       - name: Check Java formatting
         if: always()
         env:
@@ -50,10 +53,13 @@ jobs:
         if: always()
         with:
           name: r505-plan-tests
-          path: backend/target/surefire-reports/TEST-*.xml
+          path: |
+            backend/target/surefire-reports/TEST-*.xml
+            r505-transport-tests.log
           if-no-files-found: warn
           retention-days: 14
   paired:
+    needs: plan-tests
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -107,7 +113,7 @@ jobs:
             echo $! > "$RUNNER_TEMP/r505-proxy.pid"
             proxy_ready=false
             for i in $(seq 1 30); do
-              if curl --silent --max-time 1 http://127.0.0.1:19211/ >/dev/null; then proxy_ready=true; break; fi
+              if curl --fail --silent --max-time 1 http://127.0.0.1:19211/healthz >/dev/null; then proxy_ready=true; break; fi
               sleep 1
             done
             test "$proxy_ready" = true
@@ -200,7 +206,7 @@ jobs:
             echo $! > "$RUNNER_TEMP/r505-proxy.pid"
             proxy_ready=false
             for i in $(seq 1 30); do
-              if curl --silent --max-time 1 http://127.0.0.1:19211/ >/dev/null; then proxy_ready=true; break; fi
+              if curl --fail --silent --max-time 1 http://127.0.0.1:19211/healthz >/dev/null; then proxy_ready=true; break; fi
               sleep 1
             done
             test "$proxy_ready" = true
