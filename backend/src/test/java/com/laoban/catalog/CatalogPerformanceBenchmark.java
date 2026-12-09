@@ -1498,8 +1498,11 @@ ORDER BY total_exec_time DESC LIMIT 10
         report.put("releaseId", release);
         report.put("poolSize", pool.getMaximumPoolSize());
         report.put("schedule", schedule);
-        report.put("coldDefinition", "cold-intent; unique raw request keys, not proven cache misses");
-        report.put("pacing", "one synchronous wave per second; late starts recorded, no dropped attempts");
+        report.put(
+                "coldDefinition", "cold-intent; unique raw request keys, not proven cache misses");
+        report.put(
+                "pacing",
+                "one synchronous wave per second; late starts recorded, no dropped attempts");
         report.put("completed", false);
         report.put("fullAcceptance", false);
         Path output = Path.of("target", "r505", "cell.json");
@@ -1519,7 +1522,9 @@ ORDER BY total_exec_time DESC LIMIT 10
             var cluster = esRequest(client, "GET", "/");
             assertThat(cluster.path("cluster_name").asText()).isEqualTo("laoban-r0710-spike");
             assertThat(cluster.path("version").path("number").asText()).isEqualTo("8.19.26");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM visible_catalog_levels", Long.class))
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT count(*) FROM visible_catalog_levels", Long.class))
                     .isEqualTo(1L);
             assertThat(fixture.word()).isEqualTo(MvpBenchmarkPlan.seedId("word", 1));
             assertThat(fixture.character()).isEqualTo(MvpBenchmarkPlan.seedId("char", 1));
@@ -1535,7 +1540,8 @@ ORDER BY total_exec_time DESC LIMIT 10
             for (var wave : schedule) {
                 for (var q : wave) {
                     if (!q.group().equals("detail")) {
-                        rankings.computeIfAbsent(q.keyword(), k -> MvpBenchmarkPlan.rank(k, entities));
+                        rankings.computeIfAbsent(
+                                q.keyword(), k -> MvpBenchmarkPlan.rank(k, entities));
                     }
                 }
             }
@@ -1576,10 +1582,12 @@ ORDER BY total_exec_time DESC LIMIT 10
                             "");
             worker.poll();
             String index = mvpReadyIndex();
-            assertThat(jdbc.queryForObject(
-                            "SELECT document_count FROM dictionary_index_outbox WHERE release_id=?",
-                            Long.class,
-                            release))
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT document_count FROM dictionary_index_outbox WHERE"
+                                        + " release_id=?",
+                                    Long.class,
+                                    release))
                     .isEqualTo(804L);
             long esBefore = route("es_success");
             assertMvpSearch(client, fixture, warm, rankings.get("common"));
@@ -1592,7 +1600,8 @@ ORDER BY total_exec_time DESC LIMIT 10
                     assertMvpPending();
                     worker.poll();
                     assertThat(mvpReadyIndex()).isNotEqualTo(index);
-                    report.put("preMeasurementRecoveryMs",
+                    report.put(
+                            "preMeasurementRecoveryMs",
                             awaitMvpRecovery(client, fixture, warm, rankings.get("common")));
                 }
             } else if (scenario.equals("transport") || scenario.equals("slow")) {
@@ -1618,16 +1627,26 @@ ORDER BY total_exec_time DESC LIMIT 10
                     lateness.add(Math.max(0L, System.nanoTime() - due) / 1e6);
                     var ready = new CountDownLatch(clients);
                     var go = new CountDownLatch(1);
-                    var tasks = new ArrayList<java.util.concurrent.Future<MvpBenchmarkPlan.Sample>>();
+                    var tasks =
+                            new ArrayList<java.util.concurrent.Future<MvpBenchmarkPlan.Sample>>();
                     final int waveNumber = wave;
                     for (int slot = 0; slot < clients; slot++) {
                         final int position = slot;
                         var q = schedule.get(wave).get(slot);
-                        tasks.add(executor.submit(() -> {
-                            ready.countDown();
-                            go.await();
-                            return mvpSample(client, fixture, q, rankings, detailBodies, waveNumber, position);
-                        }));
+                        tasks.add(
+                                executor.submit(
+                                        () -> {
+                                            ready.countDown();
+                                            go.await();
+                                            return mvpSample(
+                                                    client,
+                                                    fixture,
+                                                    q,
+                                                    rankings,
+                                                    detailBodies,
+                                                    waveNumber,
+                                                    position);
+                                        }));
                     }
                     try {
                         assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
@@ -1650,7 +1669,9 @@ ORDER BY total_exec_time DESC LIMIT 10
             report.put("sqlExecutionMs", sqlExecutionMs());
             report.put("processCpuSeconds", (processCpu() - cpuBefore) / 1e9);
             report.put("jvmMaxHeapBytes", Runtime.getRuntime().maxMemory());
-            report.put("jvmHeapUsedAfterBytes", ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
+            report.put(
+                    "jvmHeapUsedAfterBytes",
+                    ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
             report.put("dbMemoryLimit", numericFile("/sys/fs/cgroup/memory.max"));
             report.put("dbMemoryPeakBytes", numericFile("/sys/fs/cgroup/memory.peak"));
             report.put("dbMemoryEvents", dbFile("/sys/fs/cgroup/memory.events"));
@@ -1663,18 +1684,34 @@ ORDER BY total_exec_time DESC LIMIT 10
             report.put("sqlPageCacheHits", sqlCacheCount("hit") - cacheBefore);
             var grouped = new LinkedHashMap<String, Map<String, Object>>();
             for (String group : MvpBenchmarkPlan.GROUPS) {
-                grouped.put(group, MvpBenchmarkPlan.metrics(
-                        samples.stream().filter(x -> x.group().equals(group)).toList(), group, fault));
+                grouped.put(
+                        group,
+                        MvpBenchmarkPlan.metrics(
+                                samples.stream().filter(x -> x.group().equals(group)).toList(),
+                                group,
+                                fault));
             }
-            grouped.put("cold", MvpBenchmarkPlan.metrics(
-                    samples.stream().filter(x -> MvpBenchmarkPlan.COLD.contains(x.group())).toList(),
-                    "cold", fault));
+            grouped.put(
+                    "cold",
+                    MvpBenchmarkPlan.metrics(
+                            samples.stream()
+                                    .filter(x -> MvpBenchmarkPlan.COLD.contains(x.group()))
+                                    .toList(),
+                            "cold",
+                            fault));
             report.put("groups", grouped);
-            long successfulSearches = samples.stream()
-                    .filter(x -> !x.group().equals("detail") && x.status() == 200 && x.failure() == null)
-                    .count();
-            boolean routeVerified = fault ? esSuccess == 0 && remoteFailures > 0
-                    : esSuccess == successfulSearches && esSuccess > 0;
+            long successfulSearches =
+                    samples.stream()
+                            .filter(
+                                    x ->
+                                            !x.group().equals("detail")
+                                                    && x.status() == 200
+                                                    && x.failure() == null)
+                            .count();
+            boolean routeVerified =
+                    fault
+                            ? esSuccess == 0 && remoteFailures > 0
+                            : esSuccess == successfulSearches && esSuccess > 0;
             report.put("routeVerified", routeVerified);
             assertThat(samples).hasSize(waves * clients);
             assertThat(sqlProbe.pendingCount()).isZero();
@@ -1687,15 +1724,19 @@ ORDER BY total_exec_time DESC LIMIT 10
                 setFault("healthy");
             }
             if (fault) {
-                report.put("recoveryProbeMs",
+                report.put(
+                        "recoveryProbeMs",
                         awaitMvpRecovery(client, fixture, warm, rankings.get("common")));
             }
             report.put("recoveryVerified", fault || scenario.equals("recovery"));
             boolean noUnexpected = samples.stream().noneMatch(x -> x.failure() != null);
             report.put("correctnessPassed", noUnexpected);
-            report.put("cellLatencyAvailabilityPassed",
-                    !smoke && elapsed >= 120 && grouped.values().stream()
-                            .allMatch(m -> Boolean.TRUE.equals(m.get("passed")))
+            report.put(
+                    "cellLatencyAvailabilityPassed",
+                    !smoke
+                            && elapsed >= 120
+                            && grouped.values().stream()
+                                    .allMatch(m -> Boolean.TRUE.equals(m.get("passed")))
                             && poolSnapshot(pool).timeouts() - poolBefore.timeouts() == 0);
             report.put("completed", true);
             // Threshold failures are retained as evidence, not mistaken for missing/broken harness.
@@ -1708,22 +1749,31 @@ ORDER BY total_exec_time DESC LIMIT 10
     }
 
     private String mvpReadyIndex() {
-        String index = jdbc.queryForObject(
-                "SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND state='READY'",
-                String.class, release);
+        String index =
+                jdbc.queryForObject(
+                        "SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND"
+                            + " state='READY'",
+                        String.class,
+                        release);
         assertThat(index).matches("laoban-dict-v1-" + release + "-[0-9a-f-]{36}");
         return index;
     }
 
     private void assertMvpPending() {
-        assertThat(jdbc.queryForObject(
-                        "SELECT state FROM dictionary_index_outbox WHERE release_id=?",
-                        String.class, release))
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT state FROM dictionary_index_outbox WHERE release_id=?",
+                                String.class,
+                                release))
                 .isEqualTo("PENDING");
     }
 
-    private long awaitMvpRecovery(HttpClient client, Fixture fixture, MvpBenchmarkPlan.Query q,
-            List<MvpBenchmarkPlan.Hit> expected) throws Exception {
+    private long awaitMvpRecovery(
+            HttpClient client,
+            Fixture fixture,
+            MvpBenchmarkPlan.Query q,
+            List<MvpBenchmarkPlan.Hit> expected)
+            throws Exception {
         long start = System.nanoTime();
         long deadline = start + TimeUnit.SECONDS.toNanos(45);
         while (System.nanoTime() < deadline) {
@@ -1735,21 +1785,26 @@ ORDER BY total_exec_time DESC LIMIT 10
         throw new IllegalStateException("No proven ES recovery within 45 seconds");
     }
 
-    private void assertMvpSearch(HttpClient client, Fixture fixture, MvpBenchmarkPlan.Query q,
-            List<MvpBenchmarkPlan.Hit> expected) throws Exception {
+    private void assertMvpSearch(
+            HttpClient client,
+            Fixture fixture,
+            MvpBenchmarkPlan.Query q,
+            List<MvpBenchmarkPlan.Hit> expected)
+            throws Exception {
         var response = send(client, q.path(release, fixture.word(), fixture.character()));
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(mvpMatches(json.readTree(response.body()), q, expected)).isTrue();
     }
 
-    private boolean mvpMatches(JsonNode body, MvpBenchmarkPlan.Query q,
-            List<MvpBenchmarkPlan.Hit> hits) {
+    private boolean mvpMatches(
+            JsonNode body, MvpBenchmarkPlan.Query q, List<MvpBenchmarkPlan.Hit> hits) {
         var page = MvpBenchmarkPlan.page(hits, q);
         if (body.path("totalElements").asLong(-1) != hits.size()
                 || body.path("totalPages").asLong(-1) != (hits.size() + q.size() - 1) / q.size()
                 || body.path("page").asInt(-1) != q.page()
                 || body.path("size").asInt(-1) != q.size()
-                || !body.path("items").isArray() || body.path("items").size() != page.size()) return false;
+                || !body.path("items").isArray()
+                || body.path("items").size() != page.size()) return false;
         for (int i = 0; i < page.size(); i++) {
             var expected = page.get(i);
             var e = expected.entity();
@@ -1761,25 +1816,35 @@ ORDER BY total_exec_time DESC LIMIT 10
                     || !actual.path("releaseVersion").asText().equals("benchmark-1")
                     || actual.path("revisionNo").asInt(-1) != 1
                     || !actual.path("hanzi").asText().equals(e.hanzi())
-                    || !actual.path("traditional").isNull() && !actual.path("traditional").isMissingNode()
+                    || !actual.path("traditional").isNull()
+                            && !actual.path("traditional").isMissingNode()
                     || !actual.path("meaningVi").asText().equals(e.meaning())
-                    || !actual.path("pinyin").isArray() || actual.path("pinyin").size() != 1
+                    || !actual.path("pinyin").isArray()
+                    || actual.path("pinyin").size() != 1
                     || !actual.path("pinyin").get(0).asText().equals(e.pinyin())
-                    || !actual.path("matchType").asText().equals(expected.match().type())) return false;
+                    || !actual.path("matchType").asText().equals(expected.match().type()))
+                return false;
         }
         return true;
     }
 
-    private MvpBenchmarkPlan.Sample mvpSample(HttpClient client, Fixture fixture,
-            MvpBenchmarkPlan.Query q, Map<String, List<MvpBenchmarkPlan.Hit>> rankings,
-            Map<String, JsonNode> details, int wave, int slot) throws InterruptedException {
+    private MvpBenchmarkPlan.Sample mvpSample(
+            HttpClient client,
+            Fixture fixture,
+            MvpBenchmarkPlan.Query q,
+            Map<String, List<MvpBenchmarkPlan.Hit>> rankings,
+            Map<String, JsonNode> details,
+            int wave,
+            int slot)
+            throws InterruptedException {
         long start = System.nanoTime();
         long nanos;
         int status = 0;
         long executions = -1, selects = -1;
         String failure = null;
         try {
-            var measured = sendMeasured(client, q.path(release, fixture.word(), fixture.character()));
+            var measured =
+                    sendMeasured(client, q.path(release, fixture.word(), fixture.character()));
             nanos = System.nanoTime() - start;
             var response = measured.response();
             status = response.statusCode();
@@ -1787,12 +1852,16 @@ ORDER BY total_exec_time DESC LIMIT 10
             selects = measured.sql().selectCalls();
             if (status == 200) {
                 var body = json.readTree(response.body());
-                boolean match = q.group().equals("detail")
-                        ? body.equals(details.get(q.detail()))
-                        : mvpMatches(body, q, rankings.get(q.keyword()));
+                boolean match =
+                        q.group().equals("detail")
+                                ? body.equals(details.get(q.detail()))
+                                : mvpMatches(body, q, rankings.get(q.keyword()));
                 if (!match) failure = "PARITY_MISMATCH";
-            } else if (status != 503 || !json.readTree(response.body()).path("code").asText()
-                    .equals("RELEASE_UNAVAILABLE")) {
+            } else if (status != 503
+                    || !json.readTree(response.body())
+                            .path("code")
+                            .asText()
+                            .equals("RELEASE_UNAVAILABLE")) {
                 failure = "UNEXPECTED_STATUS_OR_PROBLEM";
             }
         } catch (InterruptedException e) {
@@ -1802,7 +1871,8 @@ ORDER BY total_exec_time DESC LIMIT 10
             nanos = System.nanoTime() - start;
             failure = e.getClass().getSimpleName();
         }
-        return new MvpBenchmarkPlan.Sample(wave, slot, q.group(), status, nanos, failure, executions, selects);
+        return new MvpBenchmarkPlan.Sample(
+                wave, slot, q.group(), status, nanos, failure, executions, selects);
     }
 
     private void measurePaired(

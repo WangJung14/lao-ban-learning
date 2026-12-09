@@ -22,8 +22,10 @@ class MvpBenchmarkPlanTest {
             assertThat(schedule).isNotEqualTo(MvpBenchmarkPlan.schedule(clients, waves, 2));
             for (var wave : schedule) {
                 assertThat(wave).hasSize(clients);
-                assertThat(wave.stream().filter(q -> q.group().equals("warm")).count()).isEqualTo(1);
-                assertThat(wave.stream().filter(q -> q.group().equals("detail")).count()).isEqualTo(1);
+                assertThat(wave.stream().filter(q -> q.group().equals("warm")).count())
+                        .isEqualTo(1);
+                assertThat(wave.stream().filter(q -> q.group().equals("detail")).count())
+                        .isEqualTo(1);
             }
             var cold =
                     schedule.stream()
@@ -31,21 +33,29 @@ class MvpBenchmarkPlanTest {
                             .filter(q -> MvpBenchmarkPlan.COLD.contains(q.group()))
                             .toList();
             var counts =
-                    cold.stream().collect(Collectors.groupingBy(MvpBenchmarkPlan.Query::group, Collectors.counting()));
+                    cold.stream()
+                            .collect(
+                                    Collectors.groupingBy(
+                                            MvpBenchmarkPlan.Query::group, Collectors.counting()));
             int n = cold.size();
-            assertThat(counts).containsExactlyInAnyOrderEntriesOf(
-                    Map.of(
-                            "sequential", n * 30L / 100,
-                            "random", n * 20L / 100,
-                            "selective", n * 20L / 100,
-                            "missing", n * 15L / 100,
-                            "language", n * 15L / 100));
+            assertThat(counts)
+                    .containsExactlyInAnyOrderEntriesOf(
+                            Map.of(
+                                    "sequential", n * 30L / 100,
+                                    "random", n * 20L / 100,
+                                    "selective", n * 20L / 100,
+                                    "missing", n * 15L / 100,
+                                    "language", n * 15L / 100));
             assertThat(counts.values()).allMatch(count -> count >= 100);
-            var paths = cold.stream().map(q -> q.path(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3))).toList();
+            var paths =
+                    cold.stream()
+                            .map(q -> q.path(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3)))
+                            .toList();
             assertThat(paths).doesNotHaveDuplicates();
-            assertThat(paths).doesNotContain(
-                    new MvpBenchmarkPlan.Query("warm", "common", 0, 20, "")
-                            .path(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3)));
+            assertThat(paths)
+                    .doesNotContain(
+                            new MvpBenchmarkPlan.Query("warm", "common", 0, 20, "")
+                                    .path(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3)));
         }
     }
 
@@ -73,12 +83,19 @@ class MvpBenchmarkPlanTest {
         assertThat(broad.stream().map(h -> h.entity().id().toString()).toList()).isSorted();
         assertThat(MvpBenchmarkPlan.rank("needleunique", rows)).hasSize(1);
         assertThat(MvpBenchmarkPlan.rank("a", rows)).hasSize(804);
-        assertThat(MvpBenchmarkPlan.rank("ā", rows))
-                .isEqualTo(MvpBenchmarkPlan.rank("a1", rows));
+        assertThat(MvpBenchmarkPlan.rank("ā", rows)).isEqualTo(MvpBenchmarkPlan.rank("a1", rows));
         assertThat(MvpBenchmarkPlan.rank("r5absenttoken1", rows)).isEmpty();
         assertThat(MvpBenchmarkPlan.rank("cómmòn sample 504", rows)).hasSize(1);
-        assertThat(MvpBenchmarkPlan.page(broad, new MvpBenchmarkPlan.Query("sequential", "common", 25, 20, ""))).hasSize(3);
-        assertThat(MvpBenchmarkPlan.page(broad, new MvpBenchmarkPlan.Query("sequential", "common", 26, 20, ""))).isEmpty();
+        assertThat(
+                        MvpBenchmarkPlan.page(
+                                broad,
+                                new MvpBenchmarkPlan.Query("sequential", "common", 25, 20, "")))
+                .hasSize(3);
+        assertThat(
+                        MvpBenchmarkPlan.page(
+                                broad,
+                                new MvpBenchmarkPlan.Query("sequential", "common", 26, 20, "")))
+                .isEmpty();
     }
 
     @Test
@@ -88,12 +105,20 @@ class MvpBenchmarkPlanTest {
         assertThat(MvpBenchmarkPlan.metrics(ten, "warm", true).get("passed")).isEqualTo(false);
         assertThat(MvpBenchmarkPlan.metrics(ten, "missing", false).get("passed")).isEqualTo(false);
         var eleven = samples(100, 11, 100, null);
-        assertThat(MvpBenchmarkPlan.metrics(eleven, "missing", true).get("passed")).isEqualTo(false);
+        assertThat(MvpBenchmarkPlan.metrics(eleven, "missing", true).get("passed"))
+                .isEqualTo(false);
         var aggregate = new ArrayList<>(eleven);
         aggregate.addAll(samples(900, 0, 100, null));
         assertThat(MvpBenchmarkPlan.metrics(aggregate, "cold", true).get("passed")).isEqualTo(true);
-        assertThat(MvpBenchmarkPlan.metrics(samples(99, 0, 100, null), "detail", false).get("passed")).isEqualTo(false);
-        assertThat(MvpBenchmarkPlan.metrics(samples(100, 0, 100, "PARITY_MISMATCH"), "warm", false).get("passed")).isEqualTo(false);
+        assertThat(
+                        MvpBenchmarkPlan.metrics(samples(99, 0, 100, null), "detail", false)
+                                .get("passed"))
+                .isEqualTo(false);
+        assertThat(
+                        MvpBenchmarkPlan.metrics(
+                                        samples(100, 0, 100, "PARITY_MISMATCH"), "warm", false)
+                                .get("passed"))
+                .isEqualTo(false);
     }
 
     @Test
@@ -106,10 +131,13 @@ class MvpBenchmarkPlanTest {
         assertThat(result.get("passed")).isEqualTo(false);
     }
 
-    private static List<MvpBenchmarkPlan.Sample> samples(int n, int rejected, int ms, String error) {
+    private static List<MvpBenchmarkPlan.Sample> samples(
+            int n, int rejected, int ms, String error) {
         var result = new ArrayList<MvpBenchmarkPlan.Sample>();
         for (int i = 0; i < n; i++) {
-            result.add(new MvpBenchmarkPlan.Sample(i, 0, "test", i < rejected ? 503 : 200, ms * 1_000_000L, error, 1, 1));
+            result.add(
+                    new MvpBenchmarkPlan.Sample(
+                            i, 0, "test", i < rejected ? 503 : 200, ms * 1_000_000L, error, 1, 1));
         }
         return result;
     }

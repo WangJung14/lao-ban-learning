@@ -22,10 +22,26 @@ final class MvpBenchmarkPlan {
             List.of("sequential", "random", "selective", "missing", "language", "warm", "detail");
     private static final List<String> MIX =
             List.of(
-                    "sequential", "random", "selective", "missing", "language",
-                    "sequential", "random", "selective", "missing", "language",
-                    "sequential", "random", "selective", "missing", "language",
-                    "sequential", "random", "selective", "sequential", "sequential");
+                    "sequential",
+                    "random",
+                    "selective",
+                    "missing",
+                    "language",
+                    "sequential",
+                    "random",
+                    "selective",
+                    "missing",
+                    "language",
+                    "sequential",
+                    "random",
+                    "selective",
+                    "missing",
+                    "language",
+                    "sequential",
+                    "random",
+                    "selective",
+                    "sequential",
+                    "sequential");
 
     private MvpBenchmarkPlan() {}
 
@@ -58,7 +74,9 @@ final class MvpBenchmarkPlan {
         try {
             byte[] bytes =
                     java.security.MessageDigest.getInstance("MD5")
-                            .digest(("r07-" + type + "-" + number).getBytes(StandardCharsets.UTF_8));
+                            .digest(
+                                    ("r07-" + type + "-" + number)
+                                            .getBytes(StandardCharsets.UTF_8));
             var buffer = java.nio.ByteBuffer.wrap(bytes);
             return new UUID(buffer.getLong(), buffer.getLong());
         } catch (java.security.NoSuchAlgorithmException e) {
@@ -83,7 +101,8 @@ final class MvpBenchmarkPlan {
                             i == 1 ? "needleunique" : "common sample " + i));
         }
         for (int i = 1; i <= 300; i++) {
-            rows.add(new Entity("CHARACTER", seedId("char", i), han(i), "ā", "synthetic character"));
+            rows.add(
+                    new Entity("CHARACTER", seedId("char", i), han(i), "ā", "synthetic character"));
         }
         return List.copyOf(rows);
     }
@@ -158,8 +177,7 @@ final class MvpBenchmarkPlan {
                             }
                             case "selective" ->
                                     new Query(group, "common sample " + (100 + index), 0, 20, "");
-                            case "missing" ->
-                                    new Query(group, "r5absenttoken" + index, 0, 20, "");
+                            case "missing" -> new Query(group, "r5absenttoken" + index, 0, 20, "");
                             case "language" -> language(index);
                             default -> throw new IllegalStateException(group);
                         };
@@ -199,15 +217,13 @@ final class MvpBenchmarkPlan {
     }
 
     static Map<String, Object> metrics(List<Sample> rows, String group, boolean fault) {
-        var success =
-                rows.stream().filter(s -> s.status() == 200 && s.failure() == null).toList();
+        var success = rows.stream().filter(s -> s.status() == 200 && s.failure() == null).toList();
         long controlled =
                 rows.stream().filter(s -> s.status() == 503 && s.failure() == null).count();
         long unexpected = rows.size() - success.size() - controlled;
         boolean protectedGroup = group.equals("warm") || group.equals("detail");
         double rate = rows.isEmpty() ? 1.0 : (double) controlled / rows.size();
-        int budget =
-                group.equals("warm") ? 200 : group.equals("detail") ? 150 : fault ? 1000 : 500;
+        int budget = group.equals("warm") ? 200 : group.equals("detail") ? 150 : fault ? 1000 : 500;
         Double attemptP95 = p95(rows.stream().map(Sample::nanos).toList());
         Double successP95 = p95(success.stream().map(Sample::nanos).toList());
         var out = new LinkedHashMap<String, Object>();
@@ -219,7 +235,9 @@ final class MvpBenchmarkPlan {
         out.put("attemptP95Ms", attemptP95);
         out.put("successP95Ms", successP95);
         out.put("budgetMs", budget);
-        out.put("maxSqlExecutions", rows.stream().mapToLong(Sample::sqlExecutions).max().orElse(-1));
+        out.put(
+                "maxSqlExecutions",
+                rows.stream().mapToLong(Sample::sqlExecutions).max().orElse(-1));
         out.put("maxSqlSelects", rows.stream().mapToLong(Sample::sqlSelects).max().orElse(-1));
         out.put(
                 "passed",
