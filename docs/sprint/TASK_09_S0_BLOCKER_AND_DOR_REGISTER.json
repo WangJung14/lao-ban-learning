@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09",
+  "branch": "feature/task09-r5-mvp-harness",
+  "baselineSha": "3c82befcdc4560d3fec32b8569b83f8837c35190",
+  "status": "HOLD",
+  "independentReviewer": null,
+  "gateAmendmentStatus": "PROPOSED_NOT_APPROVED",
+  "learningRuntimeAuthorized": false,
+  "eligibleImplementationTasksCount": 0,
+  "totalBacklogTasks": 86,
+  "backlogSummary": {
+    "A0_designCandidatesNotAccepted": 8,
+    "S1_blocked": 5,
+    "S2_blocked": 3,
+    "S3_blocked": 4,
+    "S4_blocked": 2,
+    "S5_S6_mobileBlocked": 20,
+    "S7_adminOptionalM2ReleaseBlocked": 44
+  },
+  "gates": [
+    {
+      "id": "D0",
+      "status": "HOLD",
+      "category": "DESIGN_ENTRY",
+      "blocker": "14/14 PO product choices + CR09-01 approved, but technical/linguistic/security parameter sign-off (DEC09-02/03/07/08/09/11/12/13) and independent design acceptance remain open",
+      "approvers": ["PO", "Tech Lead", "Security", "Content Reviewer"]
+    },
+    {
+      "id": "D1",
+      "status": "HOLD",
+      "category": "DESIGN_ENTRY",
+      "blocker": "QA09-03..07 open: unified canonical validationReportDigest/validationDigest/rightsDigest formula, full cross-writer/FK/trigger lock graph, scoped duty policy decision, normalized item ledger sign-off, independent technical acceptance",
+      "approvers": ["Tech Lead", "Security", "Independent QA"]
+    },
+    {
+      "id": "G-INTEGRATION",
+      "status": "HOLD",
+      "category": "EXISTING_BASELINE_ENTRY",
+      "blocker": "QA09-08/09 open: unmerged draft stack (PR15/16/23/R5), exact-head combined CI, real HSK1 UAT, per-request max SQL, missing PG CPU/isolated JVM RSS/PG recovery peak, independent QA",
+      "approvers": ["Tech Lead", "Independent QA", "PO"]
+    },
+    {
+      "id": "G-CORE",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "Target/card/compatibility entry sign-off pending; real reviewed 504 targets/cards/rights/companion blocked on R5.02 rights and S1-S3 build",
+      "approvers": ["PO", "Content Reviewer", "Tech Lead", "Independent QA"]
+    },
+    {
+      "id": "G-QUIZ",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "QA09-10: independent linguistic review of 407 syllable inventory, 14 attached Erhua, 21 VI non-NFC, collision sets, and 4-kind rubric/learned-pool policy pending",
+      "approvers": ["Content Reviewer", "Tech Lead", "Independent QA"]
+    },
+    {
+      "id": "G-MEM",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "TL/QA acceptance of FSRS-6 ts-fsrs@5.4.2 detailed steps/rollback/v6 divergence policy pending; native durable SQLite proof requires mobile phase",
+      "approvers": ["Tech Lead", "Independent QA"]
+    },
+    {
+      "id": "G-STROKE",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "Stroke occurrence/matcher contract review pending; real 300 HANZI_WRITER_DATA assets rights_status=PENDING (ARPHICPL.TXT)",
+      "approvers": ["Tech Lead", "Content/Legal", "Independent QA"]
+    },
+    {
+      "id": "G-MEDIA",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "All 504 audio assets rights_status=PENDING (AUDIO_CMN/KOKORO_TTS/LINGUA_LIBRE/WIKIMEDIA_COMMONS); exact reading linkage review pending",
+      "approvers": ["Data Owner", "Legal/PO", "Tech Lead", "Independent QA"]
+    },
+    {
+      "id": "G-SECURITY",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "QA09-01/12: 3-day pilot cap at real issuer, 5m enrollment / 60s time TTL approval, key custody/rotation, native trust/clock/reboot tests, independent security audit",
+      "approvers": ["Security", "Tech Lead", "Independent QA"]
+    },
+    {
+      "id": "G-RECOVERY",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "QA09-11: full FSRS/event encrypted backup format & KDF/key UX review, operator PG/media restore duration & Windows junction test, native restore QA (NFR-015)",
+      "approvers": ["Security", "DevOps", "Tech Lead", "Independent QA"]
+    },
+    {
+      "id": "G-RESOURCE",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "QA09-02/09: actual real HSK1 combined Catalog+Companion 32 MiB measurement, missing PG CPU/isolated JVM RSS/PG recovery peak, low-end Android+iOS NFR benchmarks, production sizing",
+      "approvers": ["DevOps", "Performance QA", "Tech Lead", "PO"]
+    },
+    {
+      "id": "G-ASSESS",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "Conditional M2 held-out checkpoint rubric/disjointness/evidence contract pending",
+      "approvers": ["PO", "Content Reviewer", "Independent QA"]
+    },
+    {
+      "id": "G-SCOPE",
+      "status": "HOLD",
+      "category": "FEATURE_GATE",
+      "blocker": "Conditional M2/optional detailed backlog contracts and phase-entry approvals pending (CR09-01 phase allocation approved; detailed M1+/M2 contracts pending)",
+      "approvers": ["PO", "Tech Lead"]
+    }
+  ],
+  "qa09Findings": [
+    {"id": "QA09-01", "severity": "HIGH", "gate": "G-SECURITY", "status": "RESEARCH_PASS", "closed": false},
+    {"id": "QA09-02", "severity": "HIGH", "gate": "G-RESOURCE", "status": "RESEARCH_PASS", "closed": false},
+    {"id": "QA09-03", "severity": "MEDIUM", "gate": "D1", "status": "RESEARCH_PASS", "closed": false},
+    {"id": "QA09-04", "severity": "MEDIUM", "gate": "D1", "status": "RESEARCH_PASS", "closed": false},
+    {"id": "QA09-05", "severity": "MEDIUM", "gate": "D1", "status": "RESEARCH_PASS", "closed": false},
+    {"id": "QA09-06", "severity": "HIGH", "gate": "D1", "status": "PARTIAL", "closed": false},
+    {"id": "QA09-07", "severity": "HIGH", "gate": "D1", "status": "PARTIAL", "closed": false},
+    {"id": "QA09-08", "severity": "HIGH", "gate": "G-INTEGRATION", "status": "PARTIAL", "closed": false},
+    {"id": "QA09-09", "severity": "MEDIUM", "gate": "G-INTEGRATION", "status": "PARTIAL", "closed": false},
+    {"id": "QA09-10", "severity": "HIGH", "gate": "G-QUIZ", "status": "PARTIAL", "closed": false},
+    {"id": "QA09-11", "severity": "HIGH", "gate": "G-RECOVERY", "status": "PARTIAL", "closed": false},
+    {"id": "QA09-12", "severity": "HIGH", "gate": "G-SECURITY", "status": "PARTIAL", "closed": false}
+  ],
+  "sprint1DoR": [
+    {
+      "taskId": "09E.02",
+      "title": "Target persistence and validation",
+      "status": "BLOCKED",
+      "blockerTypes": ["BLOCKED_POLICY", "BLOCKED_DEPENDENCY"],
+      "dependencies": ["09S.02"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-CORE", "G-MEM"],
+      "trace": ["FR-061", "AC-061-01/02", "BAC-03", "NAC-006", "INV-01/05/19", "SDD-T01", "SDD-T03", "09E.02-AC01..03"]
+    },
+    {
+      "taskId": "09K.02",
+      "title": "Rubric and quiz-template persistence",
+      "status": "BLOCKED",
+      "blockerTypes": ["BLOCKED_POLICY", "BLOCKED_DEPENDENCY"],
+      "dependencies": ["09E.02"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-QUIZ"],
+      "trace": ["FR-049..052", "AC-049..052-01/02", "BAC-07", "INV-07/21", "SDD-T04", "09K.02-AC01..03"]
+    },
+    {
+      "taskId": "09M.02",
+      "title": "Card definitions and review-policy content contract",
+      "status": "BLOCKED",
+      "blockerTypes": ["BLOCKED_POLICY", "BLOCKED_DEPENDENCY"],
+      "dependencies": ["09E.02", "09K.02", "09M.01"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-MEM"],
+      "trace": ["FR-061", "FR-069", "AC-061/069-01/02", "BAC-12", "INV-11..13/19", "SDD-T03", "SDD-T06", "09M.02-AC01..03"]
+    },
+    {
+      "taskId": "09F.01",
+      "title": "Character occurrence and stroke eligibility contract",
+      "status": "BLOCKED",
+      "blockerTypes": ["BLOCKED_POLICY", "BLOCKED_DEPENDENCY", "BLOCKED_RIGHTS"],
+      "dependencies": ["09S.02"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-STROKE"],
+      "trace": ["FR-036", "FR-038", "FR-040", "FR-043", "BAC-05", "NAC-006", "NAC-007", "INV-06/08", "SDD-T05", "09F.01-AC01..03"]
+    },
+    {
+      "taskId": "09H.01",
+      "title": "Audio asset eligibility and reading linkage",
+      "status": "BLOCKED",
+      "blockerTypes": ["BLOCKED_POLICY", "BLOCKED_DEPENDENCY", "BLOCKED_RIGHTS"],
+      "dependencies": ["09S.02", "09G.01"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-MEDIA"],
+      "trace": ["FR-021", "FR-028", "FR-030", "FR-052", "BAC-04", "NAC-007", "NAC-016", "INV-05/24", "SDD-T05", "09H.01-AC01..03"]
+    }
+  ],
+  "proposedGatePhaseMapping": {
+    "status": "PROPOSED_NOT_APPROVED",
+    "note": "Separates implementation-entry design/baseline proof from runtime/release proof to remove circular dependencies without waiving any release requirement. Requires explicit Tech Lead, Security, Content, Independent QA, and PO sign-off before any S1 task starts.",
+    "splits": [
+      {"gate": "D0", "entry": "Technical parameter sign-off for DEC09-02/03/07/08/09/11/12/13", "release": "Full approved decision traceability to executed tests"},
+      {"gate": "D1", "entry": "Unified canonical digest spec, writer lock graph, duty policy, V2 OpenAPI sign-off", "release": "Persisted PG17 integration tests, registered HTTP negative contract suite, ArchUnit, 09T.01"},
+      {"gate": "G-INTEGRATION", "entry": "Reconciled branch exact-head CI, Control synthetic MVP verdict, single-session local baseline + missing resource diagnostics", "release": "Cleared real HSK1 publication UAT, real PG-vs-ES parity, real ZIP, R6 ops"},
+      {"gate": "G-CORE", "entry": "Approved target/card identity & compatibility policy + synthetic 504 fixture", "release": "Real reviewed 504 targets/cards, cleared rights, real Companion V2"},
+      {"gate": "G-QUIZ", "entry": "Approved 4-kind rubric, Pinyin normalization & distractor/learned-pool rules + golden fixtures", "release": "Independent linguistic review of 407 inventory, 14 Erhua, 21 NFC, collisions, real bundles"},
+      {"gate": "G-MEM", "entry": "Approved FSRS-6 ts-fsrs@5.4.2 config/steps/compatibility policy", "release": "Real Android+iOS durable SQLite crash/concurrency/clock/vector proof"},
+      {"gate": "G-STROKE", "entry": "Approved stroke schema & Unicode occurrence ordering + synthetic fixtures", "release": "Cleared ARPHICPL rights, real 300-char verify, native WebView trace QA"},
+      {"gate": "G-MEDIA", "entry": "Approved reading linkage & per-asset rights policy + synthetic fixtures", "release": "Cleared licenses for all 504 audio assets, native offline playback QA"},
+      {"gate": "G-SECURITY", "entry": "Approved threat model, 3-day pilot cap, enrollment/time TTLs, key separation", "release": "Production key custody/rotation, real Android/iOS trust/clock/reboot, security audit"},
+      {"gate": "G-RECOVERY", "entry": "Operator PG/media restore & junction test + mobile backup spec review before 09R.12", "release": "Actual Android/iOS encrypted backup/restore QA + NFR-015 sign-off"},
+      {"gate": "G-RESOURCE", "entry": "Approved 32 MiB local/test combined cap + Control synthetic screening verdict", "release": "Actual combined real HSK1 package bytes, low-end Android/iOS NFR benchmarks, production sizing"}
+    ]
+  }
+}
