@@ -301,6 +301,90 @@ class ResourceEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cache not exercised"):
             check()
 
+    def test_mixed_search_requires_raw_segments_pollution_and_rights(self):
+        self.sustained()
+        segments = {
+            "sequential": 720,
+            "random": 480,
+            "selective": 360,
+            "missing": 240,
+            "language": 120,
+        }
+        summaries = {}
+        rows = []
+        for segment, attempts in segments.items():
+            ok = attempts // 8
+            summaries[segment] = {
+                "attempted": attempts,
+                "ok": ok,
+                "busy": attempts - ok,
+                "p95AllMs": 100,
+            }
+            rows.extend(
+                {
+                    "segment": segment,
+                    "status": 200 if i < ok else 503,
+                    "sql": {"executions": 7},
+                }
+                for i in range(attempts)
+            )
+        rows.extend(
+            {"segment": "protected", "status": 200, "sql": {"executions": 7}}
+            for _ in range(480)
+        )
+        self.report.update(
+            windowExperiment=True,
+            pageWindowEnabled=False,
+            windowHits=0,
+            windowLoads=0,
+            rankingCalls=240,
+            windowBoundaryCases=9,
+            mixedSearchExperiment=True,
+            mixedSegments=summaries,
+            mixedSearchParity=480,
+            workloadEvictions=100,
+            workloadOversize=0,
+            requestSqlSamples=rows,
+            pollutionEvidence={
+                "distinctKeys": 80,
+                "evictions": 17,
+                "targetReloads": 1,
+            },
+            rightsEvidence={
+                "scoped404": 2,
+                "globalEmpty": 2,
+                "visibleReleases": 0,
+                "warmCacheHits": 1,
+            },
+        )
+
+        def check():
+            return verify(
+                self.report,
+                self.es,
+                "abc",
+                "standard",
+                5,
+                True,
+                capacity=True,
+                fault="transport",
+                page_window=False,
+                diverse=True,
+            )
+
+        self.assertTrue(check()["evidenceValid"])
+        self.report["rightsEvidence"]["globalEmpty"] = 1
+        with self.assertRaisesRegex(ValueError, "restricted release"):
+            check()
+        self.report["rightsEvidence"]["globalEmpty"] = 2
+        self.report["pollutionEvidence"]["targetReloads"] = 0
+        with self.assertRaisesRegex(ValueError, "pollution test"):
+            check()
+        self.report["pollutionEvidence"]["targetReloads"] = 1
+        self.report["requestSqlSamples"][0]["status"] = 503
+        with self.assertRaisesRegex(ValueError, "raw segment status"):
+            check()
+
 
 if __name__ == "__main__":
     unittest.main()
