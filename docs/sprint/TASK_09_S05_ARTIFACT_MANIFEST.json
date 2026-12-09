@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09",
+  "sprint": "Sprint 0.5 (DEC-WF-04)",
+  "workPackage": "WP0",
+  "branch": "agent/sprint-0-5-design-acceptance",
+  "baselineSha": "f965c1f2139c9298eb11455a009d955a4b49897d",
+  "wp0StartHead": "e421a2ad141c1a958405d62b5aafd699b89f560a",
+  "localQaCheckout": {
+    "path": "D:\\LaoBan-R5-QA",
+    "sha": "6fe66c0ec04123bcaac7150333556d2370b56348",
+    "verified": true
+  },
+  "githubActionsRuns": [
+    {
+      "runId": 48247783427,
+      "workflow": "Task 09 R5 MVP benchmark harness",
+      "sourceSha": "d23391839ed0618ef42db33aac54b65cdcacec60",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/WangJung14/lao-ban-learning/actions/runs/48247783427",
+      "retentionDaysDeclared": 14,
+      "artifacts": [
+        {
+          "artifactId": 16258765228,
+          "name": "r505-healthy-verdict",
+          "sizeBytes": null,
+          "sha256": null,
+          "expiresAt": null,
+          "ciVerified": true,
+          "localStatus": "NOT_VERIFIED_LOCAL_AUTH_REQUIRED",
+          "note": "Verified inside CI runs 48248997812, 48257228352, and 48258505250; local download requires authenticated gh/GITHUB_TOKEN and public API quota was exhausted at WP0 collection time"
+        },
+        {
+          "artifactId": 16259375418,
+          "name": "r505-fault-verdict",
+          "sizeBytes": null,
+          "sha256": null,
+          "expiresAt": null,
+          "ciVerified": true,
+          "localStatus": "NOT_VERIFIED_LOCAL_AUTH_REQUIRED",
+          "note": "Verified inside CI runs 48248997812, 48257228352, and 48258505250; local download requires authenticated gh/GITHUB_TOKEN"
+        },
+        {
+          "artifactId": null,
+          "name": "r505-{healthy-full,fault-missing,fault-transport,fault-slow,fault-recovery}-{5,10}-round-{1,2,3} (30 paired directories / 60 cells)",
+          "sizeBytes": null,
+          "sha256": null,
+          "expiresAt": null,
+          "ciVerified": true,
+          "localStatus": "NOT_VERIFIED_LOCAL_AUTH_REQUIRED",
+          "note": "Exact 30 non-expired paired artifacts verified inside CI runs 48248997812, 48257228352, and 48258505250; per-artifact IDs/digests/expiry require authenticated gh api query or reset unauthenticated API quota"
+        }
+      ]
+    },
+    {
+      "runId": 48248997812,
+      "workflow": "Task 09 R5 resource consumption evidence",
+      "sourceSha": "43354ed5261d50e4fc177149889213efe303617c",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "jobId": 148114498263,
+      "url": "https://github.com/WangJung14/lao-ban-learning/actions/runs/48248997812",
+      "retentionDaysDeclared": 14,
+      "artifacts": [
+        {
+          "artifactId": null,
+          "name": "r505-resource-verdict",
+          "sizeBytes": null,
+          "sha256": null,
+          "expiresAt": null,
+          "ciVerified": true,
+          "localStatus": "NOT_VERIFIED_LOCAL_AUTH_REQUIRED",
+          "note": "Verified inside CI runs 48257228352 and 48258505250; local download requires authenticated gh/GITHUB_TOKEN"
+        }
+      ]
+    },
+    {
+      "runId": 48257228352,
+      "workflow": "Task 09 R5 consolidated synthetic MVP verdict",
+      "sourceSha": "71f062ea4cf8ccca28a7dea316ba62cb71e4cbb4",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "jobIds": [148141845954, 148141914605],
+      "url": "https://github.com/WangJung14/lao-ban-learning/actions/runs/48257228352",
+      "retentionDaysDeclared": 14,
+      "artifacts": [
+        {
+          "artifactId": 16261243380,
+          "name": "r505-consolidated-verdict",
+          "sizeBytes": 18292,
+          "sha256": null,
+          "expiresAt": null,
+          "expired": false,
+          "ciVerified": true,
+          "localStatus": "NOT_VERIFIED_LOCAL_AUTH_REQUIRED",
+          "note": "Metadata observed via public API (18,292 B, expired=false); ZIP download requires authenticated gh/GITHUB_TOKEN"
+        }
+      ]
+    },
+    {
+      "runId": 48258505250,
+      "workflow": "Task 09 R5 consolidated synthetic MVP verdict",
+      "sourceSha": "f965c1f2139c9298eb11455a009d955a4b49897d",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "jobIds": [148146105901, 148146199179],
+      "url": "https://github.com/WangJung14/lao-ban-learning/actions/runs/48258505250",
+      "retentionDaysDeclared": 14,
+      "artifacts": [
+        {
+          "artifactId": 16262665740,
+          "name": "r505-consolidated-verdict",
+          "sizeBytes": 18292,
+          "sha256": null,
+          "expiresAt": null,
+          "expired": false,
+          "ciVerified": true,
+          "localStatus": "NOT_VERIFIED_LOCAL_AUTH_REQUIRED",
+          "note": "Exact baseline run artifact (18,292 B, expired=false); identical size to 16261243380; ZIP download requires authenticated gh/GITHUB_TOKEN"
+        }
+      ]
+    }
+  ],
+  "localEvidenceFiles": [
+    {"path": "D:\\LaoBan-Backups\\pre-v30-20261208-094141\\original-v20-fingerprint.txt", "sizeBytes": 3017, "sha256": "e6e25a71a7aa7bc12b7b681bd4ae9f0bb80d29c1ca58f423156c996f94ccbc68", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\pre-v30-20261208-094141\\restored-v20-fingerprint.txt", "sizeBytes": 3017, "sha256": "e6e25a71a7aa7bc12b7b681bd4ae9f0bb80d29c1ca58f423156c996f94ccbc68", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\pre-v30-20261208-094141\\media-verification.json", "sizeBytes": 5486, "sha256": "b334a300594fa19a84d6c4c451c21c58728c90c5efebbf2f2851a41171281ca6", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\before-migration.txt", "sizeBytes": 941, "sha256": "9e70ba1287c213ed134b26ab65a2e5ef4dc08f8bb21a850d69ff68bb4e947288", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\after-migration.txt", "sizeBytes": 941, "sha256": "9e70ba1287c213ed134b26ab65a2e5ef4dc08f8bb21a850d69ff68bb4e947288", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r501-backend-startup.log", "sizeBytes": 5653, "sha256": "f1e96f88289249c0f14cabc15af0bd658ad35b18465a9308bc9303eb05226e56", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r502-db-coverage.txt", "sizeBytes": 497, "sha256": "86de1e9213d1304fe9fc338e6ed3cefae1f69247842decb2231df104c76fc558", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r502-input-inventory.csv", "sizeBytes": 600, "sha256": "52850201d3c57810d93816196e6495a0603769f258809c1a70d7727caf26fc92", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r502-media-integrity.csv", "sizeBytes": 85610, "sha256": "c5fcabe6321cc3efe15593390168420e17e36eb7b85dc0c1e4d3be70be713563", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r502-semantic-integrity.txt", "sizeBytes": 167, "sha256": "a9bc598a6f70b2c66cc248e726794075a27c84a7e1175c6d52cb0cb6ddfcf8ab", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r502-api-20261209-112816\\verify-coverage.json", "sizeBytes": 315566, "sha256": "4ee47a683654b90092b16b5c0d74a3d07d023327f7c47f56c23ccdb031595c99", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r503-release-validation.json", "sizeBytes": 22610, "sha256": "de139e207bf3a55000709e6bf71aeffc40920950984fd2f401a3fdbd44bbed2c", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r503-rights-inventory.txt", "sizeBytes": 2055, "sha256": "ae5aa96d2196bc18e6f6760e70f80141e48b868a497b00f81af7b33b3e849858", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r503-public-isolation.json", "sizeBytes": 439939, "sha256": "f2dbca979edf019368f380978717411f64cadacd38a3bedd399bc151c8f2d693", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r503-public-isolation-v2.json", "sizeBytes": 439927, "sha256": "50a9d058d3d47f06776ccca4504677be95bd09a28674864d84e0c0a39ea07a82", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r503-public-isolation-unscoped.json", "sizeBytes": 387666, "sha256": "4f1b25e5e1131efe45a22e89c3076d0c356845562a149e0d01613dd083096a7f", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r503-search-consolidated.json", "sizeBytes": 165507, "sha256": "a88af199861a797e9a38c0a75faf811cba01e1430ce148fcae3c7507032b0a44", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r503-elasticsearch-integration.log", "sizeBytes": 27344, "sha256": "9abe868b2f2ebdcf294ea7ce99fb4fc604a611268a23ac4686f6ffb9168e3e92", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r504-offline-integration.log", "sizeBytes": 63748, "sha256": "93f806b276aba3ea8e736a1dd7744bc12e9e8b9151bfbeba8151bb59c0ea78f1", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r504-synthetic-package.zip", "sizeBytes": 3182, "sha256": "312bb5f8fc58d7a50d2c6be2baf035750a37bdb2a4fb896479dc9bf934197260", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r504-zip-verification.json", "sizeBytes": 452, "sha256": "c2f19cc145deed84cab1e115d98e0dff16db653954080d202b3ed1de3e47e148", "status": "VERIFIED_LOCAL_READ_ONLY"},
+    {"path": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\r504-real-media-size.txt", "sizeBytes": 474, "sha256": "7723e8a29e05ec55d75c5c5cd38752f8badbb61ab142edda7e0bb45d4a286643", "status": "VERIFIED_LOCAL_READ_ONLY"}
+  ]
+}
