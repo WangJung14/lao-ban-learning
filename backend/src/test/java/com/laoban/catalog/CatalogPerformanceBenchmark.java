@@ -1585,7 +1585,7 @@ ORDER BY total_exec_time DESC LIMIT 10
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT document_count FROM dictionary_index_outbox WHERE"
-                                        + " release_id=?",
+                                            + " release_id=?",
                                     Long.class,
                                     release))
                     .isEqualTo(804L);
@@ -1615,6 +1615,8 @@ ORDER BY total_exec_time DESC LIMIT 10
             var poolBefore = poolSnapshot(pool);
             long routeBefore = route("es_success");
             long remoteBefore = route("remote_or_integrity_failure");
+            long missingBefore = route("missing_index");
+            long notReadyBefore = route("not_ready");
             long circuitBefore = route("circuit_or_busy");
             double cacheBefore = sqlCacheCount("hit");
             long cpuBefore = processCpu();
@@ -1677,9 +1679,13 @@ ORDER BY total_exec_time DESC LIMIT 10
             report.put("dbMemoryEvents", dbFile("/sys/fs/cgroup/memory.events"));
             long esSuccess = route("es_success") - routeBefore;
             long remoteFailures = route("remote_or_integrity_failure") - remoteBefore;
+            long missingIndexes = route("missing_index") - missingBefore;
+            long notReady = route("not_ready") - notReadyBefore;
             long circuit = route("circuit_or_busy") - circuitBefore;
             report.put("esSuccesses", esSuccess);
             report.put("remoteFailures", remoteFailures);
+            report.put("missingIndexes", missingIndexes);
+            report.put("notReady", notReady);
             report.put("circuitOrBusy", circuit);
             report.put("sqlPageCacheHits", sqlCacheCount("hit") - cacheBefore);
             var grouped = new LinkedHashMap<String, Map<String, Object>>();
@@ -1709,10 +1715,26 @@ ORDER BY total_exec_time DESC LIMIT 10
                                                     && x.failure() == null)
                             .count();
             boolean routeVerified =
-                    fault
-                            ? esSuccess == 0 && remoteFailures > 0
-                            : esSuccess == successfulSearches && esSuccess > 0;
+                    MvpBenchmarkPlan.routeVerified(
+                            scenario,
+                            esSuccess,
+                            remoteFailures,
+                            missingIndexes,
+                            notReady,
+                            successfulSearches);
             report.put("routeVerified", routeVerified);
+            System.out.println(
+                    "R505_ROUTE "
+                            + json.writeValueAsString(
+                                    Map.of(
+                                            "scenario", scenario,
+                                            "policy", policy,
+                                            "esSuccesses", esSuccess,
+                                            "remoteFailures", remoteFailures,
+                                            "missingIndexes", missingIndexes,
+                                            "notReady", notReady,
+                                            "circuitOrBusy", circuit,
+                                            "verified", routeVerified)));
             assertThat(samples).hasSize(waves * clients);
             assertThat(sqlProbe.pendingCount()).isZero();
             assertThat(routeVerified).isTrue();
@@ -1730,7 +1752,12 @@ ORDER BY total_exec_time DESC LIMIT 10
             }
             report.put("recoveryVerified", fault || scenario.equals("recovery"));
             boolean noUnexpected = samples.stream().noneMatch(x -> x.failure() != null);
+            boolean requiredAvailable =
+                    samples.stream()
+                            .filter(x -> !fault || !MvpBenchmarkPlan.COLD.contains(x.group()))
+                            .allMatch(x -> x.status() == 200 && x.failure() == null);
             report.put("correctnessPassed", noUnexpected);
+            report.put("requiredAvailabilityPassed", requiredAvailable);
             report.put(
                     "cellLatencyAvailabilityPassed",
                     !smoke
@@ -1742,6 +1769,19 @@ ORDER BY total_exec_time DESC LIMIT 10
             // Threshold failures are retained as evidence, not mistaken for missing/broken harness.
             // Any corrupt response, timeout or unexpected status is a test failure even in smoke.
             assertThat(noUnexpected).isTrue();
+            if (smoke) assertThat(requiredAvailable).isTrue();
+            System.out.println(
+                    "R505_CELL "
+                            + json.writeValueAsString(
+                                    Map.of(
+                                            "scenario", scenario,
+                                            "policy", policy,
+                                            "mode", report.get("mode"),
+                                            "completedRequests", samples.size(),
+                                            "correctnessPassed", noUnexpected,
+                                            "requiredAvailabilityPassed", requiredAvailable,
+                                            "cellLatencyAvailabilityPassed",
+                                                    report.get("cellLatencyAvailabilityPassed"))));
         } finally {
             json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
             setFault("healthy");
@@ -1752,7 +1792,7 @@ ORDER BY total_exec_time DESC LIMIT 10
         String index =
                 jdbc.queryForObject(
                         "SELECT index_name FROM dictionary_index_outbox WHERE release_id=? AND"
-                            + " state='READY'",
+                                + " state='READY'",
                         String.class,
                         release);
         assertThat(index).matches("laoban-dict-v1-" + release + "-[0-9a-f-]{36}");

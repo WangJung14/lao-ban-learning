@@ -122,6 +122,17 @@ class MvpBenchmarkPlanTest {
     }
 
     @Test
+    void routeProofDistinguishesDefinitiveMissingIndexFromTransportFailure() {
+        assertThat(MvpBenchmarkPlan.routeVerified("missing", 0, 0, 1, 10, 20)).isTrue();
+        assertThat(MvpBenchmarkPlan.routeVerified("missing", 0, 2, 0, 10, 20)).isFalse();
+        assertThat(MvpBenchmarkPlan.routeVerified("missing", 0, 0, 1, 0, 20)).isFalse();
+        assertThat(MvpBenchmarkPlan.routeVerified("transport", 0, 2, 0, 0, 20)).isTrue();
+        assertThat(MvpBenchmarkPlan.routeVerified("slow", 0, 0, 1, 10, 20)).isFalse();
+        assertThat(MvpBenchmarkPlan.routeVerified("healthy", 19, 0, 0, 0, 20)).isFalse();
+        assertThat(MvpBenchmarkPlan.routeVerified("recovery", 20, 0, 0, 0, 20)).isTrue();
+    }
+
+    @Test
     void allAttemptAndSuccessfulP95AreIndependent() {
         var rows = new ArrayList<>(samples(90, 0, 100, null));
         rows.addAll(samples(10, 10, 1500, null));

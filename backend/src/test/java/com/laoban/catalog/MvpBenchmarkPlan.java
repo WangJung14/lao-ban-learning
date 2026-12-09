@@ -200,6 +200,21 @@ final class MvpBenchmarkPlan {
         };
     }
 
+    static boolean routeVerified(
+            String scenario,
+            long esSuccess,
+            long remoteFailures,
+            long missingIndexes,
+            long notReady,
+            long successfulSearches) {
+        return switch (scenario) {
+            case "missing" -> esSuccess == 0 && missingIndexes > 0 && notReady > 0;
+            case "transport", "slow" -> esSuccess == 0 && remoteFailures > 0 && missingIndexes == 0;
+            case "healthy", "recovery" -> esSuccess == successfulSearches && esSuccess > 0;
+            default -> false;
+        };
+    }
+
     record Sample(
             int wave,
             int slot,
