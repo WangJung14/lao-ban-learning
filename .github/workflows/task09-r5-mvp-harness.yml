@@ -1,0 +1,139 @@
+name: Task 09 R5 MVP benchmark harness
+on:
+  push:
+    branches: [feature/task09-r5-mvp-harness]
+    paths:
+      - 'backend/src/test/java/com/laoban/catalog/MvpBenchmarkPlan*.java'
+      - 'backend/src/test/java/com/laoban/catalog/CatalogPerformanceBenchmark.java'
+      - '.github/workflows/task09-r5-mvp-harness.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'SMOKE is harness verification only; FULL is synthetic MVP cells'
+        type: choice
+        options: [smoke, full]
+        default: smoke
+permissions:
+  contents: read
+concurrency:
+  group: r505-harness-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  plan-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Plan and oracle unit tests
+        working-directory: backend
+        run: mvn -B -Dtest=MvpBenchmarkPlanTest test
+      - name: Check Java formatting
+        if: always()
+        env:
+          FORMAT_BASE: 6fe66c0ec04123bcaac7150333556d2370b56348
+        run: bash scripts/check-java-format.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r505-plan-tests
+          path: backend/target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 14
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(inputs.mode == 'full' && '["healthy","missing","transport","slow","recovery"]' || '["healthy","missing"]') }}
+        clients: ${{ fromJSON(inputs.mode == 'full' && '[5,10]' || '[5]') }}
+        round: ${{ fromJSON(inputs.mode == 'full' && '[1,2,3]' || '[1]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Paired fresh process and containers
+        env:
+          R07_SOURCE_SHA: ${{ github.sha }}
+          SCENARIO: ${{ matrix.scenario }}
+          CLIENTS: ${{ matrix.clients }}
+          ROUND: ${{ matrix.round }}
+          MODE: ${{ inputs.mode || 'smoke' }}
+        run: |
+          set -euo pipefail
+          sudo sysctl -w vm.max_map_count=1048576
+          mkdir -p r505-evidence
+          cpuset=$(python -c 'import os; a=sorted(os.sched_getaffinity(0)); assert len(a)>=2; print(",".join(map(str,a[:2])))')
+          order="control candidate"
+          if [ "$ROUND" = 2 ]; then order="candidate control"; fi
+          smoke=true
+          if [ "$MODE" = full ]; then smoke=false; fi
+          failed=0
+          for policy in $order; do
+            evidence="$PWD/r505-evidence/$policy"
+            mkdir -p "$evidence" backend/target/r505
+            test ! -e backend/target/r505/cell.json
+            docker run --rm -d --name laoban-r0710 --memory=2g --memory-swap=2g --cpus=2 -p 127.0.0.1:19210:9200 -e discovery.type=single-node -e cluster.name=laoban-r0710-spike -e xpack.security.enabled=false -e "ES_JAVA_OPTS=-Xms1g -Xmx1g" docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+            ready=false
+            for i in $(seq 1 90); do
+              if curl --fail --silent --max-time 3 http://127.0.0.1:19210/_cluster/health >/dev/null; then ready=true; break; fi
+              sleep 2
+            done
+            test "$ready" = true
+            curl --fail --silent http://127.0.0.1:19210/ > "$evidence/es-identity.json"
+            echo healthy > "$RUNNER_TEMP/r505-fault-mode"
+            python -u scripts/r4/fault_proxy.py --mode-file "$RUNNER_TEMP/r505-fault-mode" > "$evidence/fault-proxy.log" 2>&1 &
+            echo $! > "$RUNNER_TEMP/r505-proxy.pid"
+            proxy_ready=false
+            for i in $(seq 1 30); do
+              if curl --silent --max-time 1 http://127.0.0.1:19211/ >/dev/null; then proxy_ready=true; break; fi
+              sleep 1
+            done
+            test "$proxy_ready" = true
+            enabled=false; limit=0; wait=0; waiters=0
+            if [ "$policy" = candidate ]; then enabled=true; limit=2; wait=500; waiters=16; fi
+            set +e
+            (cd backend && /usr/bin/time -v -o "$evidence/process-time.txt" taskset -c "$cpuset" mvn -B -Dtest=CatalogPerformanceBenchmark -DargLine="-Xmx768m -XX:ActiveProcessorCount=2" -Dr07.words=504 -Dr07.poolSize=5 -Dr0716.paired=true -Dr4.resources=true -Dr4.dbMemoryMiB=2048 -Dr4.dbCpus=2 -Dr4.faultFile="$RUNNER_TEMP/r505-fault-mode" -Dr4.coldLimit="$limit" -Dr4.waitMs="$wait" -Dr4.maxWaiters="$waiters" -Dr4.earlyAdmission="$enabled" -Dr4.pageWindow="$enabled" -Dr4.singleFlight="$enabled" -Dr5.mvp=true -Dr5.smoke="$smoke" -Dr5.scenario="$SCENARIO" -Dr5.policy="$policy" -Dr5.clients="$CLIENTS" -Dr5.round="$ROUND" test) 2>&1 | tee "$evidence/maven.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            echo "$status" > "$evidence/exit-code.txt"
+            for name in memory.max memory.peak memory.events cpu.max cpu.stat; do
+              docker exec laoban-r0710 cat "/sys/fs/cgroup/$name" > "$evidence/es-$name" || true
+            done
+            docker logs laoban-r0710 > "$evidence/elasticsearch.log" 2>&1 || true
+            docker inspect --format '{{.State.OOMKilled}}' laoban-r0710 > "$evidence/es-oom-killed.txt"
+            docker stop laoban-r0710
+            kill "$(cat "$RUNNER_TEMP/r505-proxy.pid")" || true
+            rm -f "$RUNNER_TEMP/r505-proxy.pid"
+            if [ -f backend/target/r505/cell.json ]; then mv backend/target/r505/cell.json "$evidence/cell.json"; else status=1; fi
+            cp backend/target/surefire-reports/TEST-*.xml "$evidence/" || true
+            if [ "$status" != 0 ]; then failed=1; fi
+          done
+          test "$failed" = 0
+      - name: Clean up disposable cluster and fault proxy
+        if: always()
+        run: |
+          docker stop laoban-r0710 || true
+          if [ -f "$RUNNER_TEMP/r505-proxy.pid" ]; then kill "$(cat "$RUNNER_TEMP/r505-proxy.pid")" || true; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r505-${{ matrix.scenario }}-${{ matrix.clients }}-round-${{ matrix.round }}
+          path: r505-evidence/
+          if-no-files-found: error
+          retention-days: 14
