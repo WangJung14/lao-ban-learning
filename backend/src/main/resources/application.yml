@@ -55,6 +55,7 @@ search:
     scoped-exists-guard: ${SEARCH_SQL_SCOPED_EXISTS_GUARD:false}
     page-window-enabled: ${SEARCH_SQL_PAGE_WINDOW_ENABLED:false}
     single-flight-enabled: ${SEARCH_SQL_SINGLE_FLIGHT_ENABLED:false}
+    adaptive-cache: ${SEARCH_SQL_ADAPTIVE_CACHE:false}
   index:
     worker:
       enabled: ${SEARCH_INDEX_WORKER_ENABLED:false}
