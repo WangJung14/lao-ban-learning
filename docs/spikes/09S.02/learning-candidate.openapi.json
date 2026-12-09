@@ -1,0 +1,1375 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Lao Ban Learning — unapproved shared definitions candidate",
+    "version": "0.1.0",
+    "description": "Research only. No routes registered. Responses and auth/quotas/patch semantics/challenge lifecycle pending freeze."
+  },
+  "paths": {
+    "/api/v1/admin/learning/levels/{levelId}/drafts": {
+      "post": {
+        "operationId": "createLearningDraft",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "levelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/DraftCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/DraftReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/drafts/{id}": {
+      "get": {
+        "operationId": "getLearningDraftSummary",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/DraftReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/drafts/{id}/definitions:apply": {
+      "post": {
+        "operationId": "applyLearningDefinitions",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/Apply"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/DraftReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/drafts/{id}/reviews": {
+      "post": {
+        "operationId": "recordLearningReview",
+        "description": "UNAPPROVED design only; ADMIN reviewer with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/Review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/DecisionReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/drafts/{id}/validate": {
+      "post": {
+        "operationId": "validateLearningDraft",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/Validate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/ValidationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/releases/{id}/rights": {
+      "post": {
+        "operationId": "decideLearningRights",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/Rights"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/DecisionReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/drafts/{id}/publish": {
+      "post": {
+        "operationId": "publishLearningDraft",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/Publish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/ReleaseReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/levels/{id}/rollback": {
+      "post": {
+        "operationId": "rollbackLearningRelease",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/Rollback"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/ReleaseReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning/releases/{id}/package": {
+      "post": {
+        "operationId": "buildLearningPackage",
+        "description": "UNAPPROVED design only; ADMIN with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/Build"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Artifact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learning/levels/{id}/distribution": {
+      "get": {
+        "operationId": "discoverLearningDistribution",
+        "description": "UNAPPROVED design only; active learner with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "android",
+                "ios"
+              ]
+            }
+          },
+          {
+            "name": "appVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            }
+          },
+          {
+            "name": "supportedFormat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "const": 1
+            }
+          },
+          {
+            "name": "policyVersions",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/SignedEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learning/packages/{id}/content": {
+      "get": {
+        "operationId": "downloadLearningPackage",
+        "description": "UNAPPROVED design only; active learner with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./core-candidate.schema.json#/$defs/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded local/test ZIP; no-store; exact descriptor and fresh rights required",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/offline-entitlements": {
+      "post": {
+        "operationId": "issueOfflineEntitlement",
+        "description": "UNAPPROVED design only; active learner, blocked on native proof and policy with fresh server authorization; local/test disabled by default",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./core-candidate.schema.json#/$defs/GrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/SignedEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Candidate response; implementation not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core-candidate.schema.json#/$defs/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

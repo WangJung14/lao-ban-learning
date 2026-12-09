@@ -1,0 +1,100 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "refresh_interval": "-1",
+    "max_result_window": 10000
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_meta": {
+      "schema": 1,
+      "rank_version": 1,
+      "normalizer": 2,
+      "contract": "laoban-dictionary-literal",
+      "cjk_aux_ranked": false
+    },
+    "properties": {
+      "release": {
+        "type": "keyword"
+      },
+      "digest": {
+        "type": "keyword"
+      },
+      "level": {
+        "type": "keyword"
+      },
+      "entity": {
+        "type": "keyword"
+      },
+      "type": {
+        "type": "keyword"
+      },
+      "topic": {
+        "type": "keyword"
+      },
+      "schema": {
+        "type": "integer",
+        "coerce": false
+      },
+      "rank_version": {
+        "type": "integer",
+        "coerce": false
+      },
+      "normalizer": {
+        "type": "integer",
+        "coerce": false
+      },
+      "revision": {
+        "type": "integer",
+        "coerce": false
+      },
+      "HANZI_SIMPLIFIED": {
+        "type": "keyword",
+        "fields": {
+          "cjk_aux": {
+            "type": "text",
+            "analyzer": "cjk",
+            "search_analyzer": "cjk",
+            "norms": false
+          }
+        }
+      },
+      "HANZI_SIMPLIFIED_wc": {
+        "type": "wildcard"
+      },
+      "HANZI_TRADITIONAL": {
+        "type": "keyword",
+        "fields": {
+          "cjk_aux": {
+            "type": "text",
+            "analyzer": "cjk",
+            "search_analyzer": "cjk",
+            "norms": false
+          }
+        }
+      },
+      "HANZI_TRADITIONAL_wc": {
+        "type": "wildcard"
+      },
+      "PINYIN_PLAIN": {
+        "type": "keyword"
+      },
+      "PINYIN_PLAIN_wc": {
+        "type": "wildcard"
+      },
+      "PINYIN_TONE": {
+        "type": "keyword"
+      },
+      "PINYIN_TONE_wc": {
+        "type": "wildcard"
+      },
+      "VI": {
+        "type": "keyword"
+      },
+      "VI_wc": {
+        "type": "wildcard"
+      }
+    }
+  }
+}

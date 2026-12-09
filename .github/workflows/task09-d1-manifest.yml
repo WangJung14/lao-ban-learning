@@ -1,0 +1,56 @@
+name: Task 09 D1 manifest and review binding
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.02/d1-manifest/**'
+      - '.github/workflows/task09-d1-manifest.yml'
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install jsonschema==4.25.1
+      - name: Full candidate, reviewed fixture, archive and signed descriptor
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=docs/spikes/09S.02/d1-manifest
+          node docs/spikes/09S.02/final/full-probe.mjs "$RUNNER_TEMP/full.json"
+          node "$d/probe.mjs" prepare "$RUNNER_TEMP/full.json" "$RUNNER_TEMP/companion"
+          python "$d/schema_check.py" "$RUNNER_TEMP/companion"
+          python "$d/zip_probe.py" "$RUNNER_TEMP/companion" "$RUNNER_TEMP/companion.zip" | tee "$RUNNER_TEMP/zip-result.json"
+          node "$d/probe.mjs" verify "$RUNNER_TEMP/full.json" "$RUNNER_TEMP/companion" "$RUNNER_TEMP/companion.zip" | tee "$RUNNER_TEMP/manifest-result.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d1-manifest-evidence
+          path: |
+            ${{ runner.temp }}/zip-result.json
+            ${{ runner.temp }}/manifest-result.json
+  regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install jsonschema==4.25.1
+      - run: |
+          node docs/spikes/09S.02/cf03/verify.mjs
+          python docs/spikes/09S.02/cf03/verify.py
+          node docs/spikes/09R.01/cf07/test_framing.mjs
+          node docs/spikes/09R.05/cf05/verify.mjs

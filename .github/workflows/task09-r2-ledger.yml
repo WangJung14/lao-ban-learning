@@ -1,0 +1,44 @@
+name: Task 09 R2 persisted ledger research
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.01/r2/**'
+      - '.github/workflows/task09-r2-ledger.yml'
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: integration/backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate exact full synthetic reviewed fixture
+        run: |
+          node docs/spikes/09S.02/final/full-probe.mjs "$RUNNER_TEMP/full.json"
+          node docs/spikes/09S.02/d1-manifest/probe.mjs prepare "$RUNNER_TEMP/full.json" "$RUNNER_TEMP/companion" "$RUNNER_TEMP/ledger.json"
+      - name: PostgreSQL ledger verification
+        run: |
+          cp docs/spikes/09S.01/cf06/CF06PostgresResearchTest.java integration/backend/src/test/java/com/laoban/
+          cp docs/spikes/09S.01/r2/R2LedgerTest.java integration/backend/src/test/java/com/laoban/
+          { printf 'package com.laoban;\n'; cat docs/spikes/09S.02/d1/Parity.java; } > integration/backend/src/test/java/com/laoban/Parity.java
+          cd integration/backend
+          mvn -B -Dtest=R2LedgerTest,CF06PostgresResearchTest -Dr2.ledger="$RUNNER_TEMP/ledger.json" test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-ledger-evidence
+          path: integration/backend/target/surefire-reports/

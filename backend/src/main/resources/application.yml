@@ -7,6 +7,10 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:5}
+  task:
+    scheduling:
+      pool:
+        size: ${TASK_SCHEDULER_POOL_SIZE:3}
   jpa:
     open-in-view: false
     hibernate:
@@ -39,3 +43,35 @@ media:
   cleanup:
     enabled: ${MEDIA_CLEANUP_ENABLED:false}
     interval-ms: ${MEDIA_CLEANUP_INTERVAL_MS:60000}
+
+search:
+  sql:
+    # Opt-in until cold/mixed workload policy and 503 budget are approved.
+    max-cold-in-flight: ${SEARCH_SQL_MAX_COLD_IN_FLIGHT:0}
+    early-admission: ${SEARCH_SQL_EARLY_ADMISSION:false}
+    cold-wait-ms: ${SEARCH_SQL_COLD_WAIT_MS:0}
+    cold-max-waiters: ${SEARCH_SQL_COLD_MAX_WAITERS:0}
+    fair-admission: ${SEARCH_SQL_FAIR_ADMISSION:false}
+    scoped-work-mem-mib: ${SEARCH_SQL_SCOPED_WORK_MEM_MIB:0}
+    scoped-exists-guard: ${SEARCH_SQL_SCOPED_EXISTS_GUARD:false}
+    page-window-enabled: ${SEARCH_SQL_PAGE_WINDOW_ENABLED:false}
+    single-flight-enabled: ${SEARCH_SQL_SINGLE_FLIGHT_ENABLED:false}
+    adaptive-cache: ${SEARCH_SQL_ADAPTIVE_CACHE:false}
+  index:
+    worker:
+      enabled: ${SEARCH_INDEX_WORKER_ENABLED:false}
+      url: ${SEARCH_INDEX_WORKER_URL:http://127.0.0.1:19210}
+      api-key: ${SEARCH_INDEX_WORKER_API_KEY:}
+      interval-ms: ${SEARCH_INDEX_WORKER_INTERVAL_MS:30000}
+      reconcile-ms: ${SEARCH_INDEX_WORKER_RECONCILE_MS:300000}
+    reader:
+      enabled: ${SEARCH_INDEX_READER_ENABLED:false}
+      url: ${SEARCH_INDEX_READER_URL:http://127.0.0.1:19210}
+      api-key: ${SEARCH_INDEX_READER_API_KEY:}
+      max-in-flight: ${SEARCH_INDEX_READER_MAX_IN_FLIGHT:20}
+      failure-threshold: ${SEARCH_INDEX_READER_FAILURE_THRESHOLD:3}
+      cooldown-seconds: ${SEARCH_INDEX_READER_COOLDOWN_SECONDS:30}
+
+offline:
+  package:
+    enabled: ${OFFLINE_PACKAGE_ENABLED:false}

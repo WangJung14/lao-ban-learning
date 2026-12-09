@@ -1,0 +1,136 @@
+name: Task 09 R4 paired admission fairness acceptance
+on:
+  push:
+    branches: [feature/task09-r4-admission-fairness]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: r4-fairness-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  sustained:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        fault: [missing, slow]
+        round: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify evidence evaluator unit tests
+        run: python -m unittest discover -s scripts/r4 -p test_verify_resource.py -v
+      - name: Configure bounded screening profile
+        env:
+          PROFILE: standard
+        run: |
+          set -euo pipefail
+          case "$PROFILE" in
+            lean) db=1024; cpus=1; es=1536; esheap=512; appheap=512 ;;
+            standard) db=2048; cpus=2; es=2048; esheap=1024; appheap=768 ;;
+            *) exit 1 ;;
+          esac
+          cpuset=$(python -c 'import os,sys; a=sorted(os.sched_getaffinity(0)); n=int(sys.argv[1]); assert len(a)>=n; print(",".join(map(str,a[:n])))' "$cpus")
+          printf 'DB_MIB=%s\nCPUS=%s\nES_MIB=%s\nES_HEAP=%s\nAPP_HEAP=%s\nCPUSET=%s\n' "$db" "$cpus" "$es" "$esheap" "$appheap" "$cpuset" >> "$GITHUB_ENV"
+      - name: Run paired workloads with fresh containers
+        env:
+          R07_SOURCE_SHA: ${{ github.sha }}
+          FAULT: ${{ matrix.fault }}
+          ROUND: ${{ matrix.round }}
+        run: |
+          set -euo pipefail
+          sudo sysctl -w vm.max_map_count=1048576
+          mkdir -p paired-evidence
+          order="false true"
+          if [ "$ROUND" = 2 ]; then order="true false"; fi
+          for fair in $order; do
+            rm -rf backend/target/r4
+            mkdir -p backend/target/r4
+            docker run --rm -d --name laoban-r0710 --memory="${ES_MIB}m" --memory-swap="${ES_MIB}m" --cpus="$CPUS" -p 127.0.0.1:19210:9200 -e discovery.type=single-node -e cluster.name=laoban-r0710-spike -e xpack.security.enabled=false -e "ES_JAVA_OPTS=-Xms${ES_HEAP}m -Xmx${ES_HEAP}m" docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+            healthy=false
+            for i in $(seq 1 90); do
+              if curl --fail --silent http://127.0.0.1:19210/_cluster/health >/dev/null; then healthy=true; break; fi
+              sleep 2
+            done
+            test "$healthy" = true
+            echo healthy > "$RUNNER_TEMP/r4-fault-mode"
+            python -u scripts/r4/fault_proxy.py --mode-file "$RUNNER_TEMP/r4-fault-mode" > backend/target/r4/fault-proxy.log 2>&1 &
+            echo $! > "$RUNNER_TEMP/r4-proxy.pid"
+            ready=false
+            for i in $(seq 1 30); do
+              if curl --silent --max-time 1 http://127.0.0.1:19211/ >/dev/null; then ready=true; break; fi
+              sleep 1
+            done
+            test "$ready" = true
+            set +e
+            (cd backend && /usr/bin/time -v -o target/r4/process-time.txt taskset -c "$CPUSET" mvn -B -Dtest=CatalogPerformanceBenchmark -DargLine="-Xmx${APP_HEAP}m -XX:ActiveProcessorCount=$CPUS" -Dr07.words=50000 -Dr07.poolSize=5 -Dr0716.paired=true -Dr4.mixed=true -Dr4.resources=true -Dr4.dbMemoryMiB="$DB_MIB" -Dr4.dbCpus="$CPUS" -Dr4.capacity=true -Dr4.coldLimit=2 -Dr4.sustained=true -Dr4.fault="$FAULT" -Dr4.faultFile="$RUNNER_TEMP/r4-fault-mode" -Dr4.workMemMiB=0 -Dr4.windowExperiment=true -Dr4.pageWindow=true -Dr4.singleFlightExperiment=true -Dr4.singleFlight=true -Dr4.adaptiveExperiment=true -Dr4.adaptiveCache=false -Dr4.fairnessExperiment=true -Dr4.fairAdmission="$fair" -Dr4.diverse=true -Dr4.waitMs=500 -Dr4.maxWaiters=16 -Dr4.earlyAdmission=true -Dr4.waves=120 test)
+            workload_status=$?
+            set -e
+            for name in memory.max memory.peak memory.events cpu.max cpu.stat; do
+              docker exec laoban-r0710 cat "/sys/fs/cgroup/$name" > "backend/target/r4/es-$name" || true
+            done
+            docker logs laoban-r0710 > backend/target/r4/elasticsearch.log 2>&1 || true
+            docker stop laoban-r0710
+            kill "$(cat "$RUNNER_TEMP/r4-proxy.pid")" || true
+            rm -f "$RUNNER_TEMP/r4-proxy.pid"
+            set +e
+            python scripts/r4/verify_resource.py --root backend/target/r4 --sha "$R07_SOURCE_SHA" --profile standard --pool 5 --early true --capacity --cold-limit 2 --wait-ms 500 --work-mem-mib 0 --page-window true --single-flight true --diverse --adaptive false --fair "$fair" --fault "$FAULT"
+            verifier_status=$?
+            set -e
+            mkdir -p "paired-evidence/$fair"
+            cp -a backend/target/r4/. "paired-evidence/$fair/"
+            cp backend/target/surefire-reports/TEST-*.xml "paired-evidence/$fair/" || true
+            test "$workload_status" = 0
+            test "$verifier_status" = 0
+          done
+      - name: Clean up fault harness
+        if: always()
+        run: |
+          docker stop laoban-r0710 || true
+          if [ -f "$RUNNER_TEMP/r4-proxy.pid" ]; then kill "$(cat "$RUNNER_TEMP/r4-proxy.pid")" || true; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-fairness-${{ matrix.fault }}-round-${{ matrix.round }}
+          path: paired-evidence/
+          if-no-files-found: error
+          retention-days: 14
+  evaluate:
+    needs: sustained
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts/r4 -p test_select_fairness.py -v
+      - run: python -m unittest discover -s scripts/r4 -p test_verify_consolidated.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r4-fairness-*-round-*
+          path: fairness-evidence
+      - name: Evaluate all paired cells
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          REQUIRED_JOBS: ${{ needs.sustained.result }}
+        run: |
+          mkdir -p fairness-result
+          python scripts/r4/select_fairness.py --root fairness-evidence --sha "$SOURCE_SHA" --required-jobs "$REQUIRED_JOBS" --output fairness-result/selection.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-fairness-selection
+          path: fairness-result/
+          if-no-files-found: error
+          retention-days: 14

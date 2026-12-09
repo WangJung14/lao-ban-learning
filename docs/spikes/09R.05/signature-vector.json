@@ -1,0 +1,14 @@
+{
+  "publicKeyHex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "message": "LAOBAN-TEST-ONLY:offline-entitlement:1:owner-A:install-A:scope-A:1000:2000",
+  "signatureHex": "a7624f52f0789726435b8119b26de138b78aeed1917d25a1d2e272caadd98522e15746a07d4de064ec55f04eaa9f3603b162f1be507cf7c8284e131a57a93200",
+  "checks": {
+    "rfc8032_public": true,
+    "rfc8032_empty_signature": true,
+    "valid": true,
+    "tampered": true,
+    "wrong_purpose": true,
+    "wrong_key": true,
+    "tampered_signature": true
+  }
+}

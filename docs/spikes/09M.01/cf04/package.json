@@ -1,0 +1,12 @@
+{
+  "name": "laoban-cf04-research",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "ts-fsrs": "5.4.2"
+  }
+}

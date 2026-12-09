@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Lao Ban Learning public catalog",
-    "version": "0.1.0",
-    "description": "Sprint 1 guest lookup. Published releases only; local/test contains independent demo fixtures. No login or write API."
+    "version": "0.2.0",
+    "description": "Public dictionary and authorized media delivery. Managed snapshots only; demo metadata compatibility."
   },
   "paths": {
     "/api/v1/levels": {
@@ -153,7 +153,7 @@
               "maxLength": 100,
               "default": ""
             },
-            "description": "Literal substring; Hanzi, accent-insensitive Vietnamese and Pinyin (ignores Pinyin spaces). Blank lists all; nonblank input normalizing to blank returns 400."
+            "description": "Blank lists stable UUID order; nonblank ranked literal search with recorded traditional, Pinyin and Vietnamese channels. See design."
           },
           {
             "name": "levelId",
@@ -194,6 +194,16 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "releaseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional active visible release context; unknown/retired/unavailable scope 404."
           }
         ],
         "responses": {
@@ -216,6 +226,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -233,6 +253,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "releaseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional active visible release context; unknown/retired/unavailable scope 404."
           }
         ],
         "responses": {
@@ -268,6 +298,604 @@
           }
         }
       }
+    },
+    "/api/v1/levels/{id}/release": {
+      "get": {
+        "operationId": "getActiveRelease",
+        "description": "Active visible sealed release metadata; no draft or retired exposure.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicRelease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/characters": {
+      "get": {
+        "operationId": "listCharacters",
+        "description": "Published characters derived from pinned release links; filter before dedup.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": ""
+            },
+            "description": "Literal normalized lookup; blank browses."
+          },
+          {
+            "name": "levelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filter current release membership."
+          },
+          {
+            "name": "topicId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filter by published topic membership."
+          },
+          {
+            "name": "releaseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional active visible release context; unknown/retired/unavailable scope 404."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            },
+            "description": ""
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/characters/{id}": {
+      "get": {
+        "operationId": "getCharacter",
+        "description": "Pinned character revision only. Zero or one strokeData descriptor.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "releaseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional active visible release context; unknown/retired/unavailable scope 404."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/characters/{id}/words": {
+      "get": {
+        "operationId": "listCharacterWords",
+        "description": "Words containing exact selected character revision, occurrences preserved.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "releaseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional active visible release context; unknown/retired/unavailable scope 404."
+          },
+          {
+            "name": "levelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filter current release membership."
+          },
+          {
+            "name": "topicId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filter by published topic membership."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            },
+            "description": ""
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelatedWordPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/search": {
+      "get": {
+        "operationId": "searchDictionary",
+        "description": "Rank, filter, deduplicate, then paginate across selected types. Explicit release context on each result.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Nonblank literal query."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORD",
+                "CHARACTER",
+                "ALL"
+              ],
+              "default": "ALL"
+            },
+            "description": "Default ALL."
+          },
+          {
+            "name": "levelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filter current release membership."
+          },
+          {
+            "name": "topicId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filter by published topic membership."
+          },
+          {
+            "name": "releaseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional active visible release context; unknown/retired/unavailable scope 404."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            },
+            "description": ""
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{assetId}/content": {
+      "get": {
+        "operationId": "getPublicMediaContent",
+        "description": "Full bounded content; eligibility and storage check before 200 or 304; no Range/206 contract. No draft/retired-only/non-cleared content.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible bytes",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-cache"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "example": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "strokes",
+                    "medians"
+                  ],
+                  "properties": {
+                    "strokes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "medians": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "radStrokes": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified after eligibility and availability recheck",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage temporarily unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryProblem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -280,7 +908,8 @@
           "description",
           "curriculumId",
           "wordCount",
-          "publishedVersion"
+          "publishedVersion",
+          "releaseId"
         ],
         "properties": {
           "id": {
@@ -304,6 +933,10 @@
           },
           "publishedVersion": {
             "type": "string"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -313,7 +946,8 @@
           "id",
           "levelId",
           "name",
-          "wordCount"
+          "wordCount",
+          "releaseId"
         ],
         "properties": {
           "id": {
@@ -331,6 +965,10 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -342,7 +980,10 @@
           "pinyin",
           "meaningVi",
           "levelId",
-          "levelName"
+          "levelName",
+          "releaseId",
+          "releaseVersion",
+          "revisionNo"
         ],
         "properties": {
           "id": {
@@ -364,6 +1005,17 @@
           },
           "levelName": {
             "type": "string"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseVersion": {
+            "type": "string"
+          },
+          "revisionNo": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       },
@@ -376,7 +1028,17 @@
           "meaningVi",
           "meaningEn",
           "levels",
-          "topics"
+          "topics",
+          "releaseId",
+          "releaseVersion",
+          "revisionNo",
+          "traditional",
+          "notes",
+          "partOfSpeech",
+          "examples",
+          "characters",
+          "audio",
+          "images"
         ],
         "properties": {
           "id": {
@@ -407,8 +1069,57 @@
             "items": {
               "$ref": "#/components/schemas/NamedRef"
             }
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseVersion": {
+            "type": "string"
+          },
+          "revisionNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "traditional": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string"
+          },
+          "partOfSpeech": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Example"
+            }
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WordCharacterLink"
+            }
+          },
+          "audio": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioDescriptor"
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageDescriptor"
+            }
           }
-        }
+        },
+        "description": "Existing fields preserved. Parent releaseId applies to all ordered links. Empty arrays for missing optional values. Audio contains only publicly eligible links; isDefault preserved, not invented. Legacy demo may lack links/media."
       },
       "NamedRef": {
         "type": "object",
@@ -481,6 +1192,630 @@
             "type": "integer"
           },
           "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        }
+      },
+      "Reading": {
+        "type": "object",
+        "required": [
+          "pinyin",
+          "meaningVi"
+        ],
+        "properties": {
+          "pinyin": {
+            "type": "string"
+          },
+          "meaningVi": {
+            "type": "string"
+          }
+        }
+      },
+      "Example": {
+        "type": "object",
+        "required": [
+          "position",
+          "hanzi",
+          "pinyin",
+          "meaningVi",
+          "meaningEn"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hanzi": {
+            "type": "string"
+          },
+          "pinyin": {
+            "type": "string"
+          },
+          "meaningVi": {
+            "type": "string"
+          },
+          "meaningEn": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "MediaDescriptor": {
+        "type": "object",
+        "required": [
+          "assetId",
+          "format",
+          "sha256",
+          "sizeBytes",
+          "sourceType",
+          "url"
+        ],
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "MP3",
+              "PNG",
+              "JPEG",
+              "WEBP",
+              "HANZI_WRITER_JSON"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "format": "int64",
+            "maximum": 5242880
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": [
+              "NATIVE",
+              "TTS",
+              "EXTERNAL",
+              "MANUAL"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^/api/v1/media/[0-9a-fA-F-]{36}/content$"
+          }
+        }
+      },
+      "AudioDescriptor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MediaDescriptor"
+          },
+          {
+            "type": "object",
+            "required": [
+              "reading",
+              "locale",
+              "isDefault"
+            ],
+            "properties": {
+              "reading": {
+                "type": "string"
+              },
+              "locale": {
+                "type": "string"
+              },
+              "isDefault": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ImageDescriptor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MediaDescriptor"
+          },
+          {
+            "type": "object",
+            "required": [
+              "position",
+              "altText"
+            ],
+            "properties": {
+              "position": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "altText": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "StrokeDescriptor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MediaDescriptor"
+          },
+          {
+            "type": "object",
+            "required": [
+              "strokeVersion"
+            ],
+            "properties": {
+              "strokeVersion": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "WordCharacterLink": {
+        "type": "object",
+        "required": [
+          "position",
+          "characterId",
+          "characterRevisionNo",
+          "hanzi",
+          "reading",
+          "meaningVi"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "characterRevisionNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hanzi": {
+            "type": "string"
+          },
+          "reading": {
+            "type": "string"
+          },
+          "meaningVi": {
+            "type": "string"
+          }
+        }
+      },
+      "CharacterSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "releaseId",
+          "releaseVersion",
+          "revisionNo",
+          "levelId",
+          "hanzi",
+          "traditional",
+          "readings",
+          "meaningVi",
+          "strokeCount",
+          "radical"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseVersion": {
+            "type": "string"
+          },
+          "revisionNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "levelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hanzi": {
+            "type": "string"
+          },
+          "traditional": {
+            "type": "string",
+            "nullable": true
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            }
+          },
+          "meaningVi": {
+            "type": "string"
+          },
+          "strokeCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "nullable": true
+          },
+          "radical": {
+            "type": "string"
+          }
+        }
+      },
+      "CharacterDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CharacterSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "notes",
+              "audio",
+              "strokeData"
+            ],
+            "properties": {
+              "notes": {
+                "type": "string"
+              },
+              "audio": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AudioDescriptor"
+                }
+              },
+              "strokeData": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StrokeDescriptor"
+                }
+              }
+            }
+          }
+        ],
+        "description": "strokeData contains zero or one eligible descriptor; contextual reading belongs to word link. Explicit release scope must be active."
+      },
+      "RelatedWord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Word"
+          },
+          {
+            "type": "object",
+            "required": [
+              "occurrences"
+            ],
+            "properties": {
+              "occurrences": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "position",
+                    "reading",
+                    "characterRevisionNo"
+                  ],
+                  "properties": {
+                    "position": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reading": {
+                      "type": "string"
+                    },
+                    "characterRevisionNo": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CharacterPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CharacterSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "RelatedWordPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedWord"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "SearchItem": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "releaseId",
+          "releaseVersion",
+          "revisionNo",
+          "levelId",
+          "hanzi",
+          "traditional",
+          "pinyin",
+          "meaningVi",
+          "matchType"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "WORD",
+              "CHARACTER"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseVersion": {
+            "type": "string"
+          },
+          "revisionNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "levelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hanzi": {
+            "type": "string"
+          },
+          "traditional": {
+            "type": "string",
+            "nullable": true
+          },
+          "pinyin": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "meaningVi": {
+            "type": "string"
+          },
+          "matchType": {
+            "type": "string",
+            "enum": [
+              "HANZI_EXACT",
+              "PINYIN_TONE_EXACT",
+              "PINYIN_PLAIN_EXACT",
+              "VI_EXACT",
+              "HANZI_PREFIX",
+              "PINYIN_TONE_PREFIX",
+              "PINYIN_PLAIN_PREFIX",
+              "VI_PREFIX",
+              "HANZI_CONTAINS",
+              "PINYIN_CONTAINS",
+              "VI_CONTAINS"
+            ]
+          }
+        },
+        "description": "pinyin contains one lexical word Pinyin or all stored character readings; array never generated by guessing."
+      },
+      "SearchPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "ReleaseCounts": {
+        "type": "object",
+        "required": [
+          "words",
+          "characters",
+          "links",
+          "wordsWithDefaultAudio",
+          "charactersWithStroke"
+        ],
+        "properties": {
+          "words": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "characters": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "links": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "wordsWithDefaultAudio": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "charactersWithStroke": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        }
+      },
+      "PublicRelease": {
+        "type": "object",
+        "required": [
+          "id",
+          "levelId",
+          "version",
+          "contentDigest",
+          "schemaVersion",
+          "counts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "levelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "contentDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ReleaseCounts"
+          }
+        }
+      },
+      "DictionaryProblem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
             "type": "string"
           },
           "instance": {

@@ -1,0 +1,49 @@
+# 09S.02 — Shared Definitions Contract (candidate freeze)
+2026-12-07 | **REVIEW CANDIDATE — FREEZE BLOCKED** | parent ee558b9752ccc47e8a406b095c974dc714725a41
+Reopened 09A.08 AC01–03, 09A.07 SDD endpoint and CAS rules, 09E.01/G.01/K.01/M.01/R.01/R.05. Trace BAC03/07/12/13, NAC009/021. D0/D1, DEC02/03/08/09/11, G-QUIZ/G-MEM and G-INTEGRATION not cleared. Integration branch observed still a2c22b2; prior HOLD not re-evaluated. No official contract directory, production code, migration, CI, dependency or develop change. User authorized design continuation, not final freeze. No M2 schema or learner-state endpoint.
+
+## 1. Deliverables
+Candidate [JSON Schema](../spikes/09S.02/core-candidate.schema.json) Draft 2020-12 with 50 definitions; [OpenAPI](../spikes/09S.02/learning-candidate.openapi.json) 3.1, 12 candidate operations. External schema refs to local file. These are isolated design fixtures, not registered endpoints, no production validator. Request/response DTOs, auth semantics, pagination and errors need approval. Draft read summary is deliberately minimal; apply shown as bounded full core snapshot candidate, NOT a final typed incremental command (SDD requires atomic bounded changes; resolve chunk/operation format and coverage for draft lifecycle before freeze). SignedEnvelope fixed Ed25519 candidate only; signature algorithm/key scheme and canonical bytes unresolved. GrantRequest proof/challenge lifecycle incomplete, R.06 blocked. Manifest timestamps proposed epoch ms (SDD R.01 used RFC3339 UTC for manifest; discrepancy requires explicit TL approval or revert to RFC3339 before freeze, existing Catalog v1 stays RFC3339). No actual scheduler config/weights or policy selected; digest references require approved configuration table and verified bytes, not a placeholder that authorizes runtime. 
+Proposed scalar contract: canonical lowercase UUID strings (syntactic shape; identity/variant semantics separately validated), positive safe integer revisions and semantic versions, exact lowercase 64 hex digests, finite safe integer epoch millis (no floating values in core wire subset), explicit null required for CAS expectedDecisionId/expectedActiveReleaseId where creation/absence permitted; missing != null; stale compare at DB under locks. Actual row versions beyond safe integer need versioned decimal-string contract before reaching boundary, not truncation. Unknown fields closed, unsupported version/capability deny, no enum fallback. Pinyin base/tone is structural grammar only: full legal syllable inventory, contextual occurrence mapping, normalization variants and NFC scalar validation required independently. NFC for semantic fields pre-seal; JSON Schema alone cannot check it. RFC8785 candidate; no blind JSON.stringify/sort_keys security canonicalization, no arbitrary doubles; exact canonical sorted sets vs ordered syllables/options; reject duplicate raw keys, invalid UTF-8/surrogates, oversize before parse. IDs and digests cannot replace exact pin and rights/semantic validation.
+## 2. Core closure
+Catalog dependency exact level/release/seal; targets exact word/revision, one primary per scoped word; reading pinned target/word/role, contextual role requires context; character occurrence exact position and revision; rubric target/reading/accepted key kind; four single-select templates, explicit audio stimulus and verified association, reviewed bundles, exactly one correct option, canonical and semantic collision checks; card exact stable ID/semantic version, target, rubric and reviewed policy; compatibility direct semantic anchor review. Reading/rubric/option/card/policy review references exact immutable evidence, not authority merely because digest present. Manifest exact seven path set and counts, exact archive and rights checks separate. No M2 dependency. Installed app negotiates platform version tuple and policy/model/capabilities; reject unknown or too old. Format and numeric versions not inferred from lexical comparison. Grant payload and descriptor distinct purposes, key separation, scope, expiry/sequence and native proof; envelope payload decoded strict size/UTF8/schema, verify exact signed bytes, keyId/algorithm/purpose agreement, no unsigned fallback. Bounds here candidate (10k words, 40k templates, 8 bundles per template, 2–4 options, 64 variants); aggregate body/expanded cap 32 MiB existing per-artifact, combined proposal not approved; enforce actual byte bounds independently. Cannot claim 10k actual size gate after R.01.
+## 3. Layered verification
+1. Transport strict raw UTF8/duplicate keys/size/depth/finite/scalar, no unknown fields. 2. Full standard JSON Schema validation (not executed here). 3. Referential closure exact IDs/revs/counts and type compatibility, policy/app support. 4. Independent linguistic/rubric review, asset rights, authorization, CAS, active seal, signature and resource verification. 5. Native/SQLite atomic owner-local state; no server user state. No test fixture proves linguistic validity or grants rights. JSON Schema can reject shape, not semantic equivalence or current permissions.
+## 4. Executed isolated vectors
+V8 restricted custom shape checker for authored schema keywords and synthetic closure subset executed 29/29 expected statuses. [Vectors](../spikes/09S.02/contract-vectors.json), [runner](../spikes/09S.02/check-candidate.mjs). It is NOT a general Draft2020-12 validator; starts with already parsed JS objects, NFC policy is stricter than shape; cannot detect raw duplicate keys, verify real rights, legal syllable inventory, all occurrence refs, semantic distractor correctness, full manifest/descriptor/grant validation, or real 504 data. Fixture is one synthetic word with four quiz templates, two choices and dummy evidence/assets, not approved content or valid package. All IDs/hashes synthetic. Exact tests against official JSON Schema validators and Java/Python/TS runtime remain NOT_RUN. 
+| Case | Expected | Actual |
+|---|---|---|
+| core-valid | OK | OK |
+| rights explicit null | OK | OK |
+| rights missing CAS | SHAPE | SHAPE |
+| rights wrong CAS type | SHAPE | SHAPE |
+| unknown field | SHAPE | SHAPE |
+| unsafe integer | SHAPE | SHAPE |
+| zero revision | SHAPE | SHAPE |
+| null revision | SHAPE | SHAPE |
+| tone 5 | SHAPE | SHAPE |
+| tone 0 | OK | OK |
+| diaeresis | OK | OK |
+| NFD | SHAPE | SHAPE |
+| bad uuid | SHAPE | SHAPE |
+| valid app tuple | OK | OK |
+| wrong app string | SHAPE | SHAPE |
+| unknown kind | SHAPE | SHAPE |
+| unknown schema | SHAPE | SHAPE |
+| wrong dependency | DEPENDENCY | DEPENDENCY |
+| wrong word revision | TARGET_CLOSURE | TARGET_CLOSURE |
+| duplicate target | DUPLICATE | DUPLICATE |
+| wrong reading target | READING_CLOSURE | READING_CLOSURE |
+| wrong surface context | READING_CLOSURE | READING_CLOSURE |
+| wrong rubric reading | RUBRIC_CLOSURE | RUBRIC_CLOSURE |
+| wrong template rubric | TEMPLATE_CLOSURE | TEMPLATE_CLOSURE |
+| two correct choices | OPTION_COLLISION | OPTION_COLLISION |
+| wrong audio pin | ASSET_PIN | ASSET_PIN |
+| missing kind | CORE_COVERAGE | CORE_COVERAGE |
+| wrong policy | CARD_CLOSURE | CARD_CLOSURE |
+| bad option target | OPTION_TARGET | OPTION_TARGET |
+Host cross-language restricted vector: Python3.13.5 and Node22.16.0 serialized one sample with sorted keys/UTF8; Java21 hashed fixed canonical bytes. All SHA-256 equal 931a29573f170e90f904cbb02a7193357eec6b1c15c4559c472657e010bd35d7. Node/JDK verified 09R.05 public Ed25519 fixture, rejected changed owner message. [Golden evidence](../spikes/09S.02/golden-evidence.json). NOT full JCS parity (Java not serializing), TypeScript/Hermes not executed; no claim actual library portability. Pending full golden set: raw duplicate keys, Unicode astral/escaping/NFC, UTF16 property ordering, safe integer bounds, set order vs sequence order, unknown schema/field/app policy, content vs rights digest, exact manifest path/count, wrong scope/expiry/signature, idempotency/CAS, actual 09G syllable inventory and 09K generator/score, FSRS real package and native. 
+## 5. API and implementation boundary
+Candidate 12 operations mirror SDD authoring/read/apply/review/validate/rights/publish/rollback/build/distribution/download/grant. Current Catalog/Identity v1 untouched. ADMIN subject derived from authenticated token, reviewer duty no new role; learner active USER/ADMIN per approved policy; grant never bearer, local/test guard off, production separately gated. All write CAS/idempotency and fresh eligibility under approved lock protocol; no I/O under long DB transaction. No /reviews, /progress, /quiz-attempts, /mastery endpoints or server SQLite state. Final OpenAPI needs exact success envelopes, error mapping 426 vs 409, headers/no-store, pagination, request/diagnostic quotas, proof challenge lifecycle, separate production signature format and independent review. No runtime contract generated or published.
+## 6. Freeze checklist
+AC01 candidate shape and null/missing/finite vectors specified and isolated subset tested. AC02 exact refs and version shape vectors subset; actual app negotiation, full schema and dependency closure NOT_RUN. AC03 API scope inspected: no learner-state endpoints, M1-only. DoD not met: approved D0/D1 decisions, language/syllable review, FSRS library and upgrade/native tests, entitlement policy/device proof, resource budget approval, complete standard validation and golden parity, actual DB/lock/introspection and integration gate. 09E.02/K.02/M.02/F.01/H.01 and subsequent backend implementation remain blocked; do not allocate V31 or edit V1–30. Need PO decision freeze (including exact format, rate/retention/lease), TL/security/content reviewer acceptance, clear Task08/08B, then branch implementation. This delivers 8/8 foundation document/spike work items, not eight accepted gates or full Task09. No code/merge approval.

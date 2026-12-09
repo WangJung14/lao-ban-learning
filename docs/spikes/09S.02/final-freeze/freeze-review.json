@@ -1,0 +1,343 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-12-08",
+  "reviewedDesignHead": "197aa3846c10761e1372e8df0af9cd9bf038ace8",
+  "integrationHead": "5f6b862aa961df7717cbb3747ba3cda89970f56f",
+  "sourceAuditHead": "e69deeeae5e5b125c1d34fcefa5b6ace54e6a96f",
+  "productApproval": "COMPLETE",
+  "technicalAcceptance": "HOLD",
+  "freeze": "HOLD",
+  "implementation": "HOLD",
+  "merge": "HOLD",
+  "production": "DISABLED",
+  "independentReviewer": null,
+  "gateTransitionAuthorized": false,
+  "findings": [
+    {
+      "id": "QA09-01",
+      "severity": "HIGH",
+      "status": "RESEARCH_PASS",
+      "gate": "G-SECURITY",
+      "summary": "Approved 3-day pilot ceiling not enforced at CF05 authorize boundary or leaseEnd helper",
+      "acceptance": "Signed grant >3 days denied; explicit configured max at issuer and client, bound by rights/session/descriptor; 3-day edge test; actual native and independent review separately",
+      "originalStatus": "REPRO_CANDIDATE",
+      "evidence": "R1: shared 259200000 ms limit; signed grant and issuer tests",
+      "remaining": "Actual issuer/native boundary and independent security acceptance",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-02",
+      "severity": "HIGH",
+      "status": "RESEARCH_PASS",
+      "gate": "G-RESOURCE",
+      "summary": "CF05 authorization does not enforce combined expanded cap; D1 distributor does, registry boolean assumes prior validation",
+      "acceptance": "Bind verified artifact pair and combined bytes to protected registry/authorization; deny oversized pair even if caller says verified; 32MiB exact and +1 tests",
+      "originalStatus": "REPRO_CANDIDATE",
+      "evidence": "R1: shared combined 33554432 expanded bytes cap",
+      "remaining": "Actual package, protected device registry and resource acceptance",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-03",
+      "severity": "MEDIUM",
+      "status": "RESEARCH_PASS",
+      "gate": "D1",
+      "summary": "RightsReceipt accepts restricted offlineAllowed=true",
+      "acceptance": "Receipt mirrors request invariant; response shape and semantic tests",
+      "originalStatus": "REPRO_CANDIDATE",
+      "evidence": "R1: conditional rights receipt schema",
+      "remaining": "Registered HTTP response regression and independent review",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-04",
+      "severity": "MEDIUM",
+      "status": "RESEARCH_PASS",
+      "gate": "D1",
+      "summary": "Approved review projection accepts null evidence",
+      "acceptance": "Approved/rejected states carry current decision; pending/stale policy explicit, exact subject membership and digest validated",
+      "originalStatus": "REPRO_CANDIDATE",
+      "evidence": "R1: review projection schema and server-derived subject comparator",
+      "remaining": "Actual persisted response generation and independent review",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-05",
+      "severity": "MEDIUM",
+      "status": "RESEARCH_PASS",
+      "gate": "D1",
+      "summary": "Validation diagnostics total/truncation consistency not enforced by schema",
+      "acceptance": "Report semantic checker verifies total >= returned, truncated iff total > returned, bounded list; no publishable digest on invalid",
+      "originalStatus": "REPRO_CANDIDATE",
+      "evidence": "R1: diagnostics semantic comparator",
+      "remaining": "Registered response producer and independent review",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-06",
+      "severity": "HIGH",
+      "status": "PARTIAL",
+      "gate": "D1",
+      "summary": "Review validation and rights digest formula differs between manifest, DB fence and new API",
+      "acceptance": "One versioned canonical specification with report vs approval distinction, actual persisted decision/asset pins; cross-runtime vectors including stale/renewal",
+      "originalStatus": "OPEN_DESIGN",
+      "evidence": "R1 three-runtime six payload hashes; actual Catalog v1 rights pin; R2 full synthetic review set",
+      "remaining": "One transaction joining actual Catalog, normalized Learning ledger, canonical pins, approval; independent review",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-07",
+      "severity": "HIGH",
+      "status": "PARTIAL",
+      "gate": "D1",
+      "summary": "Existing writer exceptions and real item ledger missing; publication fixture stores aggregate synthetic pins only",
+      "acceptance": "Review complete writer/FK/trigger lock graph and explicit duty policy; exact actual ledger binding verified before final approval",
+      "originalStatus": "OPEN_DESIGN",
+      "evidence": "R2 7561 persisted synthetic item/review rows, scoped duties and append-only decisions",
+      "remaining": "Actual membership and complete writer/FK/trigger graph, scoped duty policy, DB least privilege, independent acceptance",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-08",
+      "severity": "HIGH",
+      "status": "PARTIAL",
+      "gate": "G-INTEGRATION",
+      "summary": "Design branch diverges from integration by three R07.18 commits; actual integrated build, local HSK1 and independent QA missing",
+      "acceptance": "Authorized reconciliation with exact-head combined regression; actual HSK1 and independent QA",
+      "originalStatus": "BLOCKED_EVIDENCE",
+      "evidence": "R3 conflict-free disposable combined tree, runtime paths unchanged",
+      "remaining": "Authorized reconciliation, exact combined required CI, local HSK1 and independent QA",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-09",
+      "severity": "MEDIUM",
+      "status": "PARTIAL",
+      "gate": "G-INTEGRATION",
+      "summary": "PG globalSearch P95 exceeds 200ms at 10k/50k, 20 workers; comparison baseline not ES warm gate",
+      "acceptance": "Retain evidence; define fallback/load shedding and cold/mixed/outage SLO; do not retune successful ES blindly",
+      "originalStatus": "VERIFIED_ARTIFACT",
+      "evidence": "Actual FULL PG fallback misses identified; R3 host admission model and 5 baseline tests",
+      "remaining": "Live fallback limiter and cold/mixed/outage workload, max per-request SQL, resources, agreed SLO",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-10",
+      "severity": "HIGH",
+      "status": "PARTIAL",
+      "gate": "G-QUIZ",
+      "summary": "Actual language review and source/distribution rights missing",
+      "acceptance": "Review 407 inventory, 14 Erhua, 21 NFC and meaning/pinyin collision sets; reviewed sense/options/learned policy and rights provenance",
+      "originalStatus": "BLOCKED_EVIDENCE",
+      "evidence": "Private source hash/counts and syntax verified",
+      "remaining": "407 syllable inventory, 14 Erhua, 21 NFC, collision/sense/options review, actual 504/300/828 media evidence and rights",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-11",
+      "severity": "HIGH",
+      "status": "PARTIAL",
+      "gate": "G-RECOVERY",
+      "summary": "Encrypted backup approved but full history format, key/recovery policy and real restore absent",
+      "acceptance": "Reviewed bounded owner-bound encrypted format, KDF/key lifecycle, atomic restore tests and isolated actual DB/media restore; native UAT later only by approved gate disposition",
+      "originalStatus": "BLOCKED_EVIDENCE",
+      "evidence": "R3 encrypted 1000 synthetic events and atomic host SQLite restore",
+      "remaining": "Full learning/FSRS history format, KDF/key review, actual DB/media restore, native recovery and NFR015",
+      "closed": false,
+      "independentSignoff": null
+    },
+    {
+      "id": "QA09-12",
+      "severity": "HIGH",
+      "status": "PARTIAL",
+      "gate": "G-SECURITY",
+      "summary": "Native device registration/issuer/time anchor key lifecycle and nonce persistence not implemented",
+      "acceptance": "Explicit enrollment and role/session binding, signed time trust rotation/replay, native feasibility/actual device evidence, independent review",
+      "originalStatus": "OPEN_DESIGN",
+      "evidence": "R2 P256 possession, Ed25519 time nonce, durable PG nonce probe",
+      "remaining": "Actual attestation/key custody/rotation/issuer/native atomic anchor; independent review",
+      "closed": false,
+      "independentSignoff": null
+    }
+  ],
+  "gates": [
+    {
+      "id": "D0",
+      "status": "HOLD",
+      "remaining": "14/14 explicit PO product decisions and CR09-01 phase scope approved; outstanding detailed language, security/recovery and TL decisions remain; independent design acceptance pending",
+      "independentSignoff": null,
+      "classification": "DESIGN_ENTRY",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "D1",
+      "status": "HOLD",
+      "remaining": "Self-contained V2 API/SDD candidate delivered; exact canonical policy/rights/validation digest mapping, real item ledger and complete cross-writer lock graph, independent technical acceptance remain. No runtime authorization.",
+      "independentSignoff": null,
+      "classification": "DESIGN_ENTRY",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "G-INTEGRATION",
+      "status": "HOLD",
+      "remaining": "Exact 5f6b862 warm PASS and CI 16/16 required, 1 optional skipped; actual HSK1 UAT, cold/mixed/media performance, per-request max SQL, independent QA remain",
+      "independentSignoff": null,
+      "classification": "EXISTING_BASELINE_ENTRY",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "G-CORE",
+      "status": "HOLD",
+      "remaining": "Real reviewed 504 targets/card, exact revisions/media, rights, real companion and full independent verification",
+      "independentSignoff": null,
+      "classification": "APPLICABLE_FEATURE_GATE",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "G-QUIZ",
+      "status": "HOLD",
+      "remaining": "Actual language reviewer, 14 erhua and 21 NFC review, 407 inventory attestation, approved senses/options/learned predicate and collision disposition; four M1 kinds and later phase allocation PO-approved; detailed new modes and their own acceptance remain pending",
+      "independentSignoff": null,
+      "classification": "APPLICABLE_FEATURE_GATE",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "G-MEM",
+      "status": "HOLD",
+      "remaining": "PO approved FSRS-6/v5.4.2/.90; detailed scheduling policy, v5 rollback limitations, v6 divergence, native durable SQLite and TL/QA acceptance remain",
+      "independentSignoff": null,
+      "classification": "APPLICABLE_FEATURE_GATE",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "G-SECURITY",
+      "status": "HOLD",
+      "remaining": "Device keys/clock/reboot, signed real issuer, backup key policy and rights, native actual execution and independent security review",
+      "independentSignoff": null,
+      "classification": "APPLICABLE_FEATURE_GATE",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "G-RECOVERY",
+      "status": "HOLD",
+      "remaining": "PO-approved local-first encrypted file backup; exact format/key/restore design and actual learner restore pending; real PostgreSQL/media backup restore, Windows junction test not run; NFR015 unchanged",
+      "independentSignoff": null,
+      "classification": "APPLICABLE_FEATURE_GATE",
+      "transitionAuthorized": false
+    },
+    {
+      "id": "G-RESOURCE",
+      "status": "HOLD",
+      "remaining": "Real HSK1/10k combined artifact and device memory/CPU/IO, cold and outage production budget; PO-approved combined expanded 32 MiB budget must be measured",
+      "independentSignoff": null,
+      "classification": "APPLICABLE_FEATURE_GATE",
+      "transitionAuthorized": false
+    }
+  ],
+  "additionalBacklogGates": [
+    "G-MEDIA",
+    "G-STROKE",
+    "G-ASSESS",
+    "G-SCOPE"
+  ],
+  "additionalGatePolicy": "Original backlog feature gates and other prerequisites remain binding; no implicit mapping to nine-gate summary, waiver or status promotion.",
+  "firstTasks": [
+    {
+      "id": "09E.02",
+      "title": "Target persistence and validation",
+      "dependencyAndExternalGates": "**Dependencies:** 09S.02. **External gates:** G-INTEGRATION; G-CORE; G-MEM. **Trace:** FR061; BAC03; NAC006; SDD-T01/03.",
+      "status": "BLOCKED",
+      "entryPrerequisites": [
+        "D0",
+        "D1",
+        "G-INTEGRATION",
+        "original applicable feature gates and task DoR"
+      ]
+    },
+    {
+      "id": "09K.02",
+      "title": "Rubric and quiz-template persistence",
+      "dependencyAndExternalGates": "**Dependencies:** 09E.02. **External gates:** G-QUIZ; G-INTEGRATION. **Trace:** FR049-052; BAC07; SDD-T04.",
+      "status": "BLOCKED",
+      "entryPrerequisites": [
+        "D0",
+        "D1",
+        "G-INTEGRATION",
+        "original applicable feature gates and task DoR"
+      ]
+    },
+    {
+      "id": "09M.02",
+      "title": "Card definitions and review-policy content contract",
+      "dependencyAndExternalGates": "**Dependencies:** 09E.02, 09K.02, 09M.01. **External gates:** G-MEM; G-INTEGRATION. **Trace:** FR061/069; BAC12; SDD-T03/06.",
+      "status": "BLOCKED",
+      "entryPrerequisites": [
+        "D0",
+        "D1",
+        "G-INTEGRATION",
+        "original applicable feature gates and task DoR"
+      ]
+    },
+    {
+      "id": "09F.01",
+      "title": "Character occurrence and stroke eligibility contract",
+      "dependencyAndExternalGates": "**Dependencies:** 09S.02. **External gates:** G-STROKE; G-INTEGRATION. **Trace:** FR036/038/040/043; BAC05; NAC006/007; SDD-T05.",
+      "status": "BLOCKED",
+      "entryPrerequisites": [
+        "D0",
+        "D1",
+        "G-INTEGRATION",
+        "original applicable feature gates and task DoR"
+      ]
+    },
+    {
+      "id": "09H.01",
+      "title": "Audio asset eligibility and reading linkage",
+      "dependencyAndExternalGates": "**Dependencies:** 09S.02, 09G.01. **External gates:** G-MEDIA; G-INTEGRATION. **Trace:** FR021/028/030/052; BAC04; NAC007/016; SDD-T05.",
+      "status": "BLOCKED",
+      "entryPrerequisites": [
+        "D0",
+        "D1",
+        "G-INTEGRATION",
+        "original applicable feature gates and task DoR"
+      ]
+    }
+  ],
+  "proposal": {
+    "status": "PROPOSED_NOT_APPROVED",
+    "description": "Separate implementation-entry design and existing-baseline evidence from new-runtime release evidence. Preserve all original conditions until explicit scoped approval and independent review. No current permission to implement.",
+    "decisions": [
+      "Approve exact integration reconciliation strategy separately; no merge to develop.",
+      "Approve or revise scoped duty separation, enrollment/time TTLs, scheduler and recovery technical policies with TL/security/content review.",
+      "Approve explicit task-by-task gate phase mapping only if original acceptance would otherwise depend on unimplemented runtime; retain all release proof and independent review."
+    ]
+  },
+  "localEvidence": {
+    "status": "BLOCKED",
+    "required": [
+      "exact source and both clean checkout pins",
+      "fresh Task06/07 coverage and media byte reports",
+      "source/rights/linguistic review",
+      "actual eligible archive and package budget",
+      "isolated PostgreSQL/media recovery",
+      "cold/mixed/outage/resource performance and max SQL",
+      "independent QA record"
+    ],
+    "native": "NOT_RUN; future runtime evidence, no waiver of existing gates"
+  },
+  "gamification": {
+    "status": "DEFERRED_IDEA",
+    "concept": "Industrial workplace roles, promotion from learning evidence, daily virtual salary and item shop; separate XP and currency subject to later product design. Core Learning first.",
+    "runtimeScope": false
+  }
+}

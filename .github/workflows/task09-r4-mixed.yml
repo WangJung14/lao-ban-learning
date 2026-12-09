@@ -1,0 +1,80 @@
+name: Task 09 R4 cold mixed outage acceptance
+on:
+  push:
+    branches: [feature/task09-r4-performance, feature/task09-r4-early-admission, feature/task09-r4-sql-instrumentation, feature/task09-r4-resource-sizing, feature/task09-r4-single-flight]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: task09-r4-mixed-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mixed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - words: 10000
+            waves: 5
+            early: false
+          - words: 50000
+            waves: 5
+            early: false
+          - words: 10000
+            waves: 5
+            early: true
+          - words: 50000
+            waves: 5
+            early: true
+          - words: 10000
+            waves: 30
+            early: false
+          - words: 50000
+            waves: 30
+            early: false
+          - words: 10000
+            waves: 30
+            early: true
+          - words: 50000
+            waves: 30
+            early: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Start isolated Elasticsearch
+        run: |
+          sudo sysctl -w vm.max_map_count=1048576
+          docker run --rm -d --name laoban-r0710 --memory=2g -p 127.0.0.1:19210:9200 -e discovery.type=single-node -e cluster.name=laoban-r0710-spike -e xpack.security.enabled=false -e "ES_JAVA_OPTS=-Xms1g -Xmx1g" docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:19210/_cluster/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs laoban-r0710
+          exit 1
+      - name: Cold SQL admission and mixed HTTP with missing index
+        working-directory: backend
+        env:
+          R07_SOURCE_SHA: ${{ github.sha }}
+        run: mvn -B -Dtest=CatalogPerformanceBenchmark -Dr07.words=${{ matrix.words }} -Dr07.poolSize=5 -Dr0716.paired=true -Dr4.mixed=true -Dr4.coldLimit=2 -Dr4.earlyAdmission=${{ matrix.early }} -Dr4.waves=${{ matrix.waves }} test
+      - name: Collect ES logs
+        if: always()
+        run: |
+          mkdir -p backend/target/r4
+          docker logs laoban-r0710 > backend/target/r4/elasticsearch.log 2>&1 || true
+          docker stop laoban-r0710 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-mixed-${{ matrix.words }}-early-${{ matrix.early }}-waves-${{ matrix.waves }}
+          path: |
+            backend/target/r4/
+            backend/target/surefire-reports/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 14

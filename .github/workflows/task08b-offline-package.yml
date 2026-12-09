@@ -1,0 +1,98 @@
+name: Task 08B Offline Package Acceptance
+on:
+  push:
+    branches: [feature/offline-content-package, docs/task09-pedagogical-foundation, feature/task09-r4-performance, feature/task09-r4-early-admission, feature/task09-r4-sql-instrumentation, feature/task09-r4-resource-sizing, feature/task09-r4-single-flight, feature/task09-r4-admission-fairness]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: offline-08b-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    name: Backend full regression and offline API lifecycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Ensure FFmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: mvn -B verify
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-backend-evidence
+          path: |
+            backend/target/surefire-reports/TEST-*.xml
+            backend/target/offline-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  verifier:
+    name: Independent ZIP integrity and reference verification
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts/offline -p test_verify_package.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-backend-evidence
+          path: offline-input
+      - name: Verify actual backend fixture, not a second mock
+        run: |
+          set -euo pipefail
+          zip=$(find offline-input -name synthetic-package.zip)
+          hash=$(find offline-input -name sha256.txt)
+          test -n "$zip" && test -n "$hash"
+          mkdir -p offline-result
+          python scripts/offline/verify_package.py "$zip" --sha256 "$(cat "$hash")" | tee offline-result/verification.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-verifier-evidence
+          path: offline-result/
+          if-no-files-found: warn
+  search-regression:
+    name: V30 real PostgreSQL and Elasticsearch recovery regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Start disposable Elasticsearch
+        run: |
+          sudo sysctl -w vm.max_map_count=1048576
+          docker run --rm -d --name laoban-r0710 --memory=2g -p 127.0.0.1:19210:9200 -e discovery.type=single-node -e cluster.name=laoban-r0710-spike -e xpack.security.enabled=false -e "ES_JAVA_OPTS=-Xms1g -Xmx1g" docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:19210/_cluster/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs laoban-r0710
+          exit 1
+      - run: mvn -B -Dtest=DictionarySearchProjectionIntegrationTest -Dr0712.live=true test
+        working-directory: backend
+      - name: Stop disposable ES
+        if: always()
+        run: docker stop laoban-r0710 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-search-regression-evidence
+          path: backend/target/surefire-reports/
+          if-no-files-found: warn

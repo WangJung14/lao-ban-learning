@@ -1,0 +1,6964 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Lao Ban Learning — V2 design acceptance candidate",
+    "version": "0.2.2",
+    "description": "Design-only. No registered routes. V2 learning namespace only; existing Catalog, Identity and Offline v1 unchanged. D0/D1/G-INTEGRATION HOLD. Technical and independent approval required."
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v2/admin/learning/levels/{levelId}/drafts": {
+      "post": {
+        "operationId": "createDraft",
+        "description": "Preallocate learning release ID; exact active Catalog dependency and nullable active/base CAS; one open draft per level.",
+        "x-required-duty": "ADMIN_EDITOR",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "levelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}": {
+      "get": {
+        "operationId": "getDraft",
+        "description": "Fresh scope and current version.",
+        "x-required-duty": "ADMIN_EDITOR_OR_REVIEWER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}/definitions": {
+      "get": {
+        "operationId": "listDraftDefinitions",
+        "description": "Stable collection/ref order, cursor bound to draft version; stale cursor 409. Each item exposes server-derived body digest and per-subject review state including nested bundles; never synthesize a digest client-side from the unreviewed projection.",
+        "x-required-duty": "ADMIN_EDITOR_OR_REVIEWER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "targets",
+                "readings",
+                "rubrics",
+                "templates",
+                "cards",
+                "policies",
+                "compatibility"
+              ]
+            }
+          },
+          {
+            "name": "expectedDraftVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Revision"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}/definitions:apply": {
+      "post": {
+        "operationId": "applyDefinitions",
+        "description": "Typed incremental atomic batch max 100, no client review evidence. Version increments invalidate all reviews conservatively. Compatibility changes reviewed separately; immutable ref revisions and semantic policy enforced by domain.",
+        "x-required-duty": "ADMIN_EDITOR",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}/reviews": {
+      "post": {
+        "operationId": "recordReview",
+        "description": "Server resolves item and digest, reviewer distinct from editor; bundle before template; actor derived from session. No client review ID/digest accepted.",
+        "x-required-duty": "ADMIN_REVIEWER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}/rights": {
+      "post": {
+        "operationId": "decideDraftRights",
+        "description": "Prepublication rights bound to preallocated release and exact draft content, not circular dependency on published release.",
+        "x-required-duty": "ADMIN_RIGHTS",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRightsV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RightsReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}/validate": {
+      "post": {
+        "operationId": "validateDraft",
+        "description": "Read pinned snapshot, full closure and rights checks. A valid report has validationReportDigest, not the approval digest. Invalid report has null report digest and bounded issues. Expensive IO outside final fence.",
+        "x-required-duty": "ADMIN_EDITOR_OR_REVIEWER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationV2"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}/validation-reviews": {
+      "post": {
+        "operationId": "approveValidation",
+        "description": "Separate approval of exact validationReportDigest; approved receipt returns a distinct validationDigest (approval binding used by manifest). Rejection returns null approval digest. Canonical report/approval mapping remains HOLD.",
+        "x-required-duty": "ADMIN_REVIEWER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidationApproval"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationApprovalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/drafts/{id}/publish": {
+      "post": {
+        "operationId": "publishDraft",
+        "description": "Atomic close, release, active pointer, receipt, audit and outbox. Fresh review, rights and active CAS. Bind both report and approval digests; never treat an unapproved report as publication authorization.",
+        "x-required-duty": "ADMIN_PUBLISHER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/releases/{id}/rights": {
+      "post": {
+        "operationId": "decideReleaseRights",
+        "description": "Append decision CAS; revocation immediately removes fresh eligibility, never erases history.",
+        "x-required-duty": "ADMIN_RIGHTS",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RightsV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RightsReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/levels/{id}/rollback": {
+      "post": {
+        "operationId": "rollbackRelease",
+        "description": "Retired exact dependency must still be eligible; monotonic activation sequence, no learner history rollback.",
+        "x-required-duty": "ADMIN_PUBLISHER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/learning/releases/{id}/package": {
+      "post": {
+        "operationId": "buildPackage",
+        "description": "Synchronous local/test bounded artifact; verify existing or staged bytes and current pins; no 202 queue or external IO under final lock.",
+        "x-required-duty": "ADMIN_PUBLISHER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildV2"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Artifact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/learning/levels/{id}/distribution": {
+      "get": {
+        "operationId": "discoverDistribution",
+        "description": "Map query to V2Negotiation; only exact format 2 and CORE_DEFINITIONS_V2_FRAMED with all policy pins. V1-only client 409. Signed descriptor schema remains 1.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "android",
+                "ios"
+              ]
+            }
+          },
+          {
+            "name": "appVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$"
+            }
+          },
+          {
+            "name": "supportedFormats",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  1,
+                  2
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "capabilities",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "CORE_DEFINITIONS",
+                  "CORE_DEFINITIONS_V2_FRAMED"
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 2,
+              "uniqueItems": true
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "normalizationVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Version"
+            }
+          },
+          {
+            "name": "quizVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Version"
+            }
+          },
+          {
+            "name": "generatorVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Version"
+            }
+          },
+          {
+            "name": "schedulerVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/learning/packages/{id}/content": {
+      "get": {
+        "operationId": "downloadPackage",
+        "description": "Resolve exact signed descriptor by digest and current authorization/rights before and after bounded read; no range, 304 or public cache.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "descriptorDigest",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Digest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/auth/offline-challenges": {
+      "post": {
+        "operationId": "createOfflineChallenge",
+        "description": "Bind public SPKI P256 to install and live owner/session/descriptor/policy. Native trust and enrollment/key lifecycle remain blocked. Requires registered exact device and verified hardware trust; supplied SPKI must match registration; no implicit enrollment.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallengeRequest"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/auth/offline-entitlements": {
+      "post": {
+        "operationId": "issueOfflineEntitlement",
+        "description": "Consume one-time challenge atomically with current authorization; proof over exact challenge; 3-day maximum pilot bounded by rights/session/descriptor.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantRequest"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/auth/offline-time-anchors": {
+      "post": {
+        "operationId": "getOfflineTimeAnchor",
+        "description": "Candidate signed V2 time payload with purpose-separated key ID, owner/session family/install/device/grant/nonce, server time and expiry. One-time pending request and anchor persisted atomically; no native or issuer runtime proof.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeRequest"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; not implementation approval",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/auth/device-enrollment-challenges": {
+      "post": {
+        "operationId": "createDeviceEnrollmentChallenge",
+        "description": "Authenticated owner/session, canonical P256 SPKI and nonce, no private key. Possession proof alone not hardware attestation.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRequest"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Candidate response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentChallenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/auth/device-enrollments": {
+      "post": {
+        "operationId": "completeDeviceEnrollment",
+        "description": "One-time proof and immutable install binding, no silent replacement or cross-owner transfer. Hardware assurance must be independently verified before offline issuance.",
+        "x-required-duty": "AUTHENTICATED_LEARNER",
+        "x-implementation-status": "HOLD",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentComplete"
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 262144,
+        "responses": {
+          "201": {
+            "description": "Candidate response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active actor lacks duty or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale pin, incompatible client or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantic/content validation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy or unavailable; no partial success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemV2"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "AnswerKey": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "MEANING"
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "HANZI"
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "PINYIN"
+              },
+              "syllables": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Syllable"
+                },
+                "minItems": 1,
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "kind",
+              "syllables"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AppVersion": {
+        "type": "object",
+        "properties": {
+          "major": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "patch": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          }
+        },
+        "required": [
+          "major",
+          "minor",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "ApplyV2": {
+        "type": "object",
+        "properties": {
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthorCommand"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "expectedDraftVersion",
+          "requestId",
+          "commands"
+        ],
+        "additionalProperties": false
+      },
+      "Artifact": {
+        "type": "object",
+        "properties": {
+          "packageId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "rightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "manifestSha256": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "archiveSha256": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "archiveBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 33554432
+          },
+          "expandedBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 33554432
+          }
+        },
+        "required": [
+          "packageId",
+          "contentDigest",
+          "rightsDigest",
+          "manifestSha256",
+          "archiveSha256",
+          "archiveBytes",
+          "expandedBytes"
+        ],
+        "additionalProperties": false
+      },
+      "AssetRef": {
+        "type": "object",
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/CatalogAudioTuple"
+          },
+          "associationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "assetRowVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ReadingRole"
+          },
+          "context": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attestationDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "catalog",
+          "associationId",
+          "assetRowVersion",
+          "reading",
+          "role",
+          "context",
+          "attestationDigest"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorBundle": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 2,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "ref",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorCard": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/CardRef"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "direction": {
+            "const": "HANZI_TO_MEANING"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "anchorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "rubric",
+          "direction",
+          "policy",
+          "anchorDigest"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "targets"
+              },
+              "op": {
+                "const": "APPEND"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorTarget"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "targets"
+              },
+              "op": {
+                "const": "UPDATE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorTarget"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "targets"
+              },
+              "op": {
+                "const": "REMOVE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "readings"
+              },
+              "op": {
+                "const": "APPEND"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorReading"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "readings"
+              },
+              "op": {
+                "const": "UPDATE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorReading"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "readings"
+              },
+              "op": {
+                "const": "REMOVE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "rubrics"
+              },
+              "op": {
+                "const": "APPEND"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorRubric"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "rubrics"
+              },
+              "op": {
+                "const": "UPDATE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorRubric"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "rubrics"
+              },
+              "op": {
+                "const": "REMOVE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "templates"
+              },
+              "op": {
+                "const": "APPEND"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorTemplate"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "templates"
+              },
+              "op": {
+                "const": "UPDATE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorTemplate"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "templates"
+              },
+              "op": {
+                "const": "REMOVE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "cards"
+              },
+              "op": {
+                "const": "APPEND"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorCard"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "cards"
+              },
+              "op": {
+                "const": "UPDATE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/CardRef"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorCard"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "cards"
+              },
+              "op": {
+                "const": "REMOVE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/CardRef"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "policies"
+              },
+              "op": {
+                "const": "APPEND"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorPolicy"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "policies"
+              },
+              "op": {
+                "const": "UPDATE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorPolicy"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "policies"
+              },
+              "op": {
+                "const": "REMOVE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "compatibility"
+              },
+              "op": {
+                "const": "APPEND"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorCompatibility"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "compatibility"
+              },
+              "op": {
+                "const": "UPDATE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/CardRef"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorCompatibility"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "compatibility"
+              },
+              "op": {
+                "const": "REMOVE"
+              },
+              "expected": {
+                "$ref": "#/components/schemas/CardRef"
+              }
+            },
+            "required": [
+              "collection",
+              "op",
+              "expected"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AuthorCompatibility": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardRef"
+          },
+          "anchorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "outcome": {
+            "enum": [
+              "COMPATIBLE_EDITORIAL",
+              "INCOMPATIBLE_CONTRACT",
+              "NEW_TARGET_OR_DIRECTION",
+              "UNRESOLVED"
+            ]
+          }
+        },
+        "required": [
+          "card",
+          "anchorDigest",
+          "target",
+          "rubric",
+          "outcome"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorPolicy": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "policyVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "library": {
+            "const": "ts-fsrs"
+          },
+          "libraryVersion": {
+            "const": "5.4.2"
+          },
+          "model": {
+            "const": "FSRS-6"
+          },
+          "weightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "configDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "config": {
+            "$ref": "#/components/schemas/SchedulerConfig"
+          }
+        },
+        "required": [
+          "ref",
+          "policyVersion",
+          "library",
+          "libraryVersion",
+          "model",
+          "weightsDigest",
+          "configDigest",
+          "config"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorReading": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "word": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ReadingRole"
+          },
+          "context": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "syllables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Syllable"
+            },
+            "minItems": 1,
+            "maxItems": 32
+          },
+          "displayPinyin": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Occurrence"
+            },
+            "minItems": 0,
+            "maxItems": 64
+          },
+          "normalizationVersion": {
+            "const": "PINYIN_CONTEXT_V2_CANDIDATE"
+          },
+          "alignment": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "syllableIndex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 31
+                },
+                "positions": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  },
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "syllableIndex",
+                "positions"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "word",
+          "role",
+          "context",
+          "syllables",
+          "displayPinyin",
+          "occurrences",
+          "normalizationVersion",
+          "alignment"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorRubric": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "normalizationVersion": {
+            "const": "PINYIN_CONTEXT_V2_CANDIDATE"
+          },
+          "accepted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerKey"
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "semanticDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "feedback": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "reading",
+          "kind",
+          "normalizationVersion",
+          "accepted",
+          "semanticDigest",
+          "feedback"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorTarget": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "word": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "targetCode": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "primaryGlossVi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "usageBoundary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "ref",
+          "word",
+          "targetCode",
+          "primaryGlossVi",
+          "usageBoundary"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorTemplate": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "cue": {
+            "$ref": "#/components/schemas/Cue"
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthorBundle"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "generatorVersion": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "reading",
+          "rubric",
+          "kind",
+          "cue",
+          "bundles",
+          "generatorVersion"
+        ],
+        "additionalProperties": false
+      },
+      "BuildV2": {
+        "type": "object",
+        "properties": {
+          "formatVersion": {
+            "const": 2
+          },
+          "expectedRightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expectedActivationSequence": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "expectedContentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "formatVersion",
+          "expectedRightsDigest",
+          "requestId",
+          "expectedActivationSequence",
+          "expectedContentDigest"
+        ],
+        "additionalProperties": false
+      },
+      "Bundle": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "minItems": 2,
+            "maxItems": 4
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          }
+        },
+        "required": [
+          "ref",
+          "options",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "Card": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/CardRef"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "direction": {
+            "const": "HANZI_TO_MEANING"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "anchorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "rubric",
+          "direction",
+          "policy",
+          "anchorDigest",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "CardRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "semanticVersion": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "id",
+          "semanticVersion"
+        ],
+        "additionalProperties": false
+      },
+      "CatalogAudioTuple": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "const": "WORD"
+          },
+          "entityId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revisionNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "assetId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "mediaType": {
+            "const": "AUDIO"
+          },
+          "reading": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "\\S"
+          },
+          "locale": {
+            "type": "string",
+            "maxLength": 35,
+            "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "null"
+          },
+          "altText": {
+            "type": "null"
+          },
+          "strokeVersion": {
+            "type": "null"
+          },
+          "format": {
+            "const": "MP3"
+          },
+          "sha256": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2097152
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^media/[0-9a-f]{64}\\.mp3$"
+          }
+        },
+        "required": [
+          "entityType",
+          "entityId",
+          "revisionNo",
+          "assetId",
+          "mediaType",
+          "reading",
+          "locale",
+          "isDefault",
+          "position",
+          "altText",
+          "strokeVersion",
+          "format",
+          "sha256",
+          "sizeBytes",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "CatalogDependency": {
+        "type": "object",
+        "properties": {
+          "levelId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "releaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "levelId",
+          "releaseId",
+          "contentDigest"
+        ],
+        "additionalProperties": false
+      },
+      "Challenge": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "nonce": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "sessionFamilyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "descriptorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "policyVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "issuedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "challengeId",
+          "nonce",
+          "ownerId",
+          "sessionFamilyId",
+          "installId",
+          "deviceKeyThumbprint",
+          "descriptorDigest",
+          "policyVersion",
+          "issuedAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "ChallengeRequest": {
+        "type": "object",
+        "properties": {
+          "descriptorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "policyVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "devicePublicKeySpkiBase64url": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "descriptorDigest",
+          "installId",
+          "deviceKeyThumbprint",
+          "policyVersion",
+          "devicePublicKeySpkiBase64url"
+        ],
+        "additionalProperties": false
+      },
+      "Compatibility": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardRef"
+          },
+          "anchorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "outcome": {
+            "enum": [
+              "COMPATIBLE_EDITORIAL",
+              "INCOMPATIBLE_CONTRACT",
+              "NEW_TARGET_OR_DIRECTION",
+              "UNRESOLVED"
+            ]
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          }
+        },
+        "required": [
+          "card",
+          "anchorDigest",
+          "target",
+          "rubric",
+          "outcome",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "ContextWord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "hanzi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "hanzi"
+        ],
+        "additionalProperties": false
+      },
+      "CoreDefinitions": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 2
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "minItems": 1,
+            "maxItems": 504
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "minItems": 1,
+            "maxItems": 4096
+          },
+          "rubrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rubric"
+            },
+            "minItems": 1,
+            "maxItems": 8192
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Template"
+            },
+            "minItems": 1,
+            "maxItems": 8192
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "minItems": 1,
+            "maxItems": 504
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Policy"
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "compatibility": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Compatibility"
+            },
+            "minItems": 0,
+            "maxItems": 4096
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "dependency",
+          "targets",
+          "readings",
+          "rubrics",
+          "templates",
+          "cards",
+          "policies",
+          "compatibility"
+        ],
+        "additionalProperties": false
+      },
+      "CreateV2": {
+        "type": "object",
+        "properties": {
+          "expectedActiveReleaseId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "baseReleaseId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "versionCode": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          }
+        },
+        "required": [
+          "expectedActiveReleaseId",
+          "baseReleaseId",
+          "versionCode",
+          "reason",
+          "requestId",
+          "dependency"
+        ],
+        "additionalProperties": false
+      },
+      "Cue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "TEXT"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "context": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "context"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "AUDIO"
+              },
+              "asset": {
+                "$ref": "#/components/schemas/AssetRef"
+              },
+              "context": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "asset",
+              "context"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Descriptor": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "purpose": {
+            "const": "LEARNING_DISTRIBUTION"
+          },
+          "issuer": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "environment": {
+            "enum": [
+              "local",
+              "test"
+            ]
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "levelId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "learningReleaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "activationSequence": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "catalog": {
+            "$ref": "#/components/schemas/Artifact"
+          },
+          "companion": {
+            "$ref": "#/components/schemas/Artifact"
+          },
+          "issuedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "purpose",
+          "issuer",
+          "audience",
+          "environment",
+          "keyId",
+          "levelId",
+          "learningReleaseId",
+          "dependency",
+          "activationSequence",
+          "catalog",
+          "companion",
+          "issuedAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "Digest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "DraftItem": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "targets"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorTarget"
+              },
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "collection",
+              "value",
+              "reviewSubjects"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "readings"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorReading"
+              },
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "collection",
+              "value",
+              "reviewSubjects"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "rubrics"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorRubric"
+              },
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "collection",
+              "value",
+              "reviewSubjects"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "templates"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorTemplate"
+              },
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 9
+              }
+            },
+            "required": [
+              "collection",
+              "value",
+              "reviewSubjects"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "cards"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorCard"
+              },
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "collection",
+              "value",
+              "reviewSubjects"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "policies"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorPolicy"
+              },
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "collection",
+              "value",
+              "reviewSubjects"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "const": "compatibility"
+              },
+              "value": {
+                "$ref": "#/components/schemas/AuthorCompatibility"
+              },
+              "reviewSubjects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReviewSubjectView"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "collection",
+              "value",
+              "reviewSubjects"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Semantic invariant: exactly one server-derived subject per item and one per nested bundle; no duplicate or foreign subject; digest computed over exact persisted body excluding its own review."
+      },
+      "DraftRightsV2": {
+        "type": "object",
+        "properties": {
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "expectedDecisionId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "offlineAllowed": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CLEARED",
+              "RESTRICTED"
+            ]
+          },
+          "evidenceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "contentDigest",
+          "expectedDecisionId",
+          "offlineAllowed",
+          "status",
+          "evidenceRef",
+          "requestId",
+          "expectedDraftVersion"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "RESTRICTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "offlineAllowed": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DraftSummary": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "learningReleaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "levelId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "rowVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "state": {
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "expectedActiveReleaseId": {
+            "$ref": "#/components/schemas/NullableId"
+          }
+        },
+        "required": [
+          "draftId",
+          "learningReleaseId",
+          "levelId",
+          "dependency",
+          "rowVersion",
+          "state",
+          "expectedActiveReleaseId"
+        ],
+        "additionalProperties": false
+      },
+      "Grant": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "purpose": {
+            "const": "OFFLINE_LEARNING"
+          },
+          "issuer": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "environment": {
+            "enum": [
+              "local",
+              "test"
+            ]
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "grantId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "sessionFamilyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/GrantScope"
+          },
+          "policyVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "issuedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "notBefore": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "permittedActions": {
+            "type": "array",
+            "items": {
+              "const": "CORE_LEARNING"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "grantSequence": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "purpose",
+          "issuer",
+          "audience",
+          "environment",
+          "keyId",
+          "grantId",
+          "ownerId",
+          "sessionFamilyId",
+          "installId",
+          "deviceKeyThumbprint",
+          "scope",
+          "policyVersion",
+          "issuedAt",
+          "notBefore",
+          "expiresAt",
+          "permittedActions",
+          "grantSequence"
+        ],
+        "additionalProperties": false
+      },
+      "GrantRequest": {
+        "type": "object",
+        "properties": {
+          "descriptorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "challengeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "proof": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "policyVersion": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "required": [
+          "descriptorDigest",
+          "installId",
+          "deviceKeyThumbprint",
+          "challengeId",
+          "proof",
+          "policyVersion"
+        ],
+        "additionalProperties": false
+      },
+      "GrantScope": {
+        "type": "object",
+        "properties": {
+          "levelId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "catalogReleaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "catalogContentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "learningReleaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "learningContentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "descriptorDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "activationSequence": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "rightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "levelId",
+          "catalogReleaseId",
+          "catalogContentDigest",
+          "learningReleaseId",
+          "learningContentDigest",
+          "descriptorDigest",
+          "activationSequence",
+          "rightsDigest"
+        ],
+        "additionalProperties": false
+      },
+      "Id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "ItemPage": {
+        "type": "object",
+        "properties": {
+          "draftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftItem"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "draftVersion",
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "Kind": {
+        "enum": [
+          "HANZI_TO_MEANING",
+          "MEANING_TO_HANZI",
+          "HANZI_TO_PINYIN",
+          "AUDIO_TO_HANZI"
+        ]
+      },
+      "NullableId": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Id"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Occurrence": {
+        "type": "object",
+        "properties": {
+          "word": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          },
+          "character": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "hanzi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1
+          }
+        },
+        "required": [
+          "word",
+          "position",
+          "character",
+          "hanzi"
+        ],
+        "additionalProperties": false
+      },
+      "Option": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "display": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "answer": {
+            "$ref": "#/components/schemas/AnswerKey"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "judgment": {
+            "enum": [
+              "CORRECT",
+              "INCORRECT_IN_CONTEXT"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "display",
+          "answer",
+          "target",
+          "judgment"
+        ],
+        "additionalProperties": false
+      },
+      "Policy": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "policyVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "library": {
+            "const": "ts-fsrs"
+          },
+          "libraryVersion": {
+            "const": "5.4.2"
+          },
+          "model": {
+            "const": "FSRS-6"
+          },
+          "weightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "configDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          },
+          "config": {
+            "$ref": "#/components/schemas/SchedulerConfig"
+          }
+        },
+        "required": [
+          "ref",
+          "policyVersion",
+          "library",
+          "libraryVersion",
+          "model",
+          "weightsDigest",
+          "configDigest",
+          "review",
+          "config"
+        ],
+        "additionalProperties": false
+      },
+      "ProblemV2": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_REQUEST",
+              "AUTH_REQUIRED",
+              "FORBIDDEN",
+              "NOT_FOUND",
+              "STALE_VERSION",
+              "IDEMPOTENCY_CONFLICT",
+              "REVIEW_STALE",
+              "RIGHTS_STALE",
+              "ACTIVE_STALE",
+              "INCOMPATIBLE_CLIENT",
+              "CHALLENGE_INVALID",
+              "INVALID_CONTENT",
+              "PAYLOAD_TOO_LARGE",
+              "BUSY",
+              "STORAGE_UNAVAILABLE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "correlationId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "correlationId"
+        ],
+        "additionalProperties": false
+      },
+      "PublicationReceipt": {
+        "type": "object",
+        "properties": {
+          "releaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "activationSequence": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "rightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "validationDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "releaseId",
+          "contentDigest",
+          "activationSequence",
+          "requestId",
+          "dependency",
+          "rightsDigest",
+          "validationDigest"
+        ],
+        "additionalProperties": false
+      },
+      "PublishV2": {
+        "type": "object",
+        "properties": {
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "expectedActiveReleaseId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "validationDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "contextDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "reviewSetDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "rightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "expectedValidationDecisionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "policyVersions": {
+            "type": "object",
+            "properties": {
+              "normalization": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "quiz": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "generator": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "scheduler": {
+                "$ref": "#/components/schemas/Version"
+              }
+            },
+            "required": [
+              "normalization",
+              "quiz",
+              "generator",
+              "scheduler"
+            ],
+            "additionalProperties": false
+          },
+          "validationReportDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "expectedDraftVersion",
+          "expectedActiveReleaseId",
+          "validationDigest",
+          "reason",
+          "requestId",
+          "contentDigest",
+          "contextDigest",
+          "reviewSetDigest",
+          "rightsDigest",
+          "expectedValidationDecisionId",
+          "policyVersions",
+          "validationReportDigest"
+        ],
+        "additionalProperties": false
+      },
+      "Reading": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "word": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ReadingRole"
+          },
+          "context": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "syllables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Syllable"
+            },
+            "minItems": 1,
+            "maxItems": 32
+          },
+          "displayPinyin": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Occurrence"
+            },
+            "minItems": 0,
+            "maxItems": 64
+          },
+          "normalizationVersion": {
+            "const": "PINYIN_CONTEXT_V2_CANDIDATE"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          },
+          "alignment": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "syllableIndex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 31
+                },
+                "positions": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  },
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "syllableIndex",
+                "positions"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "word",
+          "role",
+          "context",
+          "syllables",
+          "displayPinyin",
+          "occurrences",
+          "normalizationVersion",
+          "review",
+          "alignment"
+        ],
+        "additionalProperties": false
+      },
+      "ReadingRole": {
+        "enum": [
+          "LEXICAL",
+          "CONTEXTUAL_SURFACE",
+          "CHARACTER_REFERENCE"
+        ]
+      },
+      "Ref": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewEvidence": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reviewDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "reviewId",
+          "reviewDigest"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewReceipt": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reviewDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "draftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "result": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          }
+        },
+        "required": [
+          "reviewId",
+          "reviewDigest",
+          "draftVersion",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewSubject": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "targets"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "readings"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "rubrics"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "templates"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "cards"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/CardRef"
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "policies"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/Ref"
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "compatibility"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/CardRef"
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "bundles"
+              },
+              "subject": {
+                "type": "object",
+                "properties": {
+                  "template": {
+                    "$ref": "#/components/schemas/Ref"
+                  },
+                  "bundle": {
+                    "$ref": "#/components/schemas/Ref"
+                  }
+                },
+                "required": [
+                  "template",
+                  "bundle"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "subject"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ReviewV2": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "contextDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ReviewSubject"
+          },
+          "bodyDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "result": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "evidenceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedDraftVersion",
+          "dependency",
+          "contextDigest",
+          "item",
+          "bodyDigest",
+          "result",
+          "evidenceRef"
+        ],
+        "additionalProperties": false
+      },
+      "Revision": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "RightsReceipt": {
+        "type": "object",
+        "properties": {
+          "decisionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CLEARED",
+              "RESTRICTED"
+            ]
+          },
+          "offlineAllowed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "decisionId",
+          "contentDigest",
+          "status",
+          "offlineAllowed"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "RESTRICTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "offlineAllowed": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "RightsV2": {
+        "type": "object",
+        "properties": {
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "expectedDecisionId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "offlineAllowed": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CLEARED",
+              "RESTRICTED"
+            ]
+          },
+          "evidenceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "contentDigest",
+          "expectedDecisionId",
+          "offlineAllowed",
+          "status",
+          "evidenceRef",
+          "requestId"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "RESTRICTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "offlineAllowed": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "RollbackV2": {
+        "type": "object",
+        "properties": {
+          "expectedActiveReleaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "targetRetiredReleaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expectedRightsDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "expectedActivationSequence": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "expectedActiveReleaseId",
+          "targetRetiredReleaseId",
+          "reason",
+          "requestId",
+          "expectedRightsDigest",
+          "expectedActivationSequence"
+        ],
+        "additionalProperties": false
+      },
+      "Rubric": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "normalizationVersion": {
+            "const": "PINYIN_CONTEXT_V2_CANDIDATE"
+          },
+          "accepted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerKey"
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "semanticDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "feedback": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "reading",
+          "kind",
+          "normalizationVersion",
+          "accepted",
+          "semanticDigest",
+          "feedback",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "SchedulerConfig": {
+        "type": "object",
+        "properties": {
+          "weights": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,8})?$",
+              "maxLength": 24
+            },
+            "minItems": 21,
+            "maxItems": 21
+          },
+          "requestRetention": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,8})?$",
+            "maxLength": 24
+          },
+          "enableFuzz": {
+            "const": false
+          },
+          "enableShortTerm": {
+            "type": "boolean"
+          },
+          "learningSteps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,3}m$"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "relearningSteps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,3}m$"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "maximumInterval": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 36500
+          }
+        },
+        "required": [
+          "weights",
+          "requestRetention",
+          "enableFuzz",
+          "enableShortTerm",
+          "learningSteps",
+          "relearningSteps",
+          "maximumInterval"
+        ],
+        "additionalProperties": false
+      },
+      "SignedEnvelope": {
+        "type": "object",
+        "properties": {
+          "payloadBase64url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "signatureBase64url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "algorithm": {
+            "const": "Ed25519"
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "required": [
+          "payloadBase64url",
+          "signatureBase64url",
+          "algorithm",
+          "keyId"
+        ],
+        "additionalProperties": false
+      },
+      "Syllable": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "enum": [
+              "a",
+              "ai",
+              "an",
+              "ang",
+              "ao",
+              "ba",
+              "bai",
+              "ban",
+              "bang",
+              "bao",
+              "bei",
+              "ben",
+              "beng",
+              "bi",
+              "bian",
+              "biao",
+              "bie",
+              "bin",
+              "bing",
+              "bo",
+              "bu",
+              "ca",
+              "cai",
+              "can",
+              "cang",
+              "cao",
+              "ce",
+              "cen",
+              "ceng",
+              "cha",
+              "chai",
+              "chan",
+              "chang",
+              "chao",
+              "che",
+              "chen",
+              "cheng",
+              "chi",
+              "chong",
+              "chou",
+              "chu",
+              "chua",
+              "chuai",
+              "chuan",
+              "chuang",
+              "chui",
+              "chun",
+              "chuo",
+              "ci",
+              "cong",
+              "cou",
+              "cu",
+              "cuan",
+              "cui",
+              "cun",
+              "cuo",
+              "da",
+              "dai",
+              "dan",
+              "dang",
+              "dao",
+              "de",
+              "dei",
+              "deng",
+              "di",
+              "dia",
+              "dian",
+              "diao",
+              "die",
+              "ding",
+              "diu",
+              "dong",
+              "dou",
+              "du",
+              "duan",
+              "dui",
+              "dun",
+              "duo",
+              "e",
+              "ei",
+              "en",
+              "eng",
+              "er",
+              "fa",
+              "fan",
+              "fang",
+              "fei",
+              "fen",
+              "feng",
+              "fo",
+              "fou",
+              "fu",
+              "ga",
+              "gai",
+              "gan",
+              "gang",
+              "gao",
+              "ge",
+              "gei",
+              "gen",
+              "geng",
+              "gong",
+              "gou",
+              "gu",
+              "gua",
+              "guai",
+              "guan",
+              "guang",
+              "gui",
+              "gun",
+              "guo",
+              "ha",
+              "hai",
+              "han",
+              "hang",
+              "hao",
+              "he",
+              "hei",
+              "hen",
+              "heng",
+              "hong",
+              "hou",
+              "hu",
+              "hua",
+              "huai",
+              "huan",
+              "huang",
+              "hui",
+              "hun",
+              "huo",
+              "ji",
+              "jia",
+              "jian",
+              "jiang",
+              "jiao",
+              "jie",
+              "jin",
+              "jing",
+              "jiong",
+              "jiu",
+              "ju",
+              "juan",
+              "jue",
+              "jun",
+              "ka",
+              "kai",
+              "kan",
+              "kang",
+              "kao",
+              "ke",
+              "ken",
+              "keng",
+              "kong",
+              "kou",
+              "ku",
+              "kua",
+              "kuai",
+              "kuan",
+              "kuang",
+              "kui",
+              "kun",
+              "kuo",
+              "la",
+              "lai",
+              "lan",
+              "lang",
+              "lao",
+              "le",
+              "lei",
+              "leng",
+              "li",
+              "lia",
+              "lian",
+              "liang",
+              "liao",
+              "lie",
+              "lin",
+              "ling",
+              "liu",
+              "lo",
+              "long",
+              "lou",
+              "lu",
+              "luan",
+              "lun",
+              "luo",
+              "lü",
+              "lüe",
+              "ma",
+              "mai",
+              "man",
+              "mang",
+              "mao",
+              "me",
+              "mei",
+              "men",
+              "meng",
+              "mi",
+              "mian",
+              "miao",
+              "mie",
+              "min",
+              "ming",
+              "miu",
+              "mo",
+              "mou",
+              "mu",
+              "na",
+              "nai",
+              "nan",
+              "nang",
+              "nao",
+              "ne",
+              "nei",
+              "nen",
+              "neng",
+              "ni",
+              "nian",
+              "niang",
+              "niao",
+              "nie",
+              "nin",
+              "ning",
+              "niu",
+              "nong",
+              "nou",
+              "nu",
+              "nuan",
+              "nuo",
+              "nü",
+              "nüe",
+              "o",
+              "ou",
+              "pa",
+              "pai",
+              "pan",
+              "pang",
+              "pao",
+              "pei",
+              "pen",
+              "peng",
+              "pi",
+              "pian",
+              "piao",
+              "pie",
+              "pin",
+              "ping",
+              "po",
+              "pou",
+              "pu",
+              "qi",
+              "qia",
+              "qian",
+              "qiang",
+              "qiao",
+              "qie",
+              "qin",
+              "qing",
+              "qiong",
+              "qiu",
+              "qu",
+              "quan",
+              "que",
+              "qun",
+              "ran",
+              "rang",
+              "rao",
+              "re",
+              "ren",
+              "reng",
+              "ri",
+              "rong",
+              "rou",
+              "ru",
+              "ruan",
+              "rui",
+              "run",
+              "ruo",
+              "sa",
+              "sai",
+              "san",
+              "sang",
+              "sao",
+              "se",
+              "sen",
+              "seng",
+              "sha",
+              "shai",
+              "shan",
+              "shang",
+              "shao",
+              "she",
+              "shei",
+              "shen",
+              "sheng",
+              "shi",
+              "shou",
+              "shu",
+              "shua",
+              "shuai",
+              "shuan",
+              "shuang",
+              "shui",
+              "shun",
+              "shuo",
+              "si",
+              "song",
+              "sou",
+              "su",
+              "suan",
+              "sui",
+              "sun",
+              "suo",
+              "ta",
+              "tai",
+              "tan",
+              "tang",
+              "tao",
+              "te",
+              "teng",
+              "ti",
+              "tian",
+              "tiao",
+              "tie",
+              "ting",
+              "tong",
+              "tou",
+              "tu",
+              "tuan",
+              "tui",
+              "tun",
+              "tuo",
+              "wa",
+              "wai",
+              "wan",
+              "wang",
+              "wei",
+              "wen",
+              "weng",
+              "wo",
+              "wu",
+              "xi",
+              "xia",
+              "xian",
+              "xiang",
+              "xiao",
+              "xie",
+              "xin",
+              "xing",
+              "xiong",
+              "xiu",
+              "xu",
+              "xuan",
+              "xue",
+              "xun",
+              "ya",
+              "yan",
+              "yang",
+              "yao",
+              "ye",
+              "yi",
+              "yin",
+              "ying",
+              "yo",
+              "yong",
+              "you",
+              "yu",
+              "yuan",
+              "yue",
+              "yun",
+              "za",
+              "zai",
+              "zan",
+              "zang",
+              "zao",
+              "ze",
+              "zei",
+              "zen",
+              "zeng",
+              "zha",
+              "zhai",
+              "zhan",
+              "zhang",
+              "zhao",
+              "zhe",
+              "zhei",
+              "zhen",
+              "zheng",
+              "zhi",
+              "zhong",
+              "zhou",
+              "zhu",
+              "zhua",
+              "zhuai",
+              "zhuan",
+              "zhuang",
+              "zhui",
+              "zhun",
+              "zhuo",
+              "zi",
+              "zong",
+              "zou",
+              "zu",
+              "zuan",
+              "zui",
+              "zun",
+              "zuo"
+            ]
+          },
+          "tone": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "erhua": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "base",
+          "tone",
+          "erhua"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "erhua": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "base": {
+                  "not": {
+                    "const": "er"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Target": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "word": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "targetCode": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "primaryGlossVi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "usageBoundary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          }
+        },
+        "required": [
+          "ref",
+          "word",
+          "targetCode",
+          "primaryGlossVi",
+          "usageBoundary",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "Template": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "cue": {
+            "$ref": "#/components/schemas/Cue"
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bundle"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "generatorVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewEvidence"
+          }
+        },
+        "required": [
+          "ref",
+          "target",
+          "reading",
+          "rubric",
+          "kind",
+          "cue",
+          "bundles",
+          "generatorVersion",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "TimePayload": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "const": "TIME_ANCHOR"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "grantDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "requestNonce": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "serverAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "schemaVersion": {
+            "const": 2
+          },
+          "issuer": {
+            "const": "laoban-test"
+          },
+          "audience": {
+            "const": "laoban-mobile-test"
+          },
+          "environment": {
+            "const": "test"
+          },
+          "keyId": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "sessionFamilyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "purpose",
+          "ownerId",
+          "installId",
+          "grantDigest",
+          "requestNonce",
+          "serverAt",
+          "schemaVersion",
+          "issuer",
+          "audience",
+          "environment",
+          "keyId",
+          "sessionFamilyId",
+          "deviceKeyThumbprint",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "TimeRequest": {
+        "type": "object",
+        "properties": {
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "grantDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "requestNonce": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "installId",
+          "grantDigest",
+          "requestNonce"
+        ],
+        "additionalProperties": false
+      },
+      "TimeResponse": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/TimePayload"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "payload",
+          "signature"
+        ],
+        "additionalProperties": false
+      },
+      "Timestamp": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "TrustContext": {
+        "type": "object",
+        "properties": {
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kind"
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "uniqueItems": true
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextWord"
+            },
+            "minItems": 504,
+            "maxItems": 504
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Occurrence"
+            },
+            "minItems": 828,
+            "maxItems": 828
+          },
+          "assets": {
+            "type": "array",
+            "maxItems": 8192,
+            "items": {
+              "$ref": "#/components/schemas/CatalogAudioTuple"
+            }
+          },
+          "attestations": {
+            "type": "array",
+            "maxItems": 8192,
+            "items": {
+              "$ref": "#/components/schemas/AssetRef"
+            }
+          }
+        },
+        "required": [
+          "dependency",
+          "kinds",
+          "words",
+          "occurrences",
+          "assets",
+          "attestations"
+        ],
+        "additionalProperties": false
+      },
+      "V2Entry": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "enum": [
+              "manifest.json",
+              "header.json",
+              "targets.ndjson",
+              "readings.ndjson",
+              "rubrics.ndjson",
+              "templates.ndjson",
+              "cards.ndjson",
+              "policies.ndjson",
+              "compatibility.ndjson",
+              "words.ndjson",
+              "occurrences.ndjson",
+              "assets.ndjson",
+              "attestations.ndjson"
+            ]
+          },
+          "sha256": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 33554432
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "sizeBytes"
+        ],
+        "additionalProperties": false
+      },
+      "V2Manifest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "LEARNING"
+          },
+          "schemaVersion": {
+            "const": 2
+          },
+          "packageId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "learningReleaseId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contentVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "contextDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "reviewSetDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "validationDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "frameManifestSha256": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "const": "CORE_DEFINITIONS_V2_FRAMED"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "minAppVersion": {
+            "type": "object",
+            "properties": {
+              "android": {
+                "$ref": "#/components/schemas/AppVersion"
+              },
+              "ios": {
+                "$ref": "#/components/schemas/AppVersion"
+              }
+            },
+            "required": [
+              "android",
+              "ios"
+            ],
+            "additionalProperties": false
+          },
+          "policyVersions": {
+            "type": "object",
+            "properties": {
+              "normalization": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "quiz": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "generator": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "scheduler": {
+                "$ref": "#/components/schemas/Version"
+              }
+            },
+            "required": [
+              "normalization",
+              "quiz",
+              "generator",
+              "scheduler"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+            "format": "date-time"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V2Entry"
+            },
+            "minItems": 13,
+            "maxItems": 13
+          }
+        },
+        "required": [
+          "kind",
+          "schemaVersion",
+          "packageId",
+          "learningReleaseId",
+          "contentVersion",
+          "dependency",
+          "contextDigest",
+          "contentDigest",
+          "reviewSetDigest",
+          "validationDigest",
+          "frameManifestSha256",
+          "capabilities",
+          "minAppVersion",
+          "policyVersions",
+          "createdAt",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "V2Negotiation": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "enum": [
+              "android",
+              "ios"
+            ]
+          },
+          "appVersion": {
+            "$ref": "#/components/schemas/AppVersion"
+          },
+          "supportedFormats": {
+            "type": "array",
+            "items": {
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "CORE_DEFINITIONS",
+                "CORE_DEFINITIONS_V2_FRAMED"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "policyVersions": {
+            "type": "object",
+            "properties": {
+              "normalization": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "quiz": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "generator": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "scheduler": {
+                "$ref": "#/components/schemas/Version"
+              }
+            },
+            "required": [
+              "normalization",
+              "quiz",
+              "generator",
+              "scheduler"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "platform",
+          "appVersion",
+          "supportedFormats",
+          "capabilities",
+          "policyVersions"
+        ],
+        "additionalProperties": false
+      },
+      "ValidateV2": {
+        "type": "object",
+        "properties": {
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "expectedActiveReleaseId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "expectedDraftVersion",
+          "expectedActiveReleaseId",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "ValidationApproval": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "result": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "evidenceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "validationReportDigest": {
+            "$ref": "#/components/schemas/Digest"
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedDraftVersion",
+          "validationReportDigest",
+          "result",
+          "evidenceRef"
+        ],
+        "additionalProperties": false
+      },
+      "ValidationApprovalReceipt": {
+        "type": "object",
+        "properties": {
+          "decisionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "result": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "draftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "validationReportDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "validationDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "decisionId",
+          "validationReportDigest",
+          "result",
+          "draftVersion",
+          "validationDigest"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "result": {
+                  "const": "APPROVED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "validationDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "validationDigest": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ValidationV2": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "$ref": "#/components/schemas/Version"
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "code",
+                "reference",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "totalIssues": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "draftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "contextDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "reviewSetDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rightsDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policyVersions": {
+            "type": "object",
+            "properties": {
+              "normalization": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "quiz": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "generator": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "scheduler": {
+                "$ref": "#/components/schemas/Version"
+              }
+            },
+            "required": [
+              "normalization",
+              "quiz",
+              "generator",
+              "scheduler"
+            ],
+            "additionalProperties": false
+          },
+          "validationReportDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "valid",
+          "contentDigest",
+          "validationReportDigest",
+          "issues",
+          "totalIssues",
+          "truncated",
+          "draftVersion",
+          "dependency",
+          "contextDigest",
+          "reviewSetDigest",
+          "rightsDigest",
+          "policyVersions"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "valid": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reviewSetDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                },
+                "rightsDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                },
+                "totalIssues": {
+                  "const": 0
+                },
+                "issues": {
+                  "maxItems": 0
+                },
+                "truncated": {
+                  "const": false
+                },
+                "validationReportDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "totalIssues": {
+                  "minimum": 1
+                },
+                "validationReportDigest": {
+                  "type": "null"
+                },
+                "issues": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        ],
+        "description": "Semantic invariant in addition to schema: totalIssues >= issues.length; truncated iff totalIssues > issues.length; valid iff zero issues. Invalid reports never carry report digest."
+      },
+      "Version": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "ReviewSubjectView": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ReviewSubject"
+          },
+          "bodyDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "state": {
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "STALE"
+            ]
+          },
+          "currentReview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "bodyDigest",
+          "state",
+          "currentReview"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "enum": [
+                    "APPROVED",
+                    "REJECTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "currentReview": {
+                  "$ref": "#/components/schemas/ReviewEvidence"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "currentReview": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ],
+        "description": "PENDING/STALE expose no current decision; historical evidence is not current. APPROVED/REJECTED require server-bound decision evidence."
+      },
+      "EnrollmentRequest": {
+        "type": "object",
+        "properties": {
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "devicePublicKeySpkiBase64url": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "installId",
+          "deviceKeyThumbprint",
+          "devicePublicKeySpkiBase64url"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentChallenge": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "const": "DEVICE_ENROLLMENT"
+          },
+          "challengeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "nonce": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "sessionFamilyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "issuedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "purpose",
+          "challengeId",
+          "nonce",
+          "ownerId",
+          "sessionFamilyId",
+          "installId",
+          "deviceKeyThumbprint",
+          "issuedAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentComplete": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "proof": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 107
+          },
+          "devicePublicKeySpkiBase64url": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "challengeId",
+          "proof",
+          "devicePublicKeySpkiBase64url"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentReceipt": {
+        "type": "object",
+        "properties": {
+          "installId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceKeyThumbprint": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "epoch": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "assurance": {
+            "enum": [
+              "POSSESSION_ONLY",
+              "VERIFIED_HARDWARE"
+            ]
+          }
+        },
+        "required": [
+          "installId",
+          "deviceKeyThumbprint",
+          "epoch",
+          "assurance"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

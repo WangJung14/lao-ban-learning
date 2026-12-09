@@ -1,0 +1,2658 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://laoban.example/research/cf03/core-candidate.schema.json",
+  "title": "CF-03 consolidated unapproved research candidate",
+  "$ref": "#/$defs/CoreDefinitions",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "Digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Timestamp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "Version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "NullableId": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "Ref": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "id",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "CardRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "semanticVersion": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "id",
+        "semanticVersion"
+      ],
+      "additionalProperties": false
+    },
+    "AppVersion": {
+      "type": "object",
+      "properties": {
+        "major": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "patch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        }
+      },
+      "required": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    "Syllable": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "enum": [
+            "a",
+            "ai",
+            "an",
+            "ang",
+            "ao",
+            "ba",
+            "bai",
+            "ban",
+            "bang",
+            "bao",
+            "bei",
+            "ben",
+            "beng",
+            "bi",
+            "bian",
+            "biao",
+            "bie",
+            "bin",
+            "bing",
+            "bo",
+            "bu",
+            "ca",
+            "cai",
+            "can",
+            "cang",
+            "cao",
+            "ce",
+            "cen",
+            "ceng",
+            "cha",
+            "chai",
+            "chan",
+            "chang",
+            "chao",
+            "che",
+            "chen",
+            "cheng",
+            "chi",
+            "chong",
+            "chou",
+            "chu",
+            "chua",
+            "chuai",
+            "chuan",
+            "chuang",
+            "chui",
+            "chun",
+            "chuo",
+            "ci",
+            "cong",
+            "cou",
+            "cu",
+            "cuan",
+            "cui",
+            "cun",
+            "cuo",
+            "da",
+            "dai",
+            "dan",
+            "dang",
+            "dao",
+            "de",
+            "dei",
+            "deng",
+            "di",
+            "dia",
+            "dian",
+            "diao",
+            "die",
+            "ding",
+            "diu",
+            "dong",
+            "dou",
+            "du",
+            "duan",
+            "dui",
+            "dun",
+            "duo",
+            "e",
+            "ei",
+            "en",
+            "eng",
+            "er",
+            "fa",
+            "fan",
+            "fang",
+            "fei",
+            "fen",
+            "feng",
+            "fo",
+            "fou",
+            "fu",
+            "ga",
+            "gai",
+            "gan",
+            "gang",
+            "gao",
+            "ge",
+            "gei",
+            "gen",
+            "geng",
+            "gong",
+            "gou",
+            "gu",
+            "gua",
+            "guai",
+            "guan",
+            "guang",
+            "gui",
+            "gun",
+            "guo",
+            "ha",
+            "hai",
+            "han",
+            "hang",
+            "hao",
+            "he",
+            "hei",
+            "hen",
+            "heng",
+            "hong",
+            "hou",
+            "hu",
+            "hua",
+            "huai",
+            "huan",
+            "huang",
+            "hui",
+            "hun",
+            "huo",
+            "ji",
+            "jia",
+            "jian",
+            "jiang",
+            "jiao",
+            "jie",
+            "jin",
+            "jing",
+            "jiong",
+            "jiu",
+            "ju",
+            "juan",
+            "jue",
+            "jun",
+            "ka",
+            "kai",
+            "kan",
+            "kang",
+            "kao",
+            "ke",
+            "ken",
+            "keng",
+            "kong",
+            "kou",
+            "ku",
+            "kua",
+            "kuai",
+            "kuan",
+            "kuang",
+            "kui",
+            "kun",
+            "kuo",
+            "la",
+            "lai",
+            "lan",
+            "lang",
+            "lao",
+            "le",
+            "lei",
+            "leng",
+            "li",
+            "lia",
+            "lian",
+            "liang",
+            "liao",
+            "lie",
+            "lin",
+            "ling",
+            "liu",
+            "lo",
+            "long",
+            "lou",
+            "lu",
+            "luan",
+            "lun",
+            "luo",
+            "lü",
+            "lüe",
+            "ma",
+            "mai",
+            "man",
+            "mang",
+            "mao",
+            "me",
+            "mei",
+            "men",
+            "meng",
+            "mi",
+            "mian",
+            "miao",
+            "mie",
+            "min",
+            "ming",
+            "miu",
+            "mo",
+            "mou",
+            "mu",
+            "na",
+            "nai",
+            "nan",
+            "nang",
+            "nao",
+            "ne",
+            "nei",
+            "nen",
+            "neng",
+            "ni",
+            "nian",
+            "niang",
+            "niao",
+            "nie",
+            "nin",
+            "ning",
+            "niu",
+            "nong",
+            "nou",
+            "nu",
+            "nuan",
+            "nuo",
+            "nü",
+            "nüe",
+            "o",
+            "ou",
+            "pa",
+            "pai",
+            "pan",
+            "pang",
+            "pao",
+            "pei",
+            "pen",
+            "peng",
+            "pi",
+            "pian",
+            "piao",
+            "pie",
+            "pin",
+            "ping",
+            "po",
+            "pou",
+            "pu",
+            "qi",
+            "qia",
+            "qian",
+            "qiang",
+            "qiao",
+            "qie",
+            "qin",
+            "qing",
+            "qiong",
+            "qiu",
+            "qu",
+            "quan",
+            "que",
+            "qun",
+            "ran",
+            "rang",
+            "rao",
+            "re",
+            "ren",
+            "reng",
+            "ri",
+            "rong",
+            "rou",
+            "ru",
+            "ruan",
+            "rui",
+            "run",
+            "ruo",
+            "sa",
+            "sai",
+            "san",
+            "sang",
+            "sao",
+            "se",
+            "sen",
+            "seng",
+            "sha",
+            "shai",
+            "shan",
+            "shang",
+            "shao",
+            "she",
+            "shei",
+            "shen",
+            "sheng",
+            "shi",
+            "shou",
+            "shu",
+            "shua",
+            "shuai",
+            "shuan",
+            "shuang",
+            "shui",
+            "shun",
+            "shuo",
+            "si",
+            "song",
+            "sou",
+            "su",
+            "suan",
+            "sui",
+            "sun",
+            "suo",
+            "ta",
+            "tai",
+            "tan",
+            "tang",
+            "tao",
+            "te",
+            "teng",
+            "ti",
+            "tian",
+            "tiao",
+            "tie",
+            "ting",
+            "tong",
+            "tou",
+            "tu",
+            "tuan",
+            "tui",
+            "tun",
+            "tuo",
+            "wa",
+            "wai",
+            "wan",
+            "wang",
+            "wei",
+            "wen",
+            "weng",
+            "wo",
+            "wu",
+            "xi",
+            "xia",
+            "xian",
+            "xiang",
+            "xiao",
+            "xie",
+            "xin",
+            "xing",
+            "xiong",
+            "xiu",
+            "xu",
+            "xuan",
+            "xue",
+            "xun",
+            "ya",
+            "yan",
+            "yang",
+            "yao",
+            "ye",
+            "yi",
+            "yin",
+            "ying",
+            "yo",
+            "yong",
+            "you",
+            "yu",
+            "yuan",
+            "yue",
+            "yun",
+            "za",
+            "zai",
+            "zan",
+            "zang",
+            "zao",
+            "ze",
+            "zei",
+            "zen",
+            "zeng",
+            "zha",
+            "zhai",
+            "zhan",
+            "zhang",
+            "zhao",
+            "zhe",
+            "zhei",
+            "zhen",
+            "zheng",
+            "zhi",
+            "zhong",
+            "zhou",
+            "zhu",
+            "zhua",
+            "zhuai",
+            "zhuan",
+            "zhuang",
+            "zhui",
+            "zhun",
+            "zhuo",
+            "zi",
+            "zong",
+            "zou",
+            "zu",
+            "zuan",
+            "zui",
+            "zun",
+            "zuo"
+          ]
+        },
+        "tone": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      },
+      "required": [
+        "base",
+        "tone"
+      ],
+      "additionalProperties": false
+    },
+    "CatalogDependency": {
+      "type": "object",
+      "properties": {
+        "levelId": {
+          "$ref": "#/$defs/Id"
+        },
+        "releaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "contentDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "levelId",
+        "releaseId",
+        "contentDigest"
+      ],
+      "additionalProperties": false
+    },
+    "Occurrence": {
+      "type": "object",
+      "properties": {
+        "word": {
+          "$ref": "#/$defs/Ref"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        },
+        "character": {
+          "$ref": "#/$defs/Ref"
+        }
+      },
+      "required": [
+        "word",
+        "position",
+        "character"
+      ],
+      "additionalProperties": false
+    },
+    "ReviewEvidence": {
+      "type": "object",
+      "properties": {
+        "reviewId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reviewDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "reviewId",
+        "reviewDigest"
+      ],
+      "additionalProperties": false
+    },
+    "AssetRef": {
+      "type": "object",
+      "properties": {
+        "catalog": {
+          "$ref": "#/$defs/CatalogAudioTuple"
+        },
+        "associationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "assetRowVersion": {
+          "$ref": "#/$defs/Revision"
+        },
+        "reading": {
+          "$ref": "#/$defs/Ref"
+        },
+        "role": {
+          "$ref": "#/$defs/ReadingRole"
+        },
+        "context": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attestationDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "catalog",
+        "associationId",
+        "assetRowVersion",
+        "reading",
+        "role",
+        "context",
+        "attestationDigest"
+      ],
+      "additionalProperties": false
+    },
+    "ReadingRole": {
+      "enum": [
+        "LEXICAL",
+        "CONTEXTUAL_SURFACE",
+        "CHARACTER_REFERENCE"
+      ]
+    },
+    "Kind": {
+      "enum": [
+        "HANZI_TO_MEANING",
+        "MEANING_TO_HANZI",
+        "HANZI_TO_PINYIN",
+        "AUDIO_TO_HANZI"
+      ]
+    },
+    "Target": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "word": {
+          "$ref": "#/$defs/Ref"
+        },
+        "targetCode": {
+          "$ref": "#/$defs/Version"
+        },
+        "primaryGlossVi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "usageBoundary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        }
+      },
+      "required": [
+        "ref",
+        "word",
+        "targetCode",
+        "primaryGlossVi",
+        "usageBoundary",
+        "review"
+      ],
+      "additionalProperties": false
+    },
+    "Reading": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "word": {
+          "$ref": "#/$defs/Ref"
+        },
+        "role": {
+          "$ref": "#/$defs/ReadingRole"
+        },
+        "context": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "syllables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Syllable"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "displayPinyin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "occurrences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Occurrence"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "normalizationVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        }
+      },
+      "required": [
+        "ref",
+        "target",
+        "word",
+        "role",
+        "context",
+        "syllables",
+        "displayPinyin",
+        "occurrences",
+        "normalizationVersion",
+        "review"
+      ],
+      "additionalProperties": false
+    },
+    "AnswerKey": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "MEANING"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "HANZI"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "PINYIN"
+            },
+            "syllables": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Syllable"
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "kind",
+            "syllables"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Rubric": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "reading": {
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "normalizationVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "accepted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AnswerKey"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "semanticDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "feedback": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        }
+      },
+      "required": [
+        "ref",
+        "target",
+        "reading",
+        "kind",
+        "normalizationVersion",
+        "accepted",
+        "semanticDigest",
+        "feedback",
+        "review"
+      ],
+      "additionalProperties": false
+    },
+    "Option": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "answer": {
+          "$ref": "#/$defs/AnswerKey"
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "judgment": {
+          "enum": [
+            "CORRECT",
+            "INCORRECT_IN_CONTEXT"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "display",
+        "answer",
+        "target",
+        "judgment"
+      ],
+      "additionalProperties": false
+    },
+    "Bundle": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Option"
+          },
+          "minItems": 2,
+          "maxItems": 4
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        }
+      },
+      "required": [
+        "ref",
+        "options",
+        "review"
+      ],
+      "additionalProperties": false
+    },
+    "Cue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "TEXT"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "context": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "text",
+            "context"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "AUDIO"
+            },
+            "asset": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "context": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "asset",
+            "context"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Template": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "reading": {
+          "$ref": "#/$defs/Ref"
+        },
+        "rubric": {
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "cue": {
+          "$ref": "#/$defs/Cue"
+        },
+        "bundles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Bundle"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "generatorVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        }
+      },
+      "required": [
+        "ref",
+        "target",
+        "reading",
+        "rubric",
+        "kind",
+        "cue",
+        "bundles",
+        "generatorVersion",
+        "review"
+      ],
+      "additionalProperties": false
+    },
+    "Card": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/CardRef"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "rubric": {
+          "$ref": "#/$defs/Ref"
+        },
+        "direction": {
+          "const": "HANZI_TO_MEANING"
+        },
+        "policy": {
+          "$ref": "#/$defs/Ref"
+        },
+        "anchorDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        }
+      },
+      "required": [
+        "ref",
+        "target",
+        "rubric",
+        "direction",
+        "policy",
+        "anchorDigest",
+        "review"
+      ],
+      "additionalProperties": false
+    },
+    "Policy": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "policyVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "library": {
+          "const": "ts-fsrs"
+        },
+        "libraryVersion": {
+          "const": "5.4.2"
+        },
+        "model": {
+          "const": "FSRS-6"
+        },
+        "weightsDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "configDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        },
+        "config": {
+          "$ref": "#/$defs/SchedulerConfig"
+        }
+      },
+      "required": [
+        "ref",
+        "policyVersion",
+        "library",
+        "libraryVersion",
+        "model",
+        "weightsDigest",
+        "configDigest",
+        "review",
+        "config"
+      ],
+      "additionalProperties": false
+    },
+    "Compatibility": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardRef"
+        },
+        "anchorDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "rubric": {
+          "$ref": "#/$defs/Ref"
+        },
+        "outcome": {
+          "enum": [
+            "COMPATIBLE_EDITORIAL",
+            "INCOMPATIBLE_CONTRACT",
+            "NEW_TARGET_OR_DIRECTION",
+            "UNRESOLVED"
+          ]
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewEvidence"
+        }
+      },
+      "required": [
+        "card",
+        "anchorDigest",
+        "target",
+        "rubric",
+        "outcome",
+        "review"
+      ],
+      "additionalProperties": false
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "enum": [
+            "targets.json",
+            "readings.json",
+            "rubrics.json",
+            "quiz-templates.json",
+            "cards.json",
+            "review-policies.json",
+            "compatibility.json"
+          ]
+        },
+        "format": {
+          "const": "JSON"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        },
+        "sha256": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "path",
+        "format",
+        "sizeBytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "Counts": {
+      "type": "object",
+      "properties": {
+        "words": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "targets": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "readings": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40000
+        },
+        "rubrics": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40000
+        },
+        "templates": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40000
+        },
+        "bundles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 320000
+        },
+        "cards": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "policies": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "compatibility": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40000
+        }
+      },
+      "required": [
+        "words",
+        "targets",
+        "readings",
+        "rubrics",
+        "templates",
+        "bundles",
+        "cards",
+        "policies",
+        "compatibility"
+      ],
+      "additionalProperties": false
+    },
+    "Manifest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "LEARNING"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "packageId": {
+          "$ref": "#/$defs/Id"
+        },
+        "learningReleaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "contentVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "contentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "catalogDependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CatalogDependency"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "const": "CORE_DEFINITIONS"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "minAppVersion": {
+          "type": "object",
+          "properties": {
+            "android": {
+              "$ref": "#/$defs/AppVersion"
+            },
+            "ios": {
+              "$ref": "#/$defs/AppVersion"
+            }
+          },
+          "required": [
+            "android",
+            "ios"
+          ],
+          "additionalProperties": false
+        },
+        "policyVersions": {
+          "type": "object",
+          "properties": {
+            "normalization": {
+              "$ref": "#/$defs/Version"
+            },
+            "quiz": {
+              "$ref": "#/$defs/Version"
+            },
+            "generator": {
+              "$ref": "#/$defs/Version"
+            },
+            "scheduler": {
+              "$ref": "#/$defs/Version"
+            }
+          },
+          "required": [
+            "normalization",
+            "quiz",
+            "generator",
+            "scheduler"
+          ],
+          "additionalProperties": false
+        },
+        "counts": {
+          "$ref": "#/$defs/Counts"
+        },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "format": "date-time"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "minItems": 7,
+          "maxItems": 7
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "packageId",
+        "learningReleaseId",
+        "contentVersion",
+        "contentDigest",
+        "catalogDependencies",
+        "capabilities",
+        "minAppVersion",
+        "policyVersions",
+        "counts",
+        "createdAt",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "CoreDefinitions": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "dependency": {
+          "$ref": "#/$defs/CatalogDependency"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Target"
+          },
+          "minItems": 1,
+          "maxItems": 10000
+        },
+        "readings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Reading"
+          },
+          "minItems": 1,
+          "maxItems": 40000
+        },
+        "rubrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rubric"
+          },
+          "minItems": 1,
+          "maxItems": 40000
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Template"
+          },
+          "minItems": 1,
+          "maxItems": 40000
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Card"
+          },
+          "minItems": 1,
+          "maxItems": 10000
+        },
+        "policies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Policy"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "compatibility": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Compatibility"
+          },
+          "minItems": 0,
+          "maxItems": 40000
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dependency",
+        "targets",
+        "readings",
+        "rubrics",
+        "templates",
+        "cards",
+        "policies",
+        "compatibility"
+      ],
+      "additionalProperties": false
+    },
+    "Artifact": {
+      "type": "object",
+      "properties": {
+        "packageId": {
+          "$ref": "#/$defs/Id"
+        },
+        "contentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "rightsDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "manifestSha256": {
+          "$ref": "#/$defs/Digest"
+        },
+        "archiveSha256": {
+          "$ref": "#/$defs/Digest"
+        },
+        "archiveBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        },
+        "expandedBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        }
+      },
+      "required": [
+        "packageId",
+        "contentDigest",
+        "rightsDigest",
+        "manifestSha256",
+        "archiveSha256",
+        "archiveBytes",
+        "expandedBytes"
+      ],
+      "additionalProperties": false
+    },
+    "Descriptor": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "purpose": {
+          "const": "LEARNING_DISTRIBUTION"
+        },
+        "issuer": {
+          "$ref": "#/$defs/Version"
+        },
+        "audience": {
+          "$ref": "#/$defs/Version"
+        },
+        "environment": {
+          "enum": [
+            "local",
+            "test"
+          ]
+        },
+        "keyId": {
+          "$ref": "#/$defs/Version"
+        },
+        "levelId": {
+          "$ref": "#/$defs/Id"
+        },
+        "learningReleaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "dependency": {
+          "$ref": "#/$defs/CatalogDependency"
+        },
+        "activationSequence": {
+          "$ref": "#/$defs/Revision"
+        },
+        "catalog": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "companion": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "issuedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "purpose",
+        "issuer",
+        "audience",
+        "environment",
+        "keyId",
+        "levelId",
+        "learningReleaseId",
+        "dependency",
+        "activationSequence",
+        "catalog",
+        "companion",
+        "issuedAt",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    },
+    "GrantScope": {
+      "type": "object",
+      "properties": {
+        "levelId": {
+          "$ref": "#/$defs/Id"
+        },
+        "catalogReleaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "catalogContentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "learningReleaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "learningContentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "descriptorDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "activationSequence": {
+          "$ref": "#/$defs/Revision"
+        },
+        "rightsDigest": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "levelId",
+        "catalogReleaseId",
+        "catalogContentDigest",
+        "learningReleaseId",
+        "learningContentDigest",
+        "descriptorDigest",
+        "activationSequence",
+        "rightsDigest"
+      ],
+      "additionalProperties": false
+    },
+    "Grant": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "purpose": {
+          "const": "OFFLINE_LEARNING"
+        },
+        "issuer": {
+          "$ref": "#/$defs/Version"
+        },
+        "audience": {
+          "$ref": "#/$defs/Version"
+        },
+        "environment": {
+          "enum": [
+            "local",
+            "test"
+          ]
+        },
+        "keyId": {
+          "$ref": "#/$defs/Version"
+        },
+        "grantId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/Id"
+        },
+        "sessionFamilyId": {
+          "$ref": "#/$defs/Id"
+        },
+        "installId": {
+          "$ref": "#/$defs/Id"
+        },
+        "deviceKeyThumbprint": {
+          "$ref": "#/$defs/Digest"
+        },
+        "scope": {
+          "$ref": "#/$defs/GrantScope"
+        },
+        "policyVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "issuedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "notBefore": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "permittedActions": {
+          "type": "array",
+          "items": {
+            "const": "CORE_LEARNING"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "grantSequence": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "purpose",
+        "issuer",
+        "audience",
+        "environment",
+        "keyId",
+        "grantId",
+        "ownerId",
+        "sessionFamilyId",
+        "installId",
+        "deviceKeyThumbprint",
+        "scope",
+        "policyVersion",
+        "issuedAt",
+        "notBefore",
+        "expiresAt",
+        "permittedActions",
+        "grantSequence"
+      ],
+      "additionalProperties": false
+    },
+    "SignedEnvelope": {
+      "type": "object",
+      "properties": {
+        "payloadBase64url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "signatureBase64url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "keyId": {
+          "$ref": "#/$defs/Version"
+        }
+      },
+      "required": [
+        "payloadBase64url",
+        "signatureBase64url",
+        "algorithm",
+        "keyId"
+      ],
+      "additionalProperties": false
+    },
+    "DraftCreate": {
+      "type": "object",
+      "properties": {
+        "expectedActiveReleaseId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "baseReleaseId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "versionCode": {
+          "$ref": "#/$defs/Version"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "expectedActiveReleaseId",
+        "baseReleaseId",
+        "versionCode",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Apply": {
+      "type": "object",
+      "properties": {
+        "expectedDraftVersion": {
+          "$ref": "#/$defs/Revision"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DraftCommand"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "expectedDraftVersion",
+        "requestId",
+        "commands"
+      ],
+      "additionalProperties": false
+    },
+    "Review": {
+      "type": "object",
+      "properties": {
+        "expectedDraftVersion": {
+          "$ref": "#/$defs/Revision"
+        },
+        "contentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "result": {
+          "enum": [
+            "APPROVED",
+            "REJECTED"
+          ]
+        },
+        "evidenceRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "expectedDraftVersion",
+        "contentDigest",
+        "result",
+        "evidenceRef"
+      ],
+      "additionalProperties": false
+    },
+    "Validate": {
+      "type": "object",
+      "properties": {
+        "expectedDraftVersion": {
+          "$ref": "#/$defs/Revision"
+        },
+        "expectedActiveReleaseId": {
+          "$ref": "#/$defs/NullableId"
+        }
+      },
+      "required": [
+        "expectedDraftVersion",
+        "expectedActiveReleaseId"
+      ],
+      "additionalProperties": false
+    },
+    "Rights": {
+      "type": "object",
+      "properties": {
+        "contentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "expectedDecisionId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "offlineAllowed": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "PENDING",
+            "CLEARED",
+            "RESTRICTED"
+          ]
+        },
+        "evidenceRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "contentDigest",
+        "expectedDecisionId",
+        "offlineAllowed",
+        "status",
+        "evidenceRef"
+      ],
+      "additionalProperties": false
+    },
+    "Publish": {
+      "type": "object",
+      "properties": {
+        "expectedDraftVersion": {
+          "$ref": "#/$defs/Revision"
+        },
+        "expectedActiveReleaseId": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "validationDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "expectedDraftVersion",
+        "expectedActiveReleaseId",
+        "validationDigest",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Rollback": {
+      "type": "object",
+      "properties": {
+        "expectedActiveReleaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "targetRetiredReleaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "expectedActiveReleaseId",
+        "targetRetiredReleaseId",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Build": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "expectedRightsDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "expectedRightsDigest",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "GrantRequest": {
+      "type": "object",
+      "properties": {
+        "descriptorDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "installId": {
+          "$ref": "#/$defs/Id"
+        },
+        "deviceKeyThumbprint": {
+          "$ref": "#/$defs/Digest"
+        },
+        "challengeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proof": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "policyVersion": {
+          "$ref": "#/$defs/Version"
+        }
+      },
+      "required": [
+        "descriptorDigest",
+        "installId",
+        "deviceKeyThumbprint",
+        "challengeId",
+        "proof",
+        "policyVersion"
+      ],
+      "additionalProperties": false
+    },
+    "DraftReceipt": {
+      "type": "object",
+      "properties": {
+        "draftId": {
+          "$ref": "#/$defs/Id"
+        },
+        "rowVersion": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "draftId",
+        "rowVersion"
+      ],
+      "additionalProperties": false
+    },
+    "DecisionReceipt": {
+      "type": "object",
+      "properties": {
+        "decisionId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "decisionId"
+      ],
+      "additionalProperties": false
+    },
+    "ReleaseReceipt": {
+      "type": "object",
+      "properties": {
+        "releaseId": {
+          "$ref": "#/$defs/Id"
+        },
+        "contentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "activationSequence": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "releaseId",
+        "contentDigest",
+        "activationSequence"
+      ],
+      "additionalProperties": false
+    },
+    "ValidationReceipt": {
+      "type": "object",
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "contentDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "validationDigest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/$defs/Version"
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "code",
+              "reference",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "totalIssues": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "valid",
+        "contentDigest",
+        "validationDigest",
+        "issues",
+        "totalIssues",
+        "truncated"
+      ],
+      "additionalProperties": false
+    },
+    "Problem": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Version"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "correlationId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "correlationId"
+      ],
+      "additionalProperties": false
+    },
+    "CatalogAudioTuple": {
+      "type": "object",
+      "properties": {
+        "entityType": {
+          "const": "WORD"
+        },
+        "entityId": {
+          "$ref": "#/$defs/Id"
+        },
+        "revisionNo": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "assetId": {
+          "$ref": "#/$defs/Id"
+        },
+        "mediaType": {
+          "const": "AUDIO"
+        },
+        "reading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "\\S"
+        },
+        "locale": {
+          "type": "string",
+          "maxLength": 35,
+          "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "position": {
+          "type": "null"
+        },
+        "altText": {
+          "type": "null"
+        },
+        "strokeVersion": {
+          "type": "null"
+        },
+        "format": {
+          "const": "MP3"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Digest"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2097152
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^media/[0-9a-f]{64}\\.mp3$"
+        }
+      },
+      "required": [
+        "entityType",
+        "entityId",
+        "revisionNo",
+        "assetId",
+        "mediaType",
+        "reading",
+        "locale",
+        "isDefault",
+        "position",
+        "altText",
+        "strokeVersion",
+        "format",
+        "sha256",
+        "sizeBytes",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "SchedulerConfig": {
+      "type": "object",
+      "properties": {
+        "weights": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,8})?$",
+            "maxLength": 24
+          },
+          "minItems": 21,
+          "maxItems": 21
+        },
+        "requestRetention": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,8})?$",
+          "maxLength": 24
+        },
+        "enableFuzz": {
+          "const": false
+        },
+        "enableShortTerm": {
+          "type": "boolean"
+        },
+        "learningSteps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,3}m$"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "relearningSteps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,3}m$"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "maximumInterval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 36500
+        }
+      },
+      "required": [
+        "weights",
+        "requestRetention",
+        "enableFuzz",
+        "enableShortTerm",
+        "learningSteps",
+        "relearningSteps",
+        "maximumInterval"
+      ],
+      "additionalProperties": false
+    },
+    "DraftCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "targets"
+            },
+            "op": {
+              "const": "APPEND"
+            },
+            "value": {
+              "$ref": "#/$defs/Target"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "targets"
+            },
+            "op": {
+              "const": "UPDATE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            },
+            "value": {
+              "$ref": "#/$defs/Target"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "targets"
+            },
+            "op": {
+              "const": "REMOVE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "readings"
+            },
+            "op": {
+              "const": "APPEND"
+            },
+            "value": {
+              "$ref": "#/$defs/Reading"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "readings"
+            },
+            "op": {
+              "const": "UPDATE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            },
+            "value": {
+              "$ref": "#/$defs/Reading"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "readings"
+            },
+            "op": {
+              "const": "REMOVE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "rubrics"
+            },
+            "op": {
+              "const": "APPEND"
+            },
+            "value": {
+              "$ref": "#/$defs/Rubric"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "rubrics"
+            },
+            "op": {
+              "const": "UPDATE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            },
+            "value": {
+              "$ref": "#/$defs/Rubric"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "rubrics"
+            },
+            "op": {
+              "const": "REMOVE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "templates"
+            },
+            "op": {
+              "const": "APPEND"
+            },
+            "value": {
+              "$ref": "#/$defs/Template"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "templates"
+            },
+            "op": {
+              "const": "UPDATE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            },
+            "value": {
+              "$ref": "#/$defs/Template"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "templates"
+            },
+            "op": {
+              "const": "REMOVE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "cards"
+            },
+            "op": {
+              "const": "APPEND"
+            },
+            "value": {
+              "$ref": "#/$defs/Card"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "cards"
+            },
+            "op": {
+              "const": "UPDATE"
+            },
+            "expected": {
+              "$ref": "#/$defs/CardRef"
+            },
+            "value": {
+              "$ref": "#/$defs/Card"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "cards"
+            },
+            "op": {
+              "const": "REMOVE"
+            },
+            "expected": {
+              "$ref": "#/$defs/CardRef"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "policies"
+            },
+            "op": {
+              "const": "APPEND"
+            },
+            "value": {
+              "$ref": "#/$defs/Policy"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "policies"
+            },
+            "op": {
+              "const": "UPDATE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            },
+            "value": {
+              "$ref": "#/$defs/Policy"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "collection": {
+              "const": "policies"
+            },
+            "op": {
+              "const": "REMOVE"
+            },
+            "expected": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "collection",
+            "op",
+            "expected"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AppNegotiation": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "enum": [
+            "android",
+            "ios"
+          ]
+        },
+        "appVersion": {
+          "$ref": "#/$defs/AppVersion"
+        },
+        "supportedFormats": {
+          "type": "array",
+          "items": {
+            "const": 1
+          },
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "const": "CORE_DEFINITIONS"
+          },
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true
+        },
+        "policyVersions": {
+          "type": "object",
+          "properties": {
+            "normalization": {
+              "$ref": "#/$defs/Version"
+            },
+            "quiz": {
+              "$ref": "#/$defs/Version"
+            },
+            "generator": {
+              "$ref": "#/$defs/Version"
+            },
+            "scheduler": {
+              "$ref": "#/$defs/Version"
+            }
+          },
+          "required": [
+            "normalization",
+            "quiz",
+            "generator",
+            "scheduler"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "platform",
+        "appVersion",
+        "supportedFormats",
+        "capabilities",
+        "policyVersions"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

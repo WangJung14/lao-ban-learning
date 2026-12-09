@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "reviewedDesignHead": "c3afe826c3190345b6ea5bd2d732616ebd20402c",
+  "integrationHead": "5f6b862aa961df7717cbb3747ba3cda89970f56f",
+  "productApproval": "COMPLETE",
+  "technicalAcceptance": "HOLD",
+  "independentReviewer": null,
+  "implementation": "HOLD",
+  "merge": "HOLD",
+  "production": "DISABLED",
+  "gates": [
+    {
+      "id": "D0",
+      "status": "HOLD",
+      "remaining": "14/14 explicit PO product decisions and CR09-01 phase scope approved; outstanding detailed language, security/recovery and TL decisions remain; independent design acceptance pending",
+      "evidence": "14/14 PO approvals and CR09-01",
+      "unresolved": "language, scheduler, native/recovery policy and independent TL review pending",
+      "independentSignoff": null
+    },
+    {
+      "id": "D1",
+      "status": "HOLD",
+      "remaining": "Final cross-runtime schema/manifest/OpenAPI negotiation, exact review/digest binding, complete lock graph, explicit design sign-off; reflect approved CR09-01 phase boundaries and DEC09-12 encrypted-file recovery in final SDD; no unapproved API changes",
+      "evidence": "35 cross-runtime vectors/7886 records, 44 manifest/ZIP negatives, 24 publication fence +18 CF06",
+      "unresolved": "canonical rights/policy mapping, actual ledger/FK and complete writer graph, final independent SDD/API review pending",
+      "independentSignoff": null
+    },
+    {
+      "id": "G-INTEGRATION",
+      "status": "HOLD",
+      "remaining": "Exact 5f6b862 warm PASS and CI 16/16 required, 1 optional skipped; actual HSK1 UAT, cold/mixed/media performance, per-request max SQL, independent QA remain",
+      "evidence": "PR15 exact 5f6b862 16/16 required CI, warm scoped target met; evaluator HOLD",
+      "unresolved": "2 unresolved benchmark rows, real HSK1, cold/mixed/media, per-request SQL max, independent QA and branch reconciliation",
+      "independentSignoff": null
+    },
+    {
+      "id": "G-CORE",
+      "status": "HOLD",
+      "remaining": "Real reviewed 504 targets/card, exact revisions/media, rights, real companion and full independent verification",
+      "evidence": "synthetic 504 cards/targets, 828 occurrences, V2 closure",
+      "unresolved": "real approved source, media and companion",
+      "independentSignoff": null
+    },
+    {
+      "id": "G-QUIZ",
+      "status": "HOLD",
+      "remaining": "Actual language reviewer, 14 erhua and 21 NFC review, 407 inventory attestation, approved senses/options/learned predicate and collision disposition; four M1 kinds and later phase allocation PO-approved; detailed new modes and their own acceptance remain pending",
+      "evidence": "four kinds and 14 Erhua syntactic alignment, reviewed bundle closure synthetic",
+      "unresolved": "407 inventory, 14 contextual readings, 21 NFC and collisions, senses/distractors/learned predicate review",
+      "independentSignoff": null
+    },
+    {
+      "id": "G-MEM",
+      "status": "HOLD",
+      "remaining": "PO approved FSRS-6/v5.4.2/.90; detailed scheduling policy, v5 rollback limitations, v6 divergence, native durable SQLite and TL/QA acceptance remain",
+      "evidence": "FSRS6 v5.4.2 actual library parity, 36 rollback due mismatches, v6 4 divergences",
+      "unresolved": "native SQLite durability and exact scheduler/upgrade policy",
+      "independentSignoff": null
+    },
+    {
+      "id": "G-SECURITY",
+      "status": "HOLD",
+      "remaining": "Device keys/clock/reboot, signed real issuer, backup key policy and rights, native actual execution and independent security review",
+      "evidence": "CF05 host crypto, transaction and native compile feasibility",
+      "unresolved": "actual device key/time/reboot, issuer/trust custody and independent review",
+      "independentSignoff": null
+    },
+    {
+      "id": "G-RECOVERY",
+      "status": "HOLD",
+      "remaining": "PO-approved local-first encrypted file backup; exact format/key/restore design and actual learner restore pending; real PostgreSQL/media backup restore, Windows junction test not run; NFR015 unchanged",
+      "evidence": "PO encrypted local backup approved; host synthetic crypto and storage recovery",
+      "unresolved": "format/KDF/key/owner/restore design, real DB/media/device restore",
+      "independentSignoff": null
+    },
+    {
+      "id": "G-RESOURCE",
+      "status": "HOLD",
+      "remaining": "Real HSK1/10k combined artifact and device memory/CPU/IO, cold and outage production budget; PO-approved combined expanded 32 MiB budget must be measured",
+      "evidence": "synthetic companion 5.29 MiB expanded; fake catalog 1 MB",
+      "unresolved": "actual combined 32 MiB, real device/cold/outage resource measurements",
+      "independentSignoff": null
+    }
+  ],
+  "operations": [
+    {
+      "path": "/api/v2/admin/learning/levels/{levelId}/drafts",
+      "method": "post",
+      "operationId": "createDraft",
+      "duty": "ADMIN_EDITOR",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}",
+      "method": "get",
+      "operationId": "getDraft",
+      "duty": "ADMIN_EDITOR_OR_REVIEWER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}/definitions",
+      "method": "get",
+      "operationId": "listDraftDefinitions",
+      "duty": "ADMIN_EDITOR_OR_REVIEWER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}/definitions:apply",
+      "method": "post",
+      "operationId": "applyDefinitions",
+      "duty": "ADMIN_EDITOR",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}/reviews",
+      "method": "post",
+      "operationId": "recordReview",
+      "duty": "ADMIN_REVIEWER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}/rights",
+      "method": "post",
+      "operationId": "decideDraftRights",
+      "duty": "ADMIN_RIGHTS",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}/validate",
+      "method": "post",
+      "operationId": "validateDraft",
+      "duty": "ADMIN_EDITOR_OR_REVIEWER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}/validation-reviews",
+      "method": "post",
+      "operationId": "approveValidation",
+      "duty": "ADMIN_REVIEWER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/drafts/{id}/publish",
+      "method": "post",
+      "operationId": "publishDraft",
+      "duty": "ADMIN_PUBLISHER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/releases/{id}/rights",
+      "method": "post",
+      "operationId": "decideReleaseRights",
+      "duty": "ADMIN_RIGHTS",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/levels/{id}/rollback",
+      "method": "post",
+      "operationId": "rollbackRelease",
+      "duty": "ADMIN_PUBLISHER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/admin/learning/releases/{id}/package",
+      "method": "post",
+      "operationId": "buildPackage",
+      "duty": "ADMIN_PUBLISHER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/learning/levels/{id}/distribution",
+      "method": "get",
+      "operationId": "discoverDistribution",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/learning/packages/{id}/content",
+      "method": "get",
+      "operationId": "downloadPackage",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/auth/offline-challenges",
+      "method": "post",
+      "operationId": "createOfflineChallenge",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/auth/offline-entitlements",
+      "method": "post",
+      "operationId": "issueOfflineEntitlement",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/auth/offline-time-anchors",
+      "method": "post",
+      "operationId": "getOfflineTimeAnchor",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/auth/device-enrollment-challenges",
+      "method": "post",
+      "operationId": "createDeviceEnrollmentChallenge",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    },
+    {
+      "path": "/api/v2/auth/device-enrollments",
+      "method": "post",
+      "operationId": "completeDeviceEnrollment",
+      "duty": "AUTHENTICATED_LEARNER",
+      "status": "CANDIDATE_NOT_REGISTERED"
+    }
+  ]
+}

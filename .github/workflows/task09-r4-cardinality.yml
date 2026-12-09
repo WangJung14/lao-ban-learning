@@ -1,0 +1,102 @@
+name: Task 09 R4 cardinality estimation and scoped guard experiment
+on:
+  push:
+    branches: [feature/task09-r4-outage-capacity]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: r4-cardinality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sustained:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        guard: ['false', 'true']
+        stats: ['false', 'true']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify evidence evaluator unit tests
+        run: python -m unittest discover -s scripts/r4 -p test_verify_resource.py -v
+      - name: Configure bounded screening profile
+        env:
+          PROFILE: standard
+        run: |
+          set -euo pipefail
+          case "$PROFILE" in
+            lean) db=1024; cpus=1; es=1536; esheap=512; appheap=512 ;;
+            standard) db=2048; cpus=2; es=2048; esheap=1024; appheap=768 ;;
+            *) exit 1 ;;
+          esac
+          cpuset=$(python -c 'import os,sys; a=sorted(os.sched_getaffinity(0)); n=int(sys.argv[1]); assert len(a)>=n; print(",".join(map(str,a[:n])))' "$cpus")
+          printf 'DB_MIB=%s\nCPUS=%s\nES_MIB=%s\nES_HEAP=%s\nAPP_HEAP=%s\nCPUSET=%s\n' "$db" "$cpus" "$es" "$esheap" "$appheap" "$cpuset" >> "$GITHUB_ENV"
+      - name: Start resource-limited Elasticsearch
+        run: |
+          set -euo pipefail
+          sudo sysctl -w vm.max_map_count=1048576
+          docker run --rm -d --name laoban-r0710 --memory="${ES_MIB}m" --memory-swap="${ES_MIB}m" --cpus="$CPUS" -p 127.0.0.1:19210:9200 -e discovery.type=single-node -e cluster.name=laoban-r0710-spike -e xpack.security.enabled=false -e "ES_JAVA_OPTS=-Xms${ES_HEAP}m -Xmx${ES_HEAP}m" docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:19210/_cluster/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs laoban-r0710
+          exit 1
+      - name: Start isolated reader fault proxy
+        run: |
+          set -euo pipefail
+          mkdir -p backend/target/r4
+          echo healthy > "$RUNNER_TEMP/r4-fault-mode"
+          python -u scripts/r4/fault_proxy.py --mode-file "$RUNNER_TEMP/r4-fault-mode" > backend/target/r4/fault-proxy.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/r4-proxy.pid"
+          for i in $(seq 1 30); do
+            if curl --silent --max-time 1 http://127.0.0.1:19211/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Run 120 paced waves of mixed HTTP workload
+        working-directory: backend
+        env:
+          R07_SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p target/r4
+          waiters=0
+          if [ "500" -gt 0 ]; then waiters=16; fi
+          /usr/bin/time -v -o target/r4/process-time.txt taskset -c "$CPUSET" mvn -B -Dtest=CatalogPerformanceBenchmark -DargLine="-Xmx${APP_HEAP}m -XX:ActiveProcessorCount=$CPUS" -Dr07.words=50000 -Dr07.poolSize=5 -Dr0716.paired=true -Dr4.mixed=true -Dr4.resources=true -Dr4.dbMemoryMiB="$DB_MIB" -Dr4.dbCpus="$CPUS" -Dr4.capacity=true -Dr4.coldLimit=2 -Dr4.sustained=true -Dr4.fault=missing -Dr4.faultFile="$RUNNER_TEMP/r4-fault-mode" -Dr4.workMemMiB=0 -Dr4.cardinality=true -Dr4.existsGuard=${{ matrix.guard }} -Dr4.extendedStats=${{ matrix.stats }} -Dr4.waitMs=500 -Dr4.maxWaiters="$waiters" -Dr4.earlyAdmission=true -Dr4.waves=120 test
+      - name: Capture Elasticsearch resource evidence
+        if: always()
+        run: |
+          mkdir -p backend/target/r4
+          for name in memory.max memory.peak memory.events cpu.max cpu.stat; do
+            docker exec laoban-r0710 cat "/sys/fs/cgroup/$name" > "backend/target/r4/es-$name" || true
+          done
+          docker logs laoban-r0710 > backend/target/r4/elasticsearch.log 2>&1 || true
+          docker stop laoban-r0710 || true
+          if [ -f "$RUNNER_TEMP/r4-proxy.pid" ]; then kill "$(cat "$RUNNER_TEMP/r4-proxy.pid")" || true; fi
+      - name: Validate evidence and report screening thresholds
+        if: always()
+        run: |
+          stats_flag=()
+          if [ "${{ matrix.stats }}" = true ]; then stats_flag+=(--extended-stats); fi
+          python scripts/r4/verify_resource.py --root backend/target/r4 --sha "${{ github.sha }}" --profile "standard" --pool "5" --early true --capacity --cold-limit 2 --wait-ms 500 --work-mem-mib 0 --fault missing --exists-guard "${{ matrix.guard }}" "${stats_flag[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-cardinality-guard-${{ matrix.guard }}-stats-${{ matrix.stats }}
+          path: |
+            backend/target/r4/
+            backend/target/surefire-reports/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 14

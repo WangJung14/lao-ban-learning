@@ -1,0 +1,233 @@
+name: Task 08 Performance Evidence
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/task08-performance.yml'
+      - 'backend/src/test/java/com/laoban/catalog/CatalogPerformanceBenchmark.java'
+      - 'backend/src/main/resources/db/migration/V28__dictionary_gin_read_optimization.sql'
+      - 'backend/src/main/java/com/laoban/catalog/infrastructure/persistence/JdbcRankedSearch.java'
+      - 'backend/src/main/java/com/laoban/release/infrastructure/persistence/JdbcReleaseCommandRepository.java'
+      - 'backend/src/main/java/com/laoban/catalog/infrastructure/persistence/JdbcReleaseSearchProjection.java'
+      - 'backend/src/test/java/com/laoban/catalog/DictionarySearchProjectionIntegrationTest.java'
+      - 'data-pipeline/scripts/benchmark_verifier.py'
+      - 'scripts/evaluate_task08_performance.py'
+      - 'scripts/test_evaluate_task08_performance.py'
+      - 'docs/qa/TASK_08_08_R07_07_IMPLEMENTATION.md'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Screening (2s/5s) or full (30s/120s)
+        type: choice
+        options: [full, screening]
+        default: full
+      pool:
+        description: Pool size chosen from measured screening (no production config change)
+        type: choice
+        options: ['5', '10', '15', '20']
+        default: '5'
+permissions:
+  contents: read
+concurrency:
+  group: r07-final-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+jobs:
+  gate-tests:
+    name: Performance evidence validator tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts -p test_evaluate_task08_performance.py
+  catalog:
+    name: Catalog ${{ matrix.words }}
+    timeout-minutes: 65
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        words: [504, 10000, 50000]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: echo "R07_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Run isolated synthetic HTTP benchmark
+        env:
+          MODE: ${{ inputs.mode || 'screening' }}
+          WORDS: ${{ matrix.words }}
+          POOL: ${{ inputs.pool || '5' }}
+        run: |
+          warm=2; seconds=5
+          if [ "$MODE" = full ]; then warm=30; seconds=120; fi
+          mvn -B -Dtest=CatalogPerformanceBenchmark -Dr07.words="$WORDS" -Dr07.poolSize="$POOL" -Dr07.warm="$warm" -Dr07.seconds="$seconds" test
+      - name: Upload actual measurements and query plans
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-${{ matrix.words }}-evidence
+          path: |
+            backend/target/r07/
+            backend/target/surefire-reports/*CatalogPerformanceBenchmark*
+          if-no-files-found: warn
+          retention-days: 14
+  pool-sweep:
+    name: Pool size sweep (50K / 20 readers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: echo "R07_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Compare pool sizes sequentially on the same runner
+        run: |
+          set -euo pipefail
+          for pool in 5 10 15 20; do
+            mvn -B -Dtest=CatalogPerformanceBenchmark -Dr07.words=50000 -Dr07.poolSweep=true -Dr07.poolSize="$pool" -Dr07.warm=2 -Dr07.seconds=5 test
+          done
+      - name: Summarize measured pool tradeoffs (screening only)
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          reports = []
+          for size in (5, 10, 15, 20):
+              data = json.loads(Path(f"target/r07/catalog-50000-pool-{size}.json").read_text())
+              assert data["poolSize"] == size and data["poolSweep"] and data["datasetWords"] == 50000
+              assert data["warmupSeconds"] == 2 and data["steadySeconds"] == 5
+              assert len(data["measurements"]) == 5
+              for row in data["measurements"]:
+                  assert row["workers"] == 20
+                  summary = {k: row[k] for k in ("scenario", "poolSize", "requests", "p95Ms", "attemptP95Ms", "errorRate", "successPerSecond", "dbCpuSeconds", "dbSqlExecutionMs", "poolMetrics", "p95TargetMet", "errorTargetMet")}
+                  reports.append(summary)
+                  print("R0706_COMPARE", json.dumps(summary))
+          candidates = [size for size in (5, 10, 15, 20)
+                        if all(row["p95TargetMet"] is True and row["errorTargetMet"]
+                               and row["poolMetrics"]["connectionTimeouts"] == 0
+                               and row["requests"] >= 100
+                               for row in reports if row["poolSize"] == size)]
+          result = {"mode": "SCREENING", "sameRunnerSequential": True, "minimumSamplesPerScenario": 100,
+                    "eligibleScreeningPools": candidates, "rows": reports,
+                    "verdict": "CANDIDATE_ONLY" if candidates else "NO_NFR_CANDIDATE"}
+          Path("target/r07/pool-comparison.json").write_text(json.dumps(result, indent=2))
+          print("R0706_VERDICT", json.dumps({k: v for k, v in result.items() if k != "rows"}))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pool-sweep-evidence
+          path: |
+            backend/target/r07/catalog-50000-pool-*.json
+            backend/target/r07/pool-comparison.json
+            backend/target/surefire-reports/*CatalogPerformanceBenchmark*
+          if-no-files-found: warn
+          retention-days: 14
+  verifier:
+    name: Verifier before-after (synthetic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: echo "R07_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e "./data-pipeline[dev]"
+      - name: Measure exact baseline and optimized code with identical fixture
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r07-before" 9aa59488d723a5b4ea44092354fe588de4fd8b43
+          mkdir -p r07-evidence
+          for fault in none revision-drift hash-mismatch; do
+            python data-pipeline/scripts/benchmark_verifier.py --source-root "$RUNNER_TEMP/r07-before" --fault "$fault" --output "r07-evidence/before-$fault.json"
+            python data-pipeline/scripts/benchmark_verifier.py --source-root "$GITHUB_WORKSPACE" --fault "$fault" --output "r07-evidence/after-$fault.json"
+          done
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          rows = []
+          for fault in ("none", "revision-drift", "hash-mismatch"):
+              before, after = [json.loads(Path(f"r07-evidence/{version}-{fault}.json").read_text()) for version in ("before", "after")]
+              assert before["fullAcceptance"] == after["fullAcceptance"] == (fault == "none")
+              assert before["verified"] == after["verified"]
+              if fault == "none":
+                  assert after["httpRequests"] < before["httpRequests"]
+              rows.append({"fault": fault, "before": before["httpRequests"], "after": after["httpRequests"],
+                           "beforeSeconds": before["elapsedSeconds"], "afterSeconds": after["elapsedSeconds"],
+                           "sameVerdict": True, "fullAcceptance": after["fullAcceptance"]})
+          summary = {"sha": os.environ["R07_SOURCE_SHA"], "baseline": "9aa59488d723a5b4ea44092354fe588de4fd8b43", "scope": "synthetic HTTPX transport", "results": rows}
+          Path("r07-evidence/comparison.json").write_text(json.dumps(summary, indent=2))
+          print("R07_COMPARISON", json.dumps(summary))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verifier-before-after-evidence
+          path: r07-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  final-evidence:
+    name: Final performance evidence gate
+    needs: [catalog, pool-sweep, verifier, gate-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test gate against complete, incomplete and failing evidence
+        run: python -m unittest discover -s scripts -p test_evaluate_task08_performance.py
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: final-input
+      - name: Evaluate actual reports
+        env:
+          MODE: ${{ inputs.mode || 'screening' }}
+          POOL: ${{ inputs.pool || '5' }}
+          REQUIRED_JOBS: ${{ needs.catalog.result == 'success' && needs.pool-sweep.result == 'success' && needs.verifier.result == 'success' && needs.gate-tests.result == 'success' }}
+        run: |
+          if [ "$REQUIRED_JOBS" != true ]; then
+            mkdir -p final-result
+            printf '%s\n' '{"warmCatalogVerdict":"INVALID_EVIDENCE","mergeVerdict":"HOLD","error":"One or more required jobs did not succeed"}' > final-result/performance-verdict.json
+            exit 2
+          fi
+          python scripts/evaluate_task08_performance.py --root final-input --sha "$(git rev-parse HEAD)" --mode "${MODE^^}" --pool "$POOL" --output final-result/performance-verdict.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-performance-verdict
+          path: final-result/
+          if-no-files-found: warn
+          retention-days: 14

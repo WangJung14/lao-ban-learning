@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lao Ban content package manifest v1",
+  "description": "08B local/test immutable full ZIP snapshot. manifest.json is the archive header, excluded from entries; package and archive hash are separate. Current runtime limit 32 MiB total including manifest; production distribution requires signed manifest and approved storage.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "packageId",
+    "levelId",
+    "releaseId",
+    "contentVersion",
+    "contentDigest",
+    "createdAt",
+    "counts",
+    "entries"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "packageId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "levelId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "releaseId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "contentVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "contentDigest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "words",
+        "characters",
+        "links"
+      ],
+      "properties": {
+        "words": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "characters": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "links": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 20005,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "format",
+          "sizeBytes",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(words\\.json|characters\\.json|links\\.json|taxonomy\\.json|media-manifest\\.json|media/[a-f0-9]{64}\\.(mp3|png|jpg|webp|json))$"
+          },
+          "format": {
+            "enum": [
+              "JSON",
+              "MP3",
+              "PNG",
+              "JPEG",
+              "WEBP",
+              "HANZI_WRITER_JSON"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 33554432
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+name: Task 09 R3 evidence and recovery candidate
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09R.01/r3/**'
+      - '.github/workflows/task09-r3-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  topology:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Disposable combined tree without branch or ref mutation
+        shell: bash
+        run: |
+          set -euo pipefail
+          integration=5f6b862aa961df7717cbb3747ba3cda89970f56f
+          git cat-file -e "$integration^{commit}"
+          tree=$(git merge-tree --write-tree "$integration" HEAD)
+          git cat-file -e "$tree^{tree}"
+          git diff --exit-code "$integration" "$tree" -- backend mobile admin-web data-pipeline deploy
+          git diff --name-only "$integration" "$tree" > "$RUNNER_TEMP/combined-changes.txt"
+          printf 'design=%s\nintegration=%s\ncombinedTree=%s\n' "$(git rev-parse HEAD)" "$integration" "$tree" | tee "$RUNNER_TEMP/topology.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r3-combined-tree
+          path: |
+            ${{ runner.temp }}/topology.txt
+            ${{ runner.temp }}/combined-changes.txt
+  recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          set -euo pipefail
+          d=docs/spikes/09R.01/r3
+          node "$d/verify.mjs" "$RUNNER_TEMP/synthetic-restore.json" | tee "$RUNNER_TEMP/backup-result.json"
+          python "$d/restore_probe.py" "$RUNNER_TEMP/synthetic-restore.json" | tee "$RUNNER_TEMP/restore-result.json"
+          python "$d/fallback_probe.py" | tee "$RUNNER_TEMP/fallback-result.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r3-research-results
+          path: |
+            ${{ runner.temp }}/backup-result.json
+            ${{ runner.temp }}/restore-result.json
+            ${{ runner.temp }}/fallback-result.json
+  search-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - working-directory: backend
+        run: mvn -B -Dtest=SearchResilienceTest,ManagedSearchPageCacheTest,DictionarySearchProjectionIntegrationTest test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r3-search-baseline
+          path: backend/target/surefire-reports/

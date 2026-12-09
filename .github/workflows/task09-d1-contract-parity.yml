@@ -1,0 +1,61 @@
+name: Task 09 D1 restricted contract parity
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'docs/spikes/09S.02/d1/**'
+      - '.github/workflows/task09-d1-contract-parity.yml'
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration-runtime
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: integration-runtime/backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install jsonschema==4.25.1
+      - name: Use pinned integration backend dependency graph
+        working-directory: integration-runtime/backend
+        run: mvn -B dependency:build-classpath -Dmdep.outputFile="${{ runner.temp }}/classpath.txt"
+      - name: Cross-runtime raw JSON and full V2 record parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=docs/spikes/09S.02/d1
+          mkdir -p "$RUNNER_TEMP/parity" "$RUNNER_TEMP/java"
+          node docs/spikes/09S.02/final/full-probe.mjs "$RUNNER_TEMP/full.json"
+          python "$d/contract_check.py" "$RUNNER_TEMP/full.json"
+          node "$d/vectors.mjs" generate "$RUNNER_TEMP/parity" "$RUNNER_TEMP/full.json"
+          node "$d/vectors.mjs" check "$RUNNER_TEMP/parity" > "$RUNNER_TEMP/node.txt"
+          python "$d/parity.py" "$RUNNER_TEMP/parity" > "$RUNNER_TEMP/python.txt"
+          cp="$(cat "$RUNNER_TEMP/classpath.txt")"
+          javac -cp "$cp" -d "$RUNNER_TEMP/java" "$d/Parity.java"
+          java -cp "$RUNNER_TEMP/java:$cp" Parity "$RUNNER_TEMP/parity" > "$RUNNER_TEMP/java.txt"
+          diff -u "$RUNNER_TEMP/node.txt" "$RUNNER_TEMP/python.txt"
+          diff -u "$RUNNER_TEMP/node.txt" "$RUNNER_TEMP/java.txt"
+          cat "$RUNNER_TEMP/node.txt"
+          echo 'RESTRICTED_PROFILE_PARITY_PASS'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d1-restricted-parity
+          path: |
+            ${{ runner.temp }}/node.txt
+            ${{ runner.temp }}/python.txt
+            ${{ runner.temp }}/java.txt

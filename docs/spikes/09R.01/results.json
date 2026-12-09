@@ -1,0 +1,107 @@
+{
+  "scope": "compact positional synthetic text proxy, one bundle per kind; real ZIP bytes only for text; no media files or valid content; image association metadata omitted",
+  "rows": [
+    {
+      "words": 504,
+      "characters": 300,
+      "links": 828,
+      "templates": 2016,
+      "catalogText": {
+        "zipBytes": 118315,
+        "expandedBytes": 239113
+      },
+      "companion": {
+        "zipBytes": 507991,
+        "expandedBytes": 1477413
+      },
+      "mediaAssumedBytes": {
+        "lean": 4743168,
+        "base": 7421952,
+        "image-heavy": 16932864
+      },
+      "combinedExpandedEstimatedBytes": {
+        "lean": 6459694,
+        "base": 9138478,
+        "image-heavy": 18649390
+      },
+      "combinedFits32MiB": {
+        "lean": true,
+        "base": true,
+        "image-heavy": true
+      },
+      "combinedFits500MiB": {
+        "lean": true,
+        "base": true,
+        "image-heavy": true
+      }
+    },
+    {
+      "words": 10000,
+      "characters": 1000,
+      "links": 19000,
+      "templates": 40000,
+      "catalogText": {
+        "zipBytes": 2011360,
+        "expandedBytes": 3876665
+      },
+      "companion": {
+        "zipBytes": 10015686,
+        "expandedBytes": 29409694
+      },
+      "mediaAssumedBytes": {
+        "lean": 83968000,
+        "base": 126976000,
+        "image-heavy": 294912000
+      },
+      "combinedExpandedEstimatedBytes": {
+        "lean": 117254359,
+        "base": 160262359,
+        "image-heavy": 328198359
+      },
+      "combinedFits32MiB": {
+        "lean": false,
+        "base": false,
+        "image-heavy": false
+      },
+      "combinedFits500MiB": {
+        "lean": true,
+        "base": true,
+        "image-heavy": true
+      }
+    },
+    {
+      "words": 50000,
+      "characters": 5000,
+      "links": 95000,
+      "templates": 200000,
+      "catalogText": {
+        "zipBytes": 10044360,
+        "expandedBytes": 19428667
+      },
+      "companion": {
+        "zipBytes": 50089920,
+        "expandedBytes": 147489695
+      },
+      "mediaAssumedBytes": {
+        "lean": 419840000,
+        "base": 634880000,
+        "image-heavy": 1474560000
+      },
+      "combinedExpandedEstimatedBytes": {
+        "lean": 586758362,
+        "base": 801798362,
+        "image-heavy": 1641478362
+      },
+      "combinedFits32MiB": {
+        "lean": false,
+        "base": false,
+        "image-heavy": false
+      },
+      "combinedFits500MiB": {
+        "lean": false,
+        "base": false,
+        "image-heavy": false
+      }
+    }
+  ]
+}

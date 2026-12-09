@@ -1,0 +1,62 @@
+name: Task 09 batch acceptance tooling
+on:
+  push:
+    branches: [docs/task09-pedagogical-foundation]
+    paths:
+      - 'scripts/acceptance/**'
+      - '.github/workflows/task09-batch-acceptance.yml'
+      - 'docs/sprint/TASK_09_FINAL_DECISION_REGISTER.json'
+permissions:
+  contents: read
+jobs:
+  runner:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: '5f6b862aa961df7717cbb3747ba3cda89970f56f'
+          path: integration-runtime
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Runner regression tests
+        run: python -m unittest discover -s scripts/acceptance -v
+      - name: Research verifier regression
+        run: |
+          python -m unittest discover -s docs/spikes/09R.01/cf07 -v
+          python -m unittest discover -s scripts/offline -v
+      - name: Real runner with absent private inputs (must HOLD)
+        shell: pwsh
+        run: |
+          & python scripts/acceptance/batch_runner.py --integration-worktree integration-runtime --research-tests --output "$env:RUNNER_TEMP/batch-report.json"
+          if ($LASTEXITCODE -ne 3) { throw "Expected HOLD exit 3" }
+          $r = Get-Content "$env:RUNNER_TEMP/batch-report.json" -Raw | ConvertFrom-Json
+          if ($r.acceptance -ne "HOLD" -or ($r.checks | Where-Object status -eq "FAIL")) { throw "Incorrect evidence report" }
+          if (($r.checks | Where-Object check -eq "media-bytes").status -ne "BLOCKED") { throw "Missing media must block" }
+          if (($r.checks | Where-Object check -eq "integration-topology").status -ne "PASS") { throw "Authorized integration ancestry must verify" }
+          if (($r.checks | Where-Object check -eq "integration-checkout").status -ne "PASS") { throw "Pinned separate checkout must verify" }
+          if ($env:RUNNER_OS -eq "Windows") {
+            & pwsh -NoProfile -File scripts/acceptance/acceptance.ps1 -IntegrationWorktree "$pwd/integration-runtime" -Output "$env:RUNNER_TEMP/wrapper report.json"
+            if ($LASTEXITCODE -ne 3) { throw "Expected Windows wrapper HOLD" }
+            $wr = Get-Content "$env:RUNNER_TEMP/wrapper report.json" -Raw | ConvertFrom-Json
+            if (($wr.checks | Where-Object check -eq "integration-checkout").status -ne "PASS") { throw "Wrapper argument forwarding failed" }
+            if ($wr.acceptance -ne "HOLD") { throw "Wrapper gate disposition failed" }
+          }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batch-acceptance-${{ matrix.os }}
+          path: ${{ runner.temp }}/batch-report.json
