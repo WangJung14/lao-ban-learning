@@ -1,10 +1,7 @@
-name: Task 09 R5 fault injection and recovery
+name: Task 09 R5 legacy fault prerequisite (historical)
+# Superseded by the same-run exact-head Healthy -> Fault gate in task09-r5-mvp-harness.yml.
+# Retained for historical evidence; original pinned predecessor was HOLD.
 on:
-  push:
-    branches: [feature/task09-r5-mvp-harness]
-    paths:
-      - '.github/workflows/task09-r5-fault-acceptance.yml'
-      - 'scripts/r505_fault/**'
   workflow_dispatch:
 permissions:
   contents: read
