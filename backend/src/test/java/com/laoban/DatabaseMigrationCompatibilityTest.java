@@ -120,7 +120,7 @@ class DatabaseMigrationCompatibilityTest {
                                     .current()
                                     .getVersion()
                                     .getVersion())
-                    .isEqualTo("30");
+                    .isEqualTo("31");
         }
     }
 
@@ -241,9 +241,10 @@ VALUES (?,1,1,?,1,'xué')
                     Flyway.configure()
                             .dataSource(dataSource)
                             .locations("classpath:db/migration")
+                            .target("30")
                             .load();
             assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
-            assertR5VersionHistory(jdbc);
+            assertR5VersionHistory(jdbc, 30);
             assertR5OfflineSchema(jdbc);
             assertThat(jdbc.queryForList(historySql)).isEqualTo(historyBefore);
             assertThat(jdbc.queryForList(wordSql, String.class, WORD_ID)).isEqualTo(wordBefore);
@@ -258,13 +259,18 @@ VALUES (?,1,1,?,1,'xué')
     }
 
     private static void assertR5VersionHistory(JdbcTemplate jdbc) {
+        assertR5VersionHistory(jdbc, 31);
+    }
+
+    private static void assertR5VersionHistory(JdbcTemplate jdbc, int expectedMaxVersion) {
         assertThat(
                         jdbc.queryForList(
                                 "SELECT version::integer FROM flyway_schema_history"
                                         + " WHERE version IS NOT NULL AND success"
                                         + " ORDER BY version::integer",
                                 Integer.class))
-                .containsExactlyElementsOf(IntStream.rangeClosed(1, 30).boxed().toList());
+                .containsExactlyElementsOf(
+                        IntStream.rangeClosed(1, expectedMaxVersion).boxed().toList());
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM flyway_schema_history WHERE NOT success",

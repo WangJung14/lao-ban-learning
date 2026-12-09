@@ -177,6 +177,15 @@ class ModuleArchitectureTest {
                             "com.laoban.release.infrastructure..");
 
     @ArchTest
+    static final ArchRule learningApplicationDoesNotSerializeJson =
+            noClasses()
+                    .that()
+                    .resideInAPackage("..learning.application..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("com.fasterxml.jackson..");
+
+    @ArchTest
     static final ArchRule featureModulesHaveNoCycles =
             slices().matching("com.laoban.(*)..").should().beFreeOfCycles();
 
