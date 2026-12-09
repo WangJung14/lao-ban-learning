@@ -38,6 +38,7 @@ def verify(
     single_flight=None,
     diverse=False,
     adaptive=None,
+    fair=None,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
@@ -144,6 +145,26 @@ def verify(
             require(counts["follower"] > 0, "flight follower not exercised")
         else:
             require(not any(counts.values()), "unexpected single-flight activity")
+    if fair is not None:
+        require(diverse and page_window and single_flight, "wrong fairness scope")
+        require(adaptive is False, "fairness must use frozen LRU policy")
+        require(report["fairnessExperiment"] is True, "missing fairness experiment")
+        require(report["fairAdmission"] is fair, "wrong fairness mode")
+        counts = report["fairCounts"]
+        require(
+            set(counts) == {"fair_attempt", "fair_observed_queue", "fair_interrupted"},
+            "missing fairness metrics",
+        )
+        require(all(v >= 0 for v in counts.values()), "invalid fairness metrics")
+        require(counts["fair_interrupted"] == 0, "interrupted fair acquisition")
+        require(
+            counts["fair_observed_queue"] <= counts["fair_attempt"], "invalid queue count"
+        )
+        if fair:
+            require(counts["fair_attempt"] > 0, "fair acquisition not exercised")
+            require(counts["fair_observed_queue"] > 0, "fair contention not exercised")
+        else:
+            require(not any(counts.values()), "unexpected fair acquisition")
     if adaptive is not None:
         require(
             diverse and page_window is True and single_flight is True,
@@ -380,6 +401,8 @@ def verify(
             adaptiveCache=adaptive,
             emptyEvictions=report["emptyEvictions"],
         )
+    if fair is not None:
+        result.update(fairAdmission=fair, fairCounts=report["fairCounts"])
     return result
 
 
@@ -401,6 +424,7 @@ def main():
     parser.add_argument("--single-flight", choices=["true", "false"])
     parser.add_argument("--diverse", action="store_true")
     parser.add_argument("--adaptive", choices=["true", "false"])
+    parser.add_argument("--fair", choices=["true", "false"])
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -433,6 +457,7 @@ def main():
             None if args.single_flight is None else args.single_flight == "true",
             args.diverse,
             None if args.adaptive is None else args.adaptive == "true",
+            None if args.fair is None else args.fair == "true",
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {

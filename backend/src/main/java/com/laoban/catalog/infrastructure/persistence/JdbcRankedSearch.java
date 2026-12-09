@@ -138,6 +138,32 @@ final class JdbcRankedSearch {
             boolean scopedExistsGuard,
             boolean pageWindowEnabled,
             boolean adaptiveCache) {
+        this(
+                jdbc,
+                support,
+                maxColdInFlight,
+                earlyAdmission,
+                waitMillis,
+                maxWaiters,
+                scopedWorkMemMiB,
+                scopedExistsGuard,
+                pageWindowEnabled,
+                adaptiveCache,
+                false);
+    }
+
+    JdbcRankedSearch(
+            JdbcTemplate jdbc,
+            CatalogReadSupport support,
+            int maxColdInFlight,
+            boolean earlyAdmission,
+            int waitMillis,
+            int maxWaiters,
+            int scopedWorkMemMiB,
+            boolean scopedExistsGuard,
+            boolean pageWindowEnabled,
+            boolean adaptiveCache,
+            boolean fairAdmission) {
         if (adaptiveCache && !pageWindowEnabled) {
             throw new IllegalArgumentException("Adaptive cache requires page windows");
         }
@@ -154,7 +180,8 @@ final class JdbcRankedSearch {
         }
         this.jdbc = jdbc;
         this.support = support;
-        this.coldAdmission = new ColdSearchAdmission(maxColdInFlight, waitMillis, maxWaiters);
+        this.coldAdmission =
+                new ColdSearchAdmission(maxColdInFlight, waitMillis, maxWaiters, fairAdmission);
         this.earlyAdmission = earlyAdmission;
         this.scopedWorkMemMiB = scopedWorkMemMiB;
         this.scopedExistsGuard = scopedExistsGuard;

@@ -15,13 +15,19 @@ final class ColdSearchAdmission {
     private final Semaphore permits;
     private final Semaphore waiters;
     private final int waitMillis;
+    private final boolean fair;
 
     ColdSearchAdmission(int maximum) {
         this(maximum, 0, 0);
     }
 
     ColdSearchAdmission(int maximum, int waitMillis, int maxWaiters) {
-        if (maximum < 0
+        this(maximum, waitMillis, maxWaiters, false);
+    }
+
+    ColdSearchAdmission(int maximum, int waitMillis, int maxWaiters, boolean fair) {
+        if ((fair && waitMillis == 0)
+                || maximum < 0
                 || maximum > 64
                 || waitMillis < 0
                 || waitMillis > 500
@@ -31,9 +37,10 @@ final class ColdSearchAdmission {
                 || (waitMillis == 0 && maxWaiters != 0)) {
             throw new IllegalArgumentException("Invalid SQL cold search admission policy");
         }
-        this.permits = maximum == 0 ? null : new Semaphore(maximum);
+        this.permits = maximum == 0 ? null : new Semaphore(maximum, fair);
         this.waiters = maxWaiters == 0 ? null : new Semaphore(maxWaiters);
         this.waitMillis = waitMillis;
+        this.fair = fair;
     }
 
     boolean enabled() {
@@ -49,7 +56,21 @@ final class ColdSearchAdmission {
     }
 
     private boolean acquire(boolean early) {
-        if (permits.tryAcquire()) return true;
+        if (fair) {
+            metric("fair_attempt");
+            if (permits.hasQueuedThreads()) metric("fair_observed_queue");
+            try {
+                // Untimed tryAcquire ignores a fair semaphore's queue.
+                // Zero-time timed acquisition respects queued predecessors without waiting.
+                if (permits.tryAcquire(0, TimeUnit.NANOSECONDS)) return true;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                metric("fair_interrupted");
+                return false;
+            }
+        } else if (permits.tryAcquire()) {
+            return true;
+        }
         if (!early
                 || waiters == null
                 || TransactionSynchronizationManager.isActualTransactionActive()

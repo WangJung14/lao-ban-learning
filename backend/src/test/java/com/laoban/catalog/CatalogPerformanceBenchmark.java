@@ -100,6 +100,7 @@ class CatalogPerformanceBenchmark {
         registry.add("search.sql.early-admission", () -> Boolean.getBoolean("r4.earlyAdmission"));
         registry.add("search.sql.cold-wait-ms", () -> Integer.getInteger("r4.waitMs", 0));
         registry.add("search.sql.cold-max-waiters", () -> Integer.getInteger("r4.maxWaiters", 0));
+        registry.add("search.sql.fair-admission", () -> Boolean.getBoolean("r4.fairAdmission"));
         registry.add(
                 "search.sql.scoped-work-mem-mib", () -> Integer.getInteger("r4.workMemMiB", 0));
         registry.add("search.sql.scoped-exists-guard", () -> Boolean.getBoolean("r4.existsGuard"));
@@ -603,6 +604,15 @@ class CatalogPerformanceBenchmark {
             assertThat(pageWindow).isFalse();
         }
         boolean diverse = Boolean.getBoolean("r4.diverse");
+        boolean fairnessExperiment = Boolean.getBoolean("r4.fairnessExperiment");
+        boolean fairAdmission = Boolean.getBoolean("r4.fairAdmission");
+        if (fairnessExperiment) {
+            assertThat(diverse && pageWindow && singleFlight).isTrue();
+            report.put("fairnessExperiment", true);
+            report.put("fairAdmission", fairAdmission);
+        } else {
+            assertThat(fairAdmission).isFalse();
+        }
         boolean adaptiveExperiment = Boolean.getBoolean("r4.adaptiveExperiment");
         boolean adaptive = Boolean.getBoolean("r4.adaptiveCache");
         if (adaptiveExperiment) {
@@ -721,6 +731,11 @@ class CatalogPerformanceBenchmark {
             double rejectedBefore = coldAdmissionCount("rejected");
             double earlyRejectedBefore = coldAdmissionCount("early_rejected");
             double earlyAdmittedBefore = coldAdmissionCount("early_admitted");
+            var fairBefore = new LinkedHashMap<String, Double>();
+            for (String outcome :
+                    List.of("fair_attempt", "fair_observed_queue", "fair_interrupted")) {
+                fairBefore.put(outcome, coldAdmissionCount(outcome));
+            }
             var queueBefore = new LinkedHashMap<String, Double>();
             for (String outcome :
                     List.of(
@@ -864,6 +879,13 @@ class CatalogPerformanceBenchmark {
                     (outcome, before) ->
                             queueCounts.put(outcome, coldAdmissionCount(outcome) - before));
             report.put("queueCounts", queueCounts);
+            if (fairnessExperiment) {
+                var fairCounts = new LinkedHashMap<String, Double>();
+                fairBefore.forEach(
+                        (outcome, before) ->
+                                fairCounts.put(outcome, coldAdmissionCount(outcome) - before));
+                report.put("fairCounts", fairCounts);
+            }
             if (waitMs == 0) {
                 assertThat(queueCounts.values()).allMatch(count -> count == 0);
             } else {

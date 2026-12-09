@@ -73,7 +73,10 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                     boolean singleFlightEnabled,
             @org.springframework.beans.factory.annotation.Value(
                             "${search.sql.adaptive-cache:false}")
-                    boolean adaptiveCache) {
+                    boolean adaptiveCache,
+            @org.springframework.beans.factory.annotation.Value(
+                            "${search.sql.fair-admission:false}")
+                    boolean fairAdmission) {
         this(
                 jdbc,
                 json,
@@ -86,7 +89,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 scopedWorkMemMiB,
                 scopedExistsGuard,
                 pageWindowEnabled,
-                adaptiveCache);
+                adaptiveCache,
+                fairAdmission);
         if (singleFlightEnabled && (!pageWindowEnabled || !earlyAdmission || maxColdInFlight < 1)) {
             throw new IllegalArgumentException("Single-flight requires bounded early page windows");
         }
@@ -99,7 +103,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
 
     public JdbcDictionaryRepository(
             JdbcTemplate jdbc, ObjectMapper json, ElasticsearchRankedSearch elasticsearch) {
-        this(jdbc, json, elasticsearch, null, 0, false, 0, 0, 0, false, false, false);
+        this(jdbc, json, elasticsearch, null, 0, false, 0, 0, 0, false, false, false, false);
     }
 
     public JdbcDictionaryRepository(
@@ -116,6 +120,7 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                 0,
                 scopedExistsGuard,
                 false,
+                false,
                 false);
     }
 
@@ -131,7 +136,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
             int scopedWorkMemMiB,
             boolean scopedExistsGuard,
             boolean pageWindowEnabled,
-            boolean adaptiveCache) {
+            boolean adaptiveCache,
+            boolean fairAdmission) {
         this.jdbc = jdbc;
         this.support = new CatalogReadSupport(jdbc, json);
         this.search =
@@ -145,7 +151,8 @@ public class JdbcDictionaryRepository implements DictionaryRepository {
                         scopedWorkMemMiB,
                         scopedExistsGuard,
                         pageWindowEnabled,
-                        adaptiveCache);
+                        adaptiveCache,
+                        fairAdmission);
         this.elasticsearch = elasticsearch;
         this.sqlTransaction =
                 manager == null
