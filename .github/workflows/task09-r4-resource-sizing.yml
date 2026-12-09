@@ -1,7 +1,7 @@
 name: Task 09 R4 resource sizing and outage screening
 on:
   push:
-    branches: [feature/task09-r4-resource-sizing]
+    branches: [feature/task09-r4-resource-sizing, feature/task09-r4-single-flight]
   workflow_dispatch:
 permissions:
   contents: read
