@@ -38,3 +38,12 @@ Control là cấu hình đủ điều kiện synthetic MVP; giữ runtime mặc 
 - DEC-WF-04 authorizes Sprint 0.5 work only. It does not approve D0, D1, G-INTEGRATION, G-CORE, G-QUIZ, G-MEM, G-SECURITY, G-RECOVERY, G-RESOURCE, G-STROKE, G-MEDIA, G-ASSESS, G-SCOPE or any other gate.
 - Learning runtime remains unauthorized; Candidate remains OFF; no merge/deployment/publication is authorized.
 - Final status must be `READY_FOR_TECH_LEAD_REVIEW` or `HOLD`, never gate OPEN/APPROVED by Agent inference.
+
+## DEC-WF-05 — Sprint 1 Experimental Candidate Handoff (2026-12-09)
+
+- PO approved `DEC-WF-05`: experimental candidate implementation of Sprint 1 (`09E.02`, `09K.02`, `09M.02`, `09F.01`, `09H.01`) on isolated feature branch `feature/task09-sprint1-learning-definitions` branched from reviewed Sprint 0.5R baseline `f6306f3f03f5a924b6b44cd3430914d017cb3da2`, using synthetic fixtures and isolated Testcontainers PostgreSQL 17.
+- Candidate implementation completed with additive migration `V31__learning_definitions_foundation.sql` (zero edits to `V1–V30`), pure-Java `com.laoban.learning.domain`, application services/ports, JDBC repositories, unit tests, PostgreSQL 17 fresh + V30→V31 upgrade + 15/15 AC integration tests, and ArchUnit verification.
+- Detailed handoff report and consolidated blocker matrix: [TASK_09_SPRINT_1_COMPLETION_REPORT.md](TASK_09_SPRINT_1_COMPLETION_REPORT.md).
+- Boundaries strictly preserved: zero learner-progress APIs, zero backend FSRS execution, zero publication/Sprint 2 APIs, zero edits to real HSK1 data or protected registers (`TASK_09_FINAL_DECISION_REGISTER.json`, `TASK_09_S0_BLOCKER_AND_DOR_REGISTER.json`, `scripts/acceptance/batch-inventory.json`).
+- All gates remain `HOLD`, search `Candidate` remains `OFF`, `Learning Runtime` remains `false`, Independent QA remains `NOT_SIGNED`, and exact-head remote CI remains `NOT_RUN` (`gh` CLI unavailable locally; Tech Lead to inspect remote Actions on pushed branch).
+- Status: `READY_FOR_TECH_LEAD_REVIEW` (stopped after Sprint 1; Sprint 2 not started).

@@ -22,6 +22,11 @@ S1 yêu cầu đúng approved target identity/revision, immutable revisions, one
 ## DEC-WF-04 — phạm vi hiện được phép
 Sprint 0.5 là batch hiện tại được PO phê duyệt ngày 09/12/2026. Chi tiết tại [Sprint 0.5 plan](TASK_09_SPRINT_0_5_DESIGN_ACCEPTANCE_PLAN.md). DEC-WF-04 chỉ cho phép hoàn thiện hồ sơ, review candidates, bounded evaluator/evidence tooling và đề xuất gate mapping. Không thay đổi trạng thái D0/D1/G-INTEGRATION/G-CORE/G-QUIZ/G-MEM/G-SECURITY/G-RECOVERY/G-RESOURCE hoặc gate khác; không mở Learning Runtime, không merge/deploy. Sprint 1 vẫn BLOCKED cho tới khi approver có thẩm quyền chấp thuận gate/DoR tương ứng.
 
+## DEC-WF-05 — Sprint 1 Experimental Candidate Addendum (2026-12-09)
+- PO phê duyệt `DEC-WF-05` cho phép phát triển thử nghiệm ứng viên Sprint 1 (`09E.02`, `09K.02`, `09M.02`, `09F.01`, `09H.01`) trên nhánh riêng `feature/task09-sprint1-learning-definitions` (từ baseline `f6306f3f03f5a924b6b44cd3430914d017cb3da2`) dùng synthetic fixtures và Testcontainers PostgreSQL 17 độc lập.
+- Toàn bộ 5 task (15/15 AC) đã được triển khai ứng viên cùng additive migration `V31__learning_definitions_foundation.sql` và kiểm thử; chi tiết tại [Sprint 1 Completion Report](TASK_09_SPRINT_1_COMPLETION_REPORT.md).
+- Trạng thái: `READY_FOR_TECH_LEAD_REVIEW` (experimental candidate). **Tất cả gate (`D0`, `D1`, `G-INTEGRATION`, `G-CORE`, `G-QUIZ`, `G-MEM`, `G-STROKE`, `G-MEDIA`, `G-SECURITY`, `G-RECOVERY`, `G-RESOURCE`) giữ `HOLD`; `Candidate` giữ `OFF`; `Learning Runtime` giữ `false`; không merge/deploy/publish; không tự mở Sprint 2.**
+
 ## Cách giao Agent
 1. Chạy [Agent execution](AGENT_EXECUTION.md), Sprint 0.5 trước. Tự lập checklist từ task gốc (AC/NAC/BAC/INV), xác minh DoR từng task. Được thực hiện liên tục tất cả các task đủ điều kiện trong batch, không hỏi từng sửa lỗi nhỏ.
 2. Một writer cho shared schema/migrations/API. Các module độc lập hoặc read-only có thể song song. Checkpoint commit theo cụm. Không viết lên dirty workspace, không force push, không merge develop/main. Không sửa V1–V30 đã áp dụng, dùng migration additive sau khi được mở gate.
