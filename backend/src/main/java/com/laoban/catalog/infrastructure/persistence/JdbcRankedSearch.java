@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 final class JdbcRankedSearch {
     private final JdbcTemplate jdbc;
     private final CatalogReadSupport support;
-    private final ManagedSearchPageCache pages = new ManagedSearchPageCache();
+    private final ManagedSearchPageCache pages;
     private final RankingSingleFlight flights = new RankingSingleFlight();
 
     private final ColdSearchAdmission coldAdmission;
@@ -114,6 +114,34 @@ final class JdbcRankedSearch {
             int scopedWorkMemMiB,
             boolean scopedExistsGuard,
             boolean pageWindowEnabled) {
+        this(
+                jdbc,
+                support,
+                maxColdInFlight,
+                earlyAdmission,
+                waitMillis,
+                maxWaiters,
+                scopedWorkMemMiB,
+                scopedExistsGuard,
+                pageWindowEnabled,
+                false);
+    }
+
+    JdbcRankedSearch(
+            JdbcTemplate jdbc,
+            CatalogReadSupport support,
+            int maxColdInFlight,
+            boolean earlyAdmission,
+            int waitMillis,
+            int maxWaiters,
+            int scopedWorkMemMiB,
+            boolean scopedExistsGuard,
+            boolean pageWindowEnabled,
+            boolean adaptiveCache) {
+        if (adaptiveCache && !pageWindowEnabled) {
+            throw new IllegalArgumentException("Adaptive cache requires page windows");
+        }
+        this.pages = new ManagedSearchPageCache(adaptiveCache);
         if (scopedWorkMemMiB != 0
                 && ((scopedWorkMemMiB != 8 && scopedWorkMemMiB != 16)
                         || !earlyAdmission
