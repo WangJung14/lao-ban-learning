@@ -1,0 +1,76 @@
+name: Task 09 R5 resource consumption evidence
+on:
+  push:
+    branches: [feature/task09-r5-mvp-harness]
+    paths:
+      - 'scripts/r505_resources/**'
+      - '.github/workflows/task09-r5-resource-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: r505-resource-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: d23391839ed0618ef42db33aac54b65cdcacec60
+  SOURCE_RUN: '48247783427'
+jobs:
+  resource-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts/r505_resources -v
+  resource-evaluate:
+    needs: resource-unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify evidence lineage (no runtime or benchmark changes)
+        run: |
+          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
+          git diff --exit-code "$SOURCE_SHA" HEAD -- . ':!scripts/r505_resources/**' ':!.github/workflows/task09-r5-resource-acceptance.yml' ':!docs/sprint/TASK_09_R505_06_RESOURCE_ACCEPTANCE.md'
+      - name: Collect immutable source run artifacts, no benchmark reruns
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p resource-input resource-result
+          complete=false
+          for i in $(seq 1 50); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > resource-result/source-run.json
+            test "$(jq -r .head_sha resource-result/source-run.json)" = "$SOURCE_SHA"
+            test "$(jq -r .run_attempt resource-result/source-run.json)" = 1
+            if [ "$(jq -r .status resource-result/source-run.json)" = completed ]; then complete=true; break; fi
+            sleep 60
+          done
+          printf '%s\n' "$complete" > resource-result/source-completed.txt
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" | jq -s '[.[].artifacts[] | {id,name,expired}]' > resource-result/artifacts.json
+          jq -r '.[] | select(.expired == false) | .name | select(test("^r505-(healthy-full-(5|10)-round-[123]|fault-(missing|transport|slow|recovery)-(5|10)-round-[123]|healthy-verdict|fault-verdict)$"))' resource-result/artifacts.json > resource-result/download-names.txt
+          test "$(sort -u resource-result/download-names.txt | wc -l)" = "$(wc -l < resource-result/download-names.txt)"
+          while IFS= read -r name; do
+            gh run download "$SOURCE_RUN" --name "$name" --dir "resource-input/$name"
+          done < resource-result/download-names.txt
+          # Reject a changed attempt after download, including a manually triggered rerun.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > resource-result/source-run-after.json
+          test "$(jq -r .head_sha resource-result/source-run-after.json)" = "$SOURCE_SHA"
+          test "$(jq -r .run_attempt resource-result/source-run-after.json)" = 1
+      - name: Evaluate resource peaks and join exact-head performance verdicts
+        run: |
+          python scripts/r505_resources/evaluate_resources.py --root resource-input --sha "$SOURCE_SHA" --run-id "$SOURCE_RUN" --source-complete "$(cat resource-result/source-completed.txt)" --output resource-result/verdict.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r505-resource-verdict
+          path: resource-result/
+          if-no-files-found: error
+          retention-days: 14
