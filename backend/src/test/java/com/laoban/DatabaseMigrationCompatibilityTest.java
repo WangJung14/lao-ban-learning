@@ -247,8 +247,10 @@ VALUES (?,1,1,?,1,'xué')
             assertR5OfflineSchema(jdbc);
             assertThat(jdbc.queryForList(historySql)).isEqualTo(historyBefore);
             assertThat(jdbc.queryForList(wordSql, String.class, WORD_ID)).isEqualTo(wordBefore);
-            assertThat(jdbc.queryForList(releaseSql, String.class, RELEASE_ID)).isEqualTo(releaseBefore);
-            assertThat(jdbc.queryForList(linksSql, String.class, RELEASE_ID)).isEqualTo(linksBefore);
+            assertThat(jdbc.queryForList(releaseSql, String.class, RELEASE_ID))
+                    .isEqualTo(releaseBefore);
+            assertThat(jdbc.queryForList(linksSql, String.class, RELEASE_ID))
+                    .isEqualTo(linksBefore);
             assertThat(jdbc.queryForList(userSql, USER_ID)).isEqualTo(userBefore);
             flyway.validate();
             assertThat(flyway.migrate().migrationsExecuted).isZero();
