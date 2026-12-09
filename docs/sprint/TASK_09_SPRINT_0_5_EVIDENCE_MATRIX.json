@@ -1,12 +1,12 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "generatedAt": "2026-12-09",
-  "sprint": "Sprint 0.5 / Sprint 0.5R Round 2 (DEC-WF-04)",
+  "sprint": "Sprint 0.5 / Sprint 0.5R Round 3 (DEC-WF-04)",
   "branch": "agent/sprint-0-5-design-acceptance",
   "baselineSha": "f965c1f2139c9298eb11455a009d955a4b49897d",
   "startHeadSha": "e421a2ad141c1a958405d62b5aafd699b89f560a",
-  "previousReviewedSha": "42adc2e2cc1da910ed808150364d7179fcdd47d8",
-  "reviewedBaselineSha": "a2f7361aa8dfd4f5ec10a74999c35dd809a6e22a",
+  "previousReviewedSha": "a2f7361aa8dfd4f5ec10a74999c35dd809a6e22a",
+  "reviewedBaselineSha": "fe51b2d9e3ed0a6e966359b6cfef0e72f18aa4b5",
   "exactHeadCiStatus": "NOT_RUN_PENDING_TECH_LEAD_WORKFLOW_DISPATCH",
   "verdict": "READY_FOR_TECH_LEAD_REVIEW",
   "learningRuntimeAuthorized": false,
@@ -165,16 +165,22 @@
     {"id": "09H.01", "status": "BLOCKED_POLICY"}
   ],
   "syntheticDesignFixtureHostProbesCount": 13,
+  "round3BoundedCorrections": [
+    "Docker cleanup strictly bound to exact 64-hex container ID and pre-delete laoban.s05.owner label verification (never deletes by name alone; Step C uses exact ID for all Docker commands)",
+    "Windows PowerShell 5.1 UTF-8 BOM compatibility (utf-8-sig reader + BOM-free writer) and live-tested closed-port TCP ConnectionRefused check (.Wait(5000), verified 2247ms on Windows)",
+    "Git provenance compares exact resolved --show-toplevel root against intended repo path and explicitly uses --porcelain=v1 --untracked-files=all while preserving preexisting local untracked scripts",
+    "Extracted and reconciled per-group maxSqlExecutions and maxSqlSelects directly from archived raw cell.json samples and groups in evaluate_consolidated.py (OP-06 now scopes strictly to the 3 genuinely missing items: PG CPU, isolated JVM VmHWM, PG post-recovery peak)"
+  ],
   "automatedChecksExecutedLocally": {
     "ruffConsolidated": "PASS (7 files)",
-    "r505ConsolidatedUnitAndMutationTests": "42/42 PASS (19 evaluator mutation/regression + 17 operator git/restore/cleanup guards + 2 disposable media/junction verifier + 4 register/DAG invariants)",
+    "r505ConsolidatedUnitAndMutationTests": "49/49 PASS (20 evaluator mutation/regression incl. raw SQL maxima + 23 operator git/BOM/ID-label cleanup guards + 2 disposable media/junction verifier + 4 register/DAG invariants)",
     "r505TestsJdk21": "12/12 PASS",
     "r505FaultTests": "7/7 PASS",
     "r505ResourcesTests": "9/9 PASS",
     "r4Tests": "27/27 PASS",
     "acceptanceRunnerTests": "5/5 PASS",
     "offlineVerifierTests": "4/4 PASS",
-    "totalPythonAutomatedTests": 106,
+    "totalPythonAutomatedTests": 113,
     "javaMvpBenchmarkPlanTest": "6/6 PASS",
     "syntheticDesignFixtureHostProbes": {
       "finalFreezeVerifyPy": "PACKET_INTEGRITY_PASS",
