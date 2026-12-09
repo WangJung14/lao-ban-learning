@@ -220,13 +220,18 @@ VALUES (?,1,1,?,1,'xué')
                             + " AND version::integer <= 29 ORDER BY version::integer";
             var historyBefore = jdbc.queryForList(historySql);
             assertThat(historyBefore).hasSize(29);
-            String wordSql = "SELECT * FROM word_revisions WHERE word_id=? ORDER BY revision_no";
-            String releaseSql = "SELECT * FROM catalog_releases WHERE id=?";
-            String linksSql = "SELECT * FROM release_words WHERE release_id=? ORDER BY word_id";
+            // Compare database values, not JDBC object identity (e.g. java.sql.Array).
+            String wordSql =
+                    "SELECT to_jsonb(w)::text FROM word_revisions w WHERE word_id=?"
+                            + " ORDER BY revision_no";
+            String releaseSql = "SELECT to_jsonb(r)::text FROM catalog_releases r WHERE id=?";
+            String linksSql =
+                    "SELECT to_jsonb(l)::text FROM release_words l WHERE release_id=?"
+                            + " ORDER BY word_id";
             String userSql = "SELECT id,email,role,status FROM identity_users WHERE id=?";
-            var wordBefore = jdbc.queryForList(wordSql, WORD_ID);
-            var releaseBefore = jdbc.queryForList(releaseSql, RELEASE_ID);
-            var linksBefore = jdbc.queryForList(linksSql, RELEASE_ID);
+            var wordBefore = jdbc.queryForList(wordSql, String.class, WORD_ID);
+            var releaseBefore = jdbc.queryForList(releaseSql, String.class, RELEASE_ID);
+            var linksBefore = jdbc.queryForList(linksSql, String.class, RELEASE_ID);
             var userBefore = jdbc.queryForList(userSql, USER_ID);
             assertThat(wordBefore).hasSize(1);
             assertThat(releaseBefore).hasSize(1);
@@ -241,9 +246,9 @@ VALUES (?,1,1,?,1,'xué')
             assertR5VersionHistory(jdbc);
             assertR5OfflineSchema(jdbc);
             assertThat(jdbc.queryForList(historySql)).isEqualTo(historyBefore);
-            assertThat(jdbc.queryForList(wordSql, WORD_ID)).isEqualTo(wordBefore);
-            assertThat(jdbc.queryForList(releaseSql, RELEASE_ID)).isEqualTo(releaseBefore);
-            assertThat(jdbc.queryForList(linksSql, RELEASE_ID)).isEqualTo(linksBefore);
+            assertThat(jdbc.queryForList(wordSql, String.class, WORD_ID)).isEqualTo(wordBefore);
+            assertThat(jdbc.queryForList(releaseSql, String.class, RELEASE_ID)).isEqualTo(releaseBefore);
+            assertThat(jdbc.queryForList(linksSql, String.class, RELEASE_ID)).isEqualTo(linksBefore);
             assertThat(jdbc.queryForList(userSql, USER_ID)).isEqualTo(userBefore);
             flyway.validate();
             assertThat(flyway.migrate().migrationsExecuted).isZero();
@@ -290,13 +295,9 @@ VALUES (?,1,1,?,1,'xué')
                         "offline_release_asset_policy",
                         "offline_release_eligible",
                         "offline_release_media");
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT count(*) FROM offline_content_packages", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM offline_content_packages", Long.class))
                 .isZero();
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT count(*) FROM offline_media_decisions", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM offline_media_decisions", Long.class))
                 .isZero();
     }
 
