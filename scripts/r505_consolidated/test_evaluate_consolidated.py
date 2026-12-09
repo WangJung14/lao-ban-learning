@@ -71,10 +71,16 @@ def build_raw_samples_and_groups(
             group = item["group"]
             status = 200
             nanos = 45_000_000
+            sql_exec = 3
+            sql_sel = 3
             if group == "warm":
                 nanos = 35_000_000
+                sql_exec = 1
+                sql_sel = 1
             elif group == "detail":
                 nanos = 25_000_000
+                sql_exec = 2
+                sql_sel = 2
             if latency_override_ns and group in latency_override_ns:
                 nanos = latency_override_ns[group]
             if group == fail_segment and seg_503_remaining > 0:
@@ -87,6 +93,8 @@ def build_raw_samples_and_groups(
                 "status": status,
                 "failure": None,
                 "nanos": nanos,
+                "sqlExecutions": sql_exec,
+                "sqlSelects": sql_sel,
             }
             samples.append(sample)
             by_group[group].append(sample)
@@ -122,6 +130,8 @@ def build_raw_samples_and_groups(
             "attemptP95Ms": all_p95,
             "successP95Ms": good_p95,
             "budgetMs": budget,
+            "maxSqlExecutions": max(s["sqlExecutions"] for s in rows),
+            "maxSqlSelects": max(s["sqlSelects"] for s in rows),
             "passed": passed,
         }
     return samples, groups
@@ -273,6 +283,7 @@ def build_verdicts(
                             "releaseId": release_id,
                             "schedule": schedule,
                             "samples": samples,
+                            "groups": groups,
                             "routeVerified": True,
                             "esSuccesses": es_successes,
                             "remoteFailures": remote_failures,
@@ -387,8 +398,16 @@ class ConsolidatedVerdictMutationTest(unittest.TestCase):
             self.assertEqual(verdict["realHsk1Acceptance"], "BLOCKED")
             self.assertEqual(verdict["independentQaVerdict"], "HOLD")
             self.assertEqual(verdict["mergeVerdict"], "HOLD")
+            ctrl_sql = verdict["policies"]["control"]["resources"]["diagnostics"][
+                "rawSqlDiagnostics"
+            ]
+            self.assertEqual(ctrl_sql["maxSqlExecutions"], 3)
+            self.assertEqual(ctrl_sql["maxSqlSelects"], 3)
+            self.assertEqual(ctrl_sql["byGroup"]["warm"]["maxSqlExecutions"], 1)
+            self.assertEqual(ctrl_sql["byGroup"]["detail"]["maxSqlSelects"], 2)
             md = render_markdown(verdict)
             self.assertIn("`slow` / 10 clients / round 2", md)
+            self.assertIn("maxSqlExecutions=3, maxSqlSelects=3", md)
 
     def test_both_eligible_prefers_simpler_control(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -771,8 +790,12 @@ class ConsolidatedVerdictMutationTest(unittest.TestCase):
                 raw["schedule"][0][1],
                 raw["schedule"][0][0],
             )
-            raw["samples"][0]["group"] = raw["schedule"][0][0]["group"]
-            raw["samples"][1]["group"] = raw["schedule"][0][1]["group"]
+            raw["samples"][0], raw["samples"][1] = (
+                raw["samples"][1],
+                raw["samples"][0],
+            )
+            raw["samples"][0]["slot"] = 0
+            raw["samples"][1]["slot"] = 1
             cand_path.write_text(json.dumps(raw), encoding="utf-8")
             verdict = evaluate_consolidated(
                 healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID, root
@@ -1299,6 +1322,47 @@ class ConsolidatedVerdictMutationTest(unittest.TestCase):
             self.assertEqual(payload["consolidatedVerdict"], "HOLD")
             self.assertFalse(payload["evidenceComplete"])
             self.assertIn("`HOLD`", md_p.read_text(encoding="utf-8"))
+
+    def test_raw_sql_maxima_reconciliation_detects_tampering(self) -> None:
+        """Item 4: raw cell.json groups maxSqlExecutions/maxSqlSelects must match samples."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            healthy, fault, resource = build_verdicts(raw_root=root)
+            cell_path = root / "r505-healthy-full-5-round-1" / "control" / "cell.json"
+            orig_text = cell_path.read_text(encoding="utf-8")
+
+            try:
+                raw = json.loads(orig_text)
+                raw["groups"]["detail"]["maxSqlExecutions"] = 99
+                cell_path.write_text(json.dumps(raw), encoding="utf-8")
+                verdict = evaluate_consolidated(
+                    healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID, root
+                )
+                self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                self.assertFalse(verdict["evidenceComplete"])
+                self.assertTrue(
+                    any(
+                        "maxSqlExecutions/maxSqlSelects" in p
+                        for p in verdict["problems"]
+                    )
+                )
+            finally:
+                cell_path.write_text(orig_text, encoding="utf-8")
+
+            try:
+                raw = json.loads(orig_text)
+                raw["samples"][0]["sqlSelects"] = 10**400
+                cell_path.write_text(json.dumps(raw), encoding="utf-8")
+                verdict2 = evaluate_consolidated(
+                    healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID, root
+                )
+                self.assertEqual(verdict2["consolidatedVerdict"], "HOLD")
+                self.assertFalse(verdict2["evidenceComplete"])
+                self.assertTrue(
+                    any("sqlExecutions/sqlSelects" in p for p in verdict2["problems"])
+                )
+            finally:
+                cell_path.write_text(orig_text, encoding="utf-8")
 
     def test_both_policies_failing_holds_recommendation(self) -> None:
         healthy, fault, resource = build_verdicts(candidate_fail_cell=("slow", 10, 2))

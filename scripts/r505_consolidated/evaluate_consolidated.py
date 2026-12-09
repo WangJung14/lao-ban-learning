@@ -653,7 +653,23 @@ def verify_raw_cell_and_resources(
         require(group == schedule[wave_idx][slot_idx]["group"], "sample/plan mismatch")
         sample_nanos = safe_int(sample["nanos"])
         require(sample_nanos is not None and sample_nanos >= 0, "invalid latency")
+        sample_sql_exec = safe_int(sample.get("sqlExecutions"))
+        sample_sql_sel = safe_int(sample.get("sqlSelects"))
+        require(
+            sample_sql_exec is not None
+            and sample_sql_exec >= 0
+            and sample_sql_sel is not None
+            and sample_sql_sel >= 0,
+            "invalid or missing sample sqlExecutions/sqlSelects",
+        )
         by_group[group].append(sample)
+
+    raw_groups_map = data.get("groups")
+    require(
+        isinstance(raw_groups_map, dict) and set(ALL_GROUPS) <= set(raw_groups_map),
+        "raw cell.json missing groups summary",
+    )
+    cell_sql_stats: dict[str, dict[str, int]] = {}
 
     for group in ALL_GROUPS:
         rows = (
@@ -666,6 +682,20 @@ def verify_raw_cell_and_resources(
         unexpected = len(rows) - len(good) - controlled
         all_p95 = compute_p95_ms([s["nanos"] for s in rows])
         good_p95 = compute_p95_ms([s["nanos"] for s in good]) if good else None
+        raw_max_sql_exec = max(int(s["sqlExecutions"]) for s in rows)
+        raw_max_sql_sel = max(int(s["sqlSelects"]) for s in rows)
+        raw_group_entry = raw_groups_map[group]
+        require(
+            isinstance(raw_group_entry, dict)
+            and safe_int(raw_group_entry.get("maxSqlExecutions")) == raw_max_sql_exec
+            and safe_int(raw_group_entry.get("maxSqlSelects")) == raw_max_sql_sel,
+            f"raw cell.json groups.{group} maxSqlExecutions/maxSqlSelects "
+            "disagrees with raw samples",
+        )
+        cell_sql_stats[group] = {
+            "maxSqlExecutions": raw_max_sql_exec,
+            "maxSqlSelects": raw_max_sql_sel,
+        }
         raw_group_passed = recompute_group_passed(
             scenario, group, len(rows), controlled, unexpected, all_p95, good_p95
         )
@@ -879,7 +909,18 @@ def verify_raw_cell_and_resources(
         raw_cell_perf_ok is perf_row["passed"],
         "raw cell pass flags disagree with performance verdict",
     )
-    return schedule
+    return schedule, cell_sql_stats
+
+
+def _empty_raw_sql_summary() -> dict[str, dict[str, Any]]:
+    return {
+        policy: {
+            "maxSqlExecutions": None,
+            "maxSqlSelects": None,
+            "byGroup": {group: None for group in ALL_GROUPS},
+        }
+        for policy in POLICIES
+    }
 
 
 def verify_raw_paired_evidence(
@@ -887,10 +928,11 @@ def verify_raw_paired_evidence(
     source_sha: str,
     perf_index: dict[tuple[str, int, int, str], dict[str, Any]],
     res_index: dict[tuple[str, int, int, str], dict[str, Any]],
-) -> tuple[bool, list[str], int]:
-    """Verify paired schedules, raw samples, and raw resource files for all 60 cells."""
+) -> tuple[bool, list[str], int, dict[str, dict[str, Any]]]:
+    """Verify paired schedules, raw samples, SQL maxima, and raw resource files."""
     problems: list[str] = []
     verified_cells = 0
+    raw_sql_summary = _empty_raw_sql_summary()
     for scenario in ALL_SCENARIOS:
         for clients in CLIENTS_LIST:
             for round_no in ROUNDS_LIST:
@@ -909,7 +951,7 @@ def verify_raw_paired_evidence(
                         )
                         continue
                     try:
-                        schedule = verify_raw_cell_and_resources(
+                        schedule, cell_sql = verify_raw_cell_and_resources(
                             raw_root / folder_name / policy,
                             source_sha,
                             scenario,
@@ -921,6 +963,32 @@ def verify_raw_paired_evidence(
                         )
                         schedules.append(schedule)
                         verified_cells += 1
+                        p_sql = raw_sql_summary[policy]
+                        for group, stats in cell_sql.items():
+                            g_exec = stats["maxSqlExecutions"]
+                            g_sel = stats["maxSqlSelects"]
+                            if (
+                                p_sql["maxSqlExecutions"] is None
+                                or g_exec > p_sql["maxSqlExecutions"]
+                            ):
+                                p_sql["maxSqlExecutions"] = g_exec
+                            if (
+                                p_sql["maxSqlSelects"] is None
+                                or g_sel > p_sql["maxSqlSelects"]
+                            ):
+                                p_sql["maxSqlSelects"] = g_sel
+                            existing = p_sql["byGroup"][group]
+                            if existing is None or (g_exec, g_sel) > (
+                                existing["maxSqlExecutions"],
+                                existing["maxSqlSelects"],
+                            ):
+                                p_sql["byGroup"][group] = {
+                                    "maxSqlExecutions": g_exec,
+                                    "maxSqlSelects": g_sel,
+                                    "scenario": scenario,
+                                    "clients": clients,
+                                    "round": round_no,
+                                }
                     except (
                         OSError,
                         ValueError,
@@ -938,6 +1006,7 @@ def verify_raw_paired_evidence(
         len(problems) == 0 and verified_cells == EXPECTED_TOTAL_CELLS,
         problems,
         verified_cells,
+        raw_sql_summary,
     )
 
 
@@ -1602,6 +1671,7 @@ def evaluate_consolidated(
 
     raw_verified = False
     raw_cells_verified = 0
+    raw_sql_summary = _empty_raw_sql_summary()
     if raw_root is None:
         problems.append(
             "raw evidence missing (--raw-root omitted): "
@@ -1610,8 +1680,8 @@ def evaluate_consolidated(
     elif not raw_root.is_dir():
         problems.append(f"raw evidence root not found or not a directory: {raw_root}")
     else:
-        raw_ok, raw_problems, raw_cells_verified = verify_raw_paired_evidence(
-            raw_root, source_sha, perf_index, res_index
+        raw_ok, raw_problems, raw_cells_verified, raw_sql_summary = (
+            verify_raw_paired_evidence(raw_root, source_sha, perf_index, res_index)
         )
         raw_verified = raw_ok
         problems.extend(raw_problems)
@@ -1740,6 +1810,10 @@ def evaluate_consolidated(
         )
         for policy in POLICIES
     }
+    for policy in POLICIES:
+        policy_summaries[policy]["resources"]["diagnostics"]["rawSqlDiagnostics"] = (
+            raw_sql_summary[policy]
+        )
 
     eligible = {
         policy: evidence_complete and recomputed_eligible[policy] for policy in POLICIES
@@ -1914,11 +1988,14 @@ def render_markdown(verdict: dict[str, Any]) -> str:
     lines.append("## Resource Diagnostics & Missing Evidence")
     for policy in POLICIES:
         diag = verdict["policies"][policy]["resources"]["diagnostics"]
+        sql_diag = diag.get("rawSqlDiagnostics") or {}
         lines.append(
             f"- `{policy}`: maxAppCpuMeasuredSeconds={diag['maxAppCpuMeasuredSeconds']}, "
             f"maxEsCpuLifetimeSeconds={diag['maxEsCpuLifetimeSeconds']}, "
             f"maxJvmHeapEndBytes={diag['maxJvmHeapEndBytes']}, "
             f"maxTimedMavenMaxRssKiB={diag['maxTimedMavenMaxRssKiB']}, "
+            f"maxSqlExecutions={sql_diag.get('maxSqlExecutions')}, "
+            f"maxSqlSelects={sql_diag.get('maxSqlSelects')}, "
             f"timeouts={diag['totalConnectionTimeouts']}, oomCells={diag['oomOrKilledCells']}"
         )
     for gap in verdict["missingDiagnosticEvidence"]:
