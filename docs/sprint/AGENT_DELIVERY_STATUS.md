@@ -26,4 +26,15 @@ Ngày 09/12/2026. PO yêu cầu chuyển sang Coding Agent triển khai theo spr
 Local evidence được báo cáo từ D:\LaoBan-R5-QA và D:\LaoBan-Backups\r5-acceptance-20261209-110216. Các file gồm r502-db-coverage.txt, r502-media-integrity.csv, r502-semantic-integrity.txt, r502-api-20261209-112816/verify-coverage.json, r503-release-validation.json, r503-public-isolation-v2 evidence, r503-search-consolidated.json, r503-elasticsearch-integration.log, r504-offline-integration.log, r504-zip-verification.json, r504-real-media-size.txt. Đây là thông tin bàn giao từ các lần thực thi local, không phải file đã upload repo. Nếu không truy cập được, ghi NOT_VERIFIED/BLOCKED và yêu cầu evidence tối thiểu, không bịa hash hoặc test. Không upload raw corpus, credentials, private media. Draft id ace1789d-a392-41fe-92c2-390f039325a9; không phát hành hoặc tự chuyển quyền PENDING thành CLEARED.
 
 ## Khuyến nghị
-Control là cấu hình đủ điều kiện synthetic MVP; giữ runtime mặc định và Candidate/fair admission tắt, không thêm Redis hay tối ưu 50K vô căn cứ. 2 GiB PG, 2 GiB ES, 768 MiB JVM heap, pool 5 là cấu hình benchmark, không phải sizing production. PO giao triển khai theo plan không đồng nghĩa chấp thuận thay đổi nghiệp vụ/rights/gate hoặc merge. Agent phải thực hiện S0 trước, tổng hợp blocker và tiếp tục mọi công việc độc lập được phép; Learning runtime chỉ mở khi entry gates thật sự được chấp thuận. Không tự ký QA.
+Control là cấu hình đủ điều kiện synthetic MVP; giữ runtime mặc định và Candidate/fair admission tắt, không thêm Redis hay tối ưu 50K vô căn cứ. 2 GiB PG, 2 GiB ES, 768 MiB JVM heap, pool 5 là cấu hình benchmark, không phải sizing production. PO giao triển khai theo plan không đồng nghĩa chấp thuận thay đổi nghiệp vụ/rights/gate hoặc merge. S0 đã có báo cáo/tooling; báo cáo đó không phải QA sign-off hay gate approval. Batch kế tiếp được PO duyệt là Sprint 0.5 theo DEC-WF-04, chỉ thực hiện bounded evaluator/evidence tooling, BE-DESIGN candidate review, QA09 disposition và gate/DoR proposal. Không tự ký QA.
+
+
+## DEC-WF-04 — Sprint 0.5 approval addendum (2026-12-09)
+
+- PO đã phê duyệt Sprint 0.5 — Design Acceptance & Gate Unblocking.
+- Authorized branch: `agent/sprint-0-5-design-acceptance`, tạo từ baseline `f965c1f2139c9298eb11455a009d955a4b49897d`.
+- Detailed scope and execution order: [TASK_09_SPRINT_0_5_DESIGN_ACCEPTANCE_PLAN.md](TASK_09_SPRINT_0_5_DESIGN_ACCEPTANCE_PLAN.md).
+- Agent execution rules updated in [AGENT_EXECUTION.md](AGENT_EXECUTION.md); master plan updated in [AGENT_MASTER_SPRINT_PLAN.md](AGENT_MASTER_SPRINT_PLAN.md).
+- DEC-WF-04 authorizes Sprint 0.5 work only. It does not approve D0, D1, G-INTEGRATION, G-CORE, G-QUIZ, G-MEM, G-SECURITY, G-RECOVERY, G-RESOURCE, G-STROKE, G-MEDIA, G-ASSESS, G-SCOPE or any other gate.
+- Learning runtime remains unauthorized; Candidate remains OFF; no merge/deployment/publication is authorized.
+- Final status must be `READY_FOR_TECH_LEAD_REVIEW` or `HOLD`, never gate OPEN/APPROVED by Agent inference.
