@@ -1,6 +1,7 @@
 package com.laoban.learning.application.model;
 
 import com.laoban.learning.domain.CardPolicyDomainRules.CompatibilityOutcome;
+import com.laoban.learning.domain.CardPolicyDomainRules.Fsrs6PolicyDocument;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,7 +16,7 @@ public final class CardPolicyDtos {
             String libraryPin,
             BigDecimal targetRetention,
             String policySchemaVersion,
-            String policyDocumentJson,
+            Fsrs6PolicyDocument policyDocument,
             UUID actorId) {}
 
     public record CreateCardDefinitionCommand(
@@ -28,18 +29,6 @@ public final class CardPolicyDtos {
             int reviewPolicyRevisionNo,
             UUID actorId) {}
 
-    public record CreateCardSemanticVersionCommand(
-            UUID cardId,
-            UUID targetId,
-            int targetRevisionNo,
-            UUID rubricId,
-            int rubricRevisionNo,
-            UUID reviewPolicyId,
-            int reviewPolicyRevisionNo,
-            int priorTargetRevisionNo,
-            String compatibilityEvidenceRef,
-            UUID actorId) {}
-
     public record RecordEditorialCompatibilityCommand(
             UUID cardId,
             int semanticVersion,
@@ -48,6 +37,27 @@ public final class CardPolicyDtos {
             int newTargetRevisionNo,
             String evidenceRef,
             UUID actorId) {}
+
+    public record CreateCardSemanticVersionCommand(
+            UUID cardId,
+            UUID targetId,
+            int priorTargetRevisionNo,
+            int targetRevisionNo,
+            UUID rubricId,
+            int rubricRevisionNo,
+            UUID reviewPolicyId,
+            int reviewPolicyRevisionNo,
+            String compatibilityEvidenceRef,
+            UUID actorId) {}
+
+    public record TargetRevisionSemantics(
+            UUID targetId,
+            int revisionNo,
+            UUID wordId,
+            int wordRevisionNo,
+            boolean primary,
+            String senseGlossVi,
+            String canonicalReading) {}
 
     public record ReviewPolicyView(
             UUID policyId,
@@ -64,7 +74,6 @@ public final class CardPolicyDtos {
     public record CardVersionView(
             UUID cardId,
             int semanticVersion,
-            String directionCode,
             UUID targetId,
             int targetRevisionNo,
             UUID rubricId,
@@ -76,7 +85,7 @@ public final class CardPolicyDtos {
             Instant createdAt) {}
 
     public record CompatibilityDecisionView(
-            UUID decisionId,
+            UUID id,
             UUID oldCardId,
             int oldSemanticVersion,
             UUID newCardId,

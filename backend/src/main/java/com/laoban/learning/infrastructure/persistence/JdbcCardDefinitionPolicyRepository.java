@@ -3,6 +3,7 @@ package com.laoban.learning.infrastructure.persistence;
 import com.laoban.learning.application.model.CardPolicyDtos.CardVersionView;
 import com.laoban.learning.application.model.CardPolicyDtos.CompatibilityDecisionView;
 import com.laoban.learning.application.model.CardPolicyDtos.ReviewPolicyView;
+import com.laoban.learning.application.model.CardPolicyDtos.TargetRevisionSemantics;
 import com.laoban.learning.application.port.out.CardDefinitionPolicyRepository;
 import com.laoban.learning.domain.CardPolicyDomainRules.CompatibilityOutcome;
 
@@ -24,12 +25,13 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
 
     @Override
     public int nextPolicyRevisionNo(UUID policyId) {
-        Integer maxRev =
+        Integer next =
                 jdbc.queryForObject(
-                        "SELECT COALESCE(MAX(revision_no), 0) FROM learning_review_policies WHERE policy_id = ?",
+                        "SELECT COALESCE(MAX(revision_no), 0) + 1 FROM learning_review_policies"
+                                + " WHERE policy_id = ?",
                         Integer.class,
                         policyId);
-        return (maxRev == null ? 0 : maxRev) + 1;
+        return next == null ? 1 : next;
     }
 
     @Override
@@ -42,13 +44,12 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
             String policySchemaVersion,
             String policyDocumentJson,
             String semanticDigest,
-            UUID createdBy) {
+            UUID actorId) {
         jdbc.update(
                 """
                 INSERT INTO learning_review_policies(
-                    policy_id, revision_no, algorithm_name, library_pin,
-                    target_retention, policy_schema_version, policy_document,
-                    semantic_digest, created_by
+                    policy_id, revision_no, algorithm_name, library_pin, target_retention,
+                    policy_schema_version, policy_document, semantic_digest, created_by
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
                 """,
@@ -60,7 +61,7 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
                 policySchemaVersion,
                 policyDocumentJson,
                 semanticDigest,
-                createdBy);
+                actorId);
     }
 
     @Override
@@ -68,13 +69,13 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
         List<ReviewPolicyView> rows =
                 jdbc.query(
                         """
-                        SELECT policy_id, revision_no, algorithm_name, library_pin,
-                               target_retention, policy_schema_version, policy_document,
+                        SELECT policy_id, revision_no, algorithm_name, library_pin, target_retention,
+                               policy_schema_version, policy_document::text AS policy_json,
                                semantic_digest, created_by, created_at
                         FROM learning_review_policies
                         WHERE policy_id = ? AND revision_no = ?
                         """,
-                        (rs, rowNum) ->
+                        (rs, i) ->
                                 new ReviewPolicyView(
                                         rs.getObject("policy_id", UUID.class),
                                         rs.getInt("revision_no"),
@@ -82,7 +83,7 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
                                         rs.getString("library_pin"),
                                         rs.getBigDecimal("target_retention"),
                                         rs.getString("policy_schema_version"),
-                                        rs.getString("policy_document"),
+                                        rs.getString("policy_json"),
                                         rs.getString("semantic_digest"),
                                         rs.getObject("created_by", UUID.class),
                                         rs.getTimestamp("created_at").toInstant()),
@@ -95,10 +96,8 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
     public boolean existsCardForTargetAndDirection(UUID targetId, String directionCode) {
         Integer count =
                 jdbc.queryForObject(
-                        """
-                        SELECT count(*) FROM learning_card_definitions
-                        WHERE target_id = ? AND direction_code = ?
-                        """,
+                        "SELECT count(*) FROM learning_card_definitions"
+                                + " WHERE target_id = ? AND direction_code = ?",
                         Integer.class,
                         targetId,
                         directionCode);
@@ -106,67 +105,77 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
     }
 
     @Override
-    public Optional<UUID> findCardTargetId(UUID cardId) {
-        List<UUID> rows =
+    public Optional<TargetRevisionSemantics> findTargetRevisionSemantics(
+            UUID targetId, int revisionNo) {
+        List<TargetRevisionSemantics> rows =
                 jdbc.query(
-                        "SELECT target_id FROM learning_card_definitions WHERE id = ?",
-                        (rs, rowNum) -> rs.getObject("target_id", UUID.class),
-                        cardId);
+                        """
+                        SELECT tr.target_id, tr.revision_no, tr.word_id, tr.word_revision_no,
+                               t.is_primary, tr.sense_gloss_vi, tr.canonical_reading
+                        FROM learning_target_revisions tr
+                        JOIN learning_targets t ON t.id = tr.target_id
+                        WHERE tr.target_id = ? AND tr.revision_no = ?
+                        """,
+                        (rs, i) ->
+                                new TargetRevisionSemantics(
+                                        rs.getObject("target_id", UUID.class),
+                                        rs.getInt("revision_no"),
+                                        rs.getObject("word_id", UUID.class),
+                                        rs.getInt("word_revision_no"),
+                                        rs.getBoolean("is_primary"),
+                                        rs.getString("sense_gloss_vi"),
+                                        rs.getString("canonical_reading")),
+                        targetId,
+                        revisionNo);
         return rows.stream().findFirst();
     }
 
     @Override
-    public boolean existsTargetRevision(UUID targetId, int targetRevisionNo) {
+    public boolean existsRecognitionRubricRevisionForTargetRevision(
+            UUID rubricId, int rubricRevisionNo, UUID targetId, int targetRevisionNo) {
         Integer count =
                 jdbc.queryForObject(
                         """
-                        SELECT count(*) FROM learning_target_revisions
-                        WHERE target_id = ? AND revision_no = ?
+                        SELECT count(*)
+                        FROM learning_rubric_revisions
+                        WHERE rubric_id = ? AND revision_no = ?
+                          AND target_id = ? AND target_revision_no = ?
+                          AND question_kind = 'HANZI_TO_MEANING'
                         """,
                         Integer.class,
+                        rubricId,
+                        rubricRevisionNo,
                         targetId,
                         targetRevisionNo);
         return count != null && count > 0;
     }
 
     @Override
-    public boolean existsRubricRevisionForTarget(
-            UUID rubricId, int rubricRevisionNo, UUID targetId) {
+    public boolean existsReviewPolicy(UUID policyId, int revisionNo) {
         Integer count =
                 jdbc.queryForObject(
-                        """
-                        SELECT count(*) FROM learning_rubric_revisions
-                        WHERE rubric_id = ? AND revision_no = ? AND target_id = ?
-                        """,
+                        "SELECT count(*) FROM learning_review_policies"
+                                + " WHERE policy_id = ? AND revision_no = ?",
                         Integer.class,
-                        rubricId,
-                        rubricRevisionNo,
-                        targetId);
+                        policyId,
+                        revisionNo);
         return count != null && count > 0;
     }
 
     @Override
-    public int latestCardSemanticVersion(UUID cardId) {
-        Integer maxVer =
-                jdbc.queryForObject(
-                        "SELECT COALESCE(MAX(semantic_version), 0) FROM learning_card_versions WHERE card_id = ?",
-                        Integer.class,
-                        cardId);
-        return maxVer == null ? 0 : maxVer;
-    }
-
-    @Override
     public void insertCardDefinition(
-            UUID cardId, UUID targetId, String directionCode, UUID createdBy) {
+            UUID cardId, UUID targetId, String directionCode, UUID actorId) {
         jdbc.update(
                 """
-                INSERT INTO learning_card_definitions(id, target_id, direction_code, created_by)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO learning_card_definitions(
+                    id, target_id, target_is_primary, direction_code, created_by
+                )
+                VALUES (?, ?, true, ?, ?)
                 """,
                 cardId,
                 targetId,
                 directionCode,
-                createdBy);
+                actorId);
     }
 
     @Override
@@ -180,15 +189,16 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
             UUID reviewPolicyId,
             int reviewPolicyRevisionNo,
             String semanticDigest,
-            UUID createdBy) {
+            UUID actorId) {
         jdbc.update(
                 """
                 INSERT INTO learning_card_versions(
                     card_id, semantic_version, target_id, target_revision_no,
-                    rubric_id, rubric_revision_no, review_policy_id,
-                    review_policy_revision_no, semantic_digest, created_by
+                    rubric_id, rubric_revision_no, rubric_question_kind,
+                    review_policy_id, review_policy_revision_no,
+                    semantic_digest, created_by
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, 'HANZI_TO_MEANING', ?, ?, ?, ?)
                 """,
                 cardId,
                 semanticVersion,
@@ -199,7 +209,7 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
                 reviewPolicyId,
                 reviewPolicyRevisionNo,
                 semanticDigest,
-                createdBy);
+                actorId);
     }
 
     @Override
@@ -207,20 +217,17 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
         List<CardVersionView> rows =
                 jdbc.query(
                         """
-                        SELECT v.card_id, v.semantic_version, d.direction_code,
-                               v.target_id, v.target_revision_no,
-                               v.rubric_id, v.rubric_revision_no,
-                               v.review_policy_id, v.review_policy_revision_no,
-                               v.semantic_digest, v.created_by, v.created_at
-                        FROM learning_card_versions v
-                        JOIN learning_card_definitions d ON d.id = v.card_id
-                        WHERE v.card_id = ? AND v.semantic_version = ?
+                        SELECT card_id, semantic_version, target_id, target_revision_no,
+                               rubric_id, rubric_revision_no,
+                               review_policy_id, review_policy_revision_no,
+                               semantic_digest, created_by, created_at
+                        FROM learning_card_versions
+                        WHERE card_id = ? AND semantic_version = ?
                         """,
-                        (rs, rowNum) ->
+                        (rs, i) ->
                                 new CardVersionView(
                                         rs.getObject("card_id", UUID.class),
                                         rs.getInt("semantic_version"),
-                                        rs.getString("direction_code"),
                                         rs.getObject("target_id", UUID.class),
                                         rs.getInt("target_revision_no"),
                                         rs.getObject("rubric_id", UUID.class),
@@ -230,6 +237,51 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
                                         rs.getString("semantic_digest"),
                                         rs.getObject("created_by", UUID.class),
                                         rs.getTimestamp("created_at").toInstant()),
+                        cardId,
+                        semanticVersion);
+        return rows.stream().findFirst();
+    }
+
+    @Override
+    public Optional<UUID> findCardTargetId(UUID cardId) {
+        List<UUID> rows =
+                jdbc.query(
+                        "SELECT target_id FROM learning_card_definitions WHERE id = ?",
+                        (rs, i) -> rs.getObject("target_id", UUID.class),
+                        cardId);
+        return rows.stream().findFirst();
+    }
+
+    @Override
+    public int latestCardSemanticVersion(UUID cardId) {
+        Integer max =
+                jdbc.queryForObject(
+                        "SELECT COALESCE(MAX(semantic_version), 0) FROM learning_card_versions"
+                                + " WHERE card_id = ?",
+                        Integer.class,
+                        cardId);
+        return max == null ? 0 : max;
+    }
+
+    @Override
+    public Optional<Integer> findEffectiveCardTargetRevision(UUID cardId, int semanticVersion) {
+        List<Integer> rows =
+                jdbc.query(
+                        """
+                        SELECT GREATEST(
+                                   v.target_revision_no,
+                                   COALESCE(
+                                       (SELECT MAX(d.new_target_revision_no)
+                                        FROM learning_compatibility_decisions d
+                                        WHERE d.old_card_id = v.card_id
+                                          AND d.old_semantic_version = v.semantic_version
+                                          AND d.target_id = v.target_id
+                                          AND d.outcome = 'COMPATIBLE_EDITORIAL_REUSE'),
+                                       v.target_revision_no)) AS effective_rev
+                        FROM learning_card_versions v
+                        WHERE v.card_id = ? AND v.semantic_version = ?
+                        """,
+                        (rs, i) -> rs.getInt("effective_rev"),
                         cardId,
                         semanticVersion);
         return rows.stream().findFirst();
@@ -251,8 +303,7 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
         jdbc.update(
                 """
                 INSERT INTO learning_compatibility_decisions(
-                    id, old_card_id, old_semantic_version,
-                    new_card_id, new_semantic_version,
+                    id, old_card_id, old_semantic_version, new_card_id, new_semantic_version,
                     target_id, old_target_revision_no, new_target_revision_no,
                     outcome, evidence_ref, actor_id
                 )
@@ -276,14 +327,14 @@ public class JdbcCardDefinitionPolicyRepository implements CardDefinitionPolicyR
         List<CompatibilityDecisionView> rows =
                 jdbc.query(
                         """
-                        SELECT id, old_card_id, old_semantic_version,
-                               new_card_id, new_semantic_version,
-                               target_id, old_target_revision_no, new_target_revision_no,
+                        SELECT id, old_card_id, old_semantic_version, new_card_id,
+                               new_semantic_version, target_id,
+                               old_target_revision_no, new_target_revision_no,
                                outcome, evidence_ref, actor_id, decided_at
                         FROM learning_compatibility_decisions
                         WHERE id = ?
                         """,
-                        (rs, rowNum) ->
+                        (rs, i) ->
                                 new CompatibilityDecisionView(
                                         rs.getObject("id", UUID.class),
                                         rs.getObject("old_card_id", UUID.class),

@@ -22,5 +22,7 @@ public interface CardDefinitionPolicyService {
 
     CardVersionView createIncompatibleSemanticVersion(CreateCardSemanticVersionCommand command);
 
+    Optional<ReviewPolicyView> findReviewPolicy(UUID policyId, int revisionNo);
+
     Optional<CardVersionView> findCardVersion(UUID cardId, int semanticVersion);
 }

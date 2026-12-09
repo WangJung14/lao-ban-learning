@@ -7,6 +7,7 @@ import com.laoban.learning.application.model.CardPolicyDtos.CreateCardSemanticVe
 import com.laoban.learning.application.model.CardPolicyDtos.CreateReviewPolicyCommand;
 import com.laoban.learning.application.model.CardPolicyDtos.RecordEditorialCompatibilityCommand;
 import com.laoban.learning.application.model.CardPolicyDtos.ReviewPolicyView;
+import com.laoban.learning.application.model.CardPolicyDtos.TargetRevisionSemantics;
 import com.laoban.learning.application.port.in.CardDefinitionPolicyService;
 import com.laoban.learning.application.port.out.CardDefinitionPolicyRepository;
 import com.laoban.learning.domain.CardPolicyDomainRules;
@@ -39,8 +40,9 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
                 command.libraryPin(),
                 command.targetRetention(),
                 command.policySchemaVersion(),
-                command.policyDocumentJson());
+                command.policyDocument());
 
+        String canonicalJson = CardPolicyDomainRules.toCanonicalPolicyJson(command.policyDocument());
         UUID policyId = command.policyId() == null ? UUID.randomUUID() : command.policyId();
         int nextRev = repository.nextPolicyRevisionNo(policyId);
         String digest =
@@ -51,7 +53,7 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
                         command.libraryPin(),
                         command.targetRetention(),
                         command.policySchemaVersion().trim(),
-                        command.policyDocumentJson());
+                        canonicalJson);
         repository.insertReviewPolicy(
                 policyId,
                 nextRev,
@@ -59,7 +61,7 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
                 command.libraryPin(),
                 command.targetRetention(),
                 command.policySchemaVersion().trim(),
-                command.policyDocumentJson(),
+                canonicalJson,
                 digest,
                 command.actorId());
         return repository
@@ -89,7 +91,7 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
                     "DUPLICATE_PRIMARY_CARD",
                     "Primary card already exists for target: " + command.targetId());
         }
-        verifyExactForeignKeys(
+        verifyExactPrimaryTargetAndPins(
                 command.targetId(),
                 command.targetRevisionNo(),
                 command.rubricId(),
@@ -148,21 +150,73 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
                 command.newTargetRevisionNo(),
                 CompatibilityOutcome.COMPATIBLE_EDITORIAL_REUSE,
                 command.evidenceRef());
-        if (repository.findCardVersion(command.cardId(), command.semanticVersion()).isEmpty()) {
+
+        CardVersionView existingCard =
+                repository
+                        .findCardVersion(command.cardId(), command.semanticVersion())
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "CARD_VERSION_NOT_FOUND",
+                                                "Card semantic version not found: "
+                                                        + command.cardId()
+                                                        + " v"
+                                                        + command.semanticVersion()));
+        // S1-TL-02: Verify card actually belongs to command.targetId.
+        if (!existingCard.targetId().equals(command.targetId())) {
             throw new LearningValidationException(
-                    "CARD_VERSION_NOT_FOUND",
-                    "Card semantic version not found: "
+                    "CARD_TARGET_MISMATCH",
+                    "Card "
                             + command.cardId()
-                            + " v"
-                            + command.semanticVersion());
+                            + " belongs to target "
+                            + existingCard.targetId()
+                            + ", not "
+                            + command.targetId());
         }
-        if (!repository.existsTargetRevision(command.targetId(), command.oldTargetRevisionNo())
-                || !repository.existsTargetRevision(
-                        command.targetId(), command.newTargetRevisionNo())) {
+        // S1-TL-02: Verify oldTargetRevisionNo matches actual effective pin of card version.
+        int effectiveOldRev =
+                repository
+                        .findEffectiveCardTargetRevision(
+                                command.cardId(), command.semanticVersion())
+                        .orElse(existingCard.targetRevisionNo());
+        if (command.oldTargetRevisionNo() != effectiveOldRev) {
             throw new LearningValidationException(
-                    "TARGET_REVISION_NOT_FOUND",
-                    "Old and new target revisions must exist for compatibility decision");
+                    "COMPATIBILITY_OLD_REVISION_MISMATCH",
+                    "oldTargetRevisionNo "
+                            + command.oldTargetRevisionNo()
+                            + " does not match actual effective card target revision "
+                            + effectiveOldRev);
         }
+
+        TargetRevisionSemantics oldTargetRev =
+                repository
+                        .findTargetRevisionSemantics(
+                                command.targetId(), command.oldTargetRevisionNo())
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "TARGET_REVISION_NOT_FOUND",
+                                                "Old target revision not found"));
+        TargetRevisionSemantics newTargetRev =
+                repository
+                        .findTargetRevisionSemantics(
+                                command.targetId(), command.newTargetRevisionNo())
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "TARGET_REVISION_NOT_FOUND",
+                                                "New target revision not found"));
+        if (!oldTargetRev.wordId().equals(newTargetRev.wordId())) {
+            throw new LearningValidationException(
+                    "EDITORIAL_REUSE_WORD_CHANGED",
+                    "Cannot reuse semanticVersion across different word identities");
+        }
+        // S1-TL-02: Reject editorial reuse if assessed meaning or canonical reading changed.
+        CardPolicyDomainRules.validateEditorialSemanticEquivalence(
+                oldTargetRev.senseGlossVi(),
+                newTargetRev.senseGlossVi(),
+                oldTargetRev.canonicalReading(),
+                newTargetRev.canonicalReading());
 
         UUID decisionId = UUID.randomUUID();
         repository.insertCompatibilityDecision(
@@ -217,17 +271,46 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
             throw new LearningValidationException(
                     "CARD_VERSION_NOT_FOUND", "No prior semantic version for " + command.cardId());
         }
+        CardVersionView priorCard =
+                repository
+                        .findCardVersion(command.cardId(), priorVersion)
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "CARD_VERSION_NOT_FOUND",
+                                                "Prior card version missing"));
+        // S1-TL-02: Never trust caller-supplied priorTargetRevisionNo without checking actual pin.
+        int effectivePriorTargetRev =
+                repository
+                        .findEffectiveCardTargetRevision(command.cardId(), priorVersion)
+                        .orElse(priorCard.targetRevisionNo());
+        if (command.priorTargetRevisionNo() != effectivePriorTargetRev) {
+            throw new LearningValidationException(
+                    "INCOMPATIBLE_PRIOR_REVISION_MISMATCH",
+                    "priorTargetRevisionNo "
+                            + command.priorTargetRevisionNo()
+                            + " does not match actual effective prior card target revision "
+                            + effectivePriorTargetRev);
+        }
+        // S1-TL-02: Incompatible new semantic version must not reuse the exact prior rubric revision.
+        if (priorCard.rubricId().equals(command.rubricId())
+                && priorCard.rubricRevisionNo() == command.rubricRevisionNo()) {
+            throw new LearningValidationException(
+                    "INCOMPATIBLE_RUBRIC_REUSE_FORBIDDEN",
+                    "INCOMPATIBLE_NEW_VERSION must pin a new rubric revision matching the new target revision");
+        }
+
         int nextVersion = priorVersion + 1;
         CardPolicyDomainRules.validateCompatibilityDecision(
                 command.cardId(),
                 priorVersion,
                 command.cardId(),
                 nextVersion,
-                command.priorTargetRevisionNo(),
+                effectivePriorTargetRev,
                 command.targetRevisionNo(),
                 CompatibilityOutcome.INCOMPATIBLE_NEW_VERSION,
                 command.compatibilityEvidenceRef());
-        verifyExactForeignKeys(
+        verifyExactPrimaryTargetAndPins(
                 command.targetId(),
                 command.targetRevisionNo(),
                 command.rubricId(),
@@ -263,7 +346,7 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
                 command.cardId(),
                 nextVersion,
                 command.targetId(),
-                command.priorTargetRevisionNo(),
+                effectivePriorTargetRev,
                 command.targetRevisionNo(),
                 CompatibilityOutcome.INCOMPATIBLE_NEW_VERSION,
                 command.compatibilityEvidenceRef().trim(),
@@ -273,7 +356,13 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
                 .orElseThrow(
                         () ->
                                 new IllegalStateException(
-                                        "Created card version not found: " + command.cardId()));
+                                        "Created semantic version not found: " + command.cardId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ReviewPolicyView> findReviewPolicy(UUID policyId, int revisionNo) {
+        return repository.findReviewPolicy(policyId, revisionNo);
     }
 
     @Override
@@ -282,24 +371,39 @@ public class CardDefinitionPolicyServiceImpl implements CardDefinitionPolicyServ
         return repository.findCardVersion(cardId, semanticVersion);
     }
 
-    private void verifyExactForeignKeys(
+    private void verifyExactPrimaryTargetAndPins(
             UUID targetId,
             int targetRevisionNo,
             UUID rubricId,
             int rubricRevisionNo,
             UUID reviewPolicyId,
             int reviewPolicyRevisionNo) {
-        if (!repository.existsTargetRevision(targetId, targetRevisionNo)) {
+        TargetRevisionSemantics targetSem =
+                repository
+                        .findTargetRevisionSemantics(targetId, targetRevisionNo)
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "TARGET_REVISION_NOT_FOUND",
+                                                "Target revision not found: "
+                                                        + targetId
+                                                        + " rev "
+                                                        + targetRevisionNo));
+        if (!targetSem.primary()) {
             throw new LearningValidationException(
-                    "TARGET_REVISION_NOT_FOUND",
-                    "Target revision not found: " + targetId + " rev " + targetRevisionNo);
+                    "CARD_REQUIRES_PRIMARY_TARGET",
+                    "M1 primary card may only bind to a primary learning target: " + targetId);
         }
-        if (!repository.existsRubricRevisionForTarget(rubricId, rubricRevisionNo, targetId)) {
+        if (!repository.existsRecognitionRubricRevisionForTargetRevision(
+                rubricId, rubricRevisionNo, targetId, targetRevisionNo)) {
             throw new LearningValidationException(
-                    "RUBRIC_TARGET_MISMATCH",
-                    "Rubric revision does not exist or does not match target: " + rubricId);
+                    "RUBRIC_TARGET_REVISION_MISMATCH",
+                    "Rubric revision must match exact targetId, targetRevisionNo, and HANZI_TO_MEANING kind: "
+                            + rubricId
+                            + " rev "
+                            + rubricRevisionNo);
         }
-        if (repository.findReviewPolicy(reviewPolicyId, reviewPolicyRevisionNo).isEmpty()) {
+        if (!repository.existsReviewPolicy(reviewPolicyId, reviewPolicyRevisionNo)) {
             throw new LearningValidationException(
                     "REVIEW_POLICY_NOT_FOUND",
                     "Review policy revision not found: "
