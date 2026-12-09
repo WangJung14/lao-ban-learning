@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09",
+  "sprint": "Sprint 0.5 (DEC-WF-04)",
+  "workPackage": "WP5",
+  "branch": "agent/sprint-0-5-design-acceptance",
+  "proposalStatus": "PROPOSED_NOT_APPROVED",
+  "gatesModified": false,
+  "decisionRegisterUnchanged": true,
+  "learningRuntimeAuthorized": false,
+  "backlogIntegrity": {
+    "totalTasks": 86,
+    "hardEdgesPreserved": true,
+    "acyclicVerified": true,
+    "conditionalScopeKeptConditional": true
+  },
+  "gatePhaseClassification": [
+    {"gate": "D0", "currentStatus": "HOLD", "phases": ["design-entry", "production-release"], "approvers": ["PO", "Tech Lead", "Security Reviewer", "Content Reviewer"]},
+    {"gate": "D1", "currentStatus": "HOLD", "phases": ["design-entry", "runtime-acceptance"], "approvers": ["Tech Lead", "Security Reviewer", "Independent QA"]},
+    {"gate": "G-INTEGRATION", "currentStatus": "HOLD", "phases": ["existing-baseline-entry", "production-release"], "approvers": ["Tech Lead", "Independent QA", "PO"]},
+    {"gate": "G-CORE", "currentStatus": "HOLD", "phases": ["feature-entry", "runtime-acceptance", "production-release"], "approvers": ["PO", "Content Reviewer", "Tech Lead", "Independent QA"]},
+    {"gate": "G-QUIZ", "currentStatus": "HOLD", "phases": ["feature-entry", "runtime-acceptance", "production-release"], "approvers": ["Content Reviewer", "Tech Lead", "Independent QA"]},
+    {"gate": "G-MEM", "currentStatus": "HOLD", "phases": ["feature-entry", "runtime-acceptance"], "approvers": ["Tech Lead", "Independent QA"]},
+    {"gate": "G-STROKE", "currentStatus": "HOLD", "phases": ["feature-entry", "runtime-acceptance", "production-release"], "approvers": ["Tech Lead", "Content/Legal", "Independent QA"]},
+    {"gate": "G-MEDIA", "currentStatus": "HOLD", "phases": ["feature-entry", "runtime-acceptance", "production-release"], "approvers": ["Data Owner", "Legal/PO", "Tech Lead", "Independent QA"]},
+    {"gate": "G-SECURITY", "currentStatus": "HOLD", "phases": ["feature-entry", "runtime-acceptance", "production-release"], "approvers": ["Security Reviewer", "Tech Lead", "Independent QA"]},
+    {"gate": "G-RECOVERY", "currentStatus": "HOLD", "phases": ["existing-baseline-entry", "feature-entry", "runtime-acceptance", "production-release"], "approvers": ["Security Reviewer", "DevOps", "Independent QA"]},
+    {"gate": "G-RESOURCE", "currentStatus": "HOLD", "phases": ["existing-baseline-entry", "feature-entry", "runtime-acceptance", "production-release"], "approvers": ["DevOps", "Performance QA", "Tech Lead", "PO"]},
+    {"gate": "G-ASSESS", "currentStatus": "HOLD", "phases": ["runtime-acceptance", "production-release"], "approvers": ["PO", "Content Reviewer", "Independent QA"]},
+    {"gate": "G-SCOPE", "currentStatus": "HOLD", "phases": ["design-entry", "production-release"], "approvers": ["PO", "Tech Lead"]}
+  ],
+  "sprint1DoR": [
+    {
+      "taskId": "09E.02",
+      "title": "Target persistence and validation",
+      "lane": "BE-M1",
+      "currentStatus": "BLOCKED_POLICY",
+      "hardDependencies": ["09S.02"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-CORE", "G-MEM"],
+      "trace": ["FR-061", "AC-061-01/02", "BAC-03", "NAC-006", "INV-01/05/19", "SDD-T01", "SDD-T03", "09E.02-AC01..03"],
+      "preCodeEntryEvidence": [
+        "09S.02 contract & 09E.01 policy signed by TL + Content Reviewer",
+        "D0/D1 entry sign-off (QA09-06 canonical digest spec, QA09-07 writer lock graph & duty policy)",
+        "G-INTEGRATION baseline entry (reconciled exact-head CI + Control R505-07 + Operator Step B/C)",
+        "G-CORE/G-MEM entry sign-off (target identity, immutable revision, semantic compatibility rules, synthetic 504 fixture)"
+      ],
+      "postBuildReleaseEvidence": [
+        "Fresh + V30 upgrade PG17 additive migration tests, immutability triggers, ArchUnit, 09T.01 Independent QA",
+        "Real cleared 504-word targets/rights & Companion V2 (09T.05)"
+      ],
+      "approvers": ["Tech Lead", "Security Reviewer", "Content Reviewer", "Independent QA", "PO"],
+      "impactIfNotApproved": "09E.02 and entire downstream M1/M2 roadmap (S1-S7+) remain HOLD; zero V31 migration or Learning Runtime code allowed"
+    },
+    {
+      "taskId": "09K.02",
+      "title": "Rubric and quiz-template persistence",
+      "lane": "BE-M1",
+      "currentStatus": "BLOCKED_DEPENDENCY",
+      "hardDependencies": ["09E.02"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-QUIZ"],
+      "trace": ["FR-049..052", "AC-049..052-01/02", "BAC-07", "INV-07/21", "SDD-T04", "09K.02-AC01..03"],
+      "preCodeEntryEvidence": [
+        "09E.02 completed & accepted",
+        "09G.01 Pinyin normalization & 09K.01 4-kind rubric/collision/distractor/learned-pool rules approved by Content Reviewer + QA + TL",
+        "Golden positive & negative collision fixtures approved"
+      ],
+      "postBuildReleaseEvidence": [
+        "PG17 domain/persistence tests rejecting normalization collisions, ambiguous bundles, missing media, executable payloads",
+        "Independent linguistic review of real 407 syllable inventory, 14 Erhua, 21 VI non-NFC, real bundles (09T.05)"
+      ],
+      "approvers": ["Content Reviewer", "Tech Lead", "Independent QA"],
+      "impactIfNotApproved": "09K.02, 09M.02, 09S.03+ remain BLOCKED"
+    },
+    {
+      "taskId": "09M.02",
+      "title": "Card definitions and review-policy content contract",
+      "lane": "BE-M1",
+      "currentStatus": "BLOCKED_DEPENDENCY",
+      "hardDependencies": ["09E.02", "09K.02", "09M.01"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-MEM"],
+      "trace": ["FR-061", "FR-069", "AC-061/069-01/02", "BAC-12", "INV-11..13/19", "SDD-T03", "SDD-T06", "09M.02-AC01..03"],
+      "preCodeEntryEvidence": [
+        "09E.02, 09K.02, and 09M.01 accepted",
+        "TL + QA approval of FSRS-6 ts-fsrs@5.4.2 config (retention 0.90, exact learning/relearning steps, semantic compatibility rules, zero server FSRS state)"
+      ],
+      "postBuildReleaseEvidence": [
+        "PG17 FK/immutable card version & compatibility tests (zero user FSRS state on backend)",
+        "Real Android+iOS durable SQLite FSRS execution & golden vector QA (09M.03-05, 09T.03)"
+      ],
+      "approvers": ["Tech Lead", "Independent QA"],
+      "impactIfNotApproved": "09M.02, 09S.03+, and all FSRS mobile tasks remain BLOCKED"
+    },
+    {
+      "taskId": "09F.01",
+      "title": "Character occurrence and stroke eligibility contract",
+      "lane": "BE-M1",
+      "currentStatus": "BLOCKED_POLICY",
+      "hardDependencies": ["09S.02"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-STROKE"],
+      "trace": ["FR-036", "FR-038", "FR-040", "FR-043", "BAC-05", "NAC-006", "NAC-007", "INV-06/08", "SDD-T05", "09F.01-AC01..03"],
+      "preCodeEntryEvidence": [
+        "09S.02 + D0/D1/G-INTEGRATION entry approved",
+        "G-STROKE entry approved (stroke schema/count contract, supplementary Unicode codepoint ordering, synthetic fixtures)"
+      ],
+      "postBuildReleaseEvidence": [
+        "PG17 revision/rights/Unicode occurrence tests reusing existing character/media APIs",
+        "Cleared ARPHICPL.TXT rights on 300 real strokes + real Android/iOS WebView trace QA (09I.01-03, 09T.03/05)"
+      ],
+      "approvers": ["Tech Lead", "Content/Legal", "Independent QA"],
+      "impactIfNotApproved": "09F.01, 09S.04+, and handwriting tasks remain BLOCKED"
+    },
+    {
+      "taskId": "09H.01",
+      "title": "Audio asset eligibility and reading linkage",
+      "lane": "BE-M1",
+      "currentStatus": "BLOCKED_POLICY",
+      "hardDependencies": ["09S.02", "09G.01"],
+      "externalGates": ["D0", "D1", "G-INTEGRATION", "G-MEDIA"],
+      "trace": ["FR-021", "FR-028", "FR-030", "FR-052", "BAC-04", "NAC-007", "NAC-016", "INV-05/24", "SDD-T05", "09H.01-AC01..03"],
+      "preCodeEntryEvidence": [
+        "09S.02 + 09G.01 + D0/D1/G-INTEGRATION entry approved",
+        "G-MEDIA entry approved (exact contextual reading linkage, same-hash independent per-asset rights, no unrelated TTS fallback, synthetic fixtures)"
+      ],
+      "postBuildReleaseEvidence": [
+        "PG17 reading-linkage & same-hash independent rights tests",
+        "Cleared redistribution licenses for all 504 real audio assets + real Android/iOS offline audio playback QA (09H.03, 09T.05)"
+      ],
+      "approvers": ["Data Owner", "Legal/PO", "Tech Lead", "Independent QA"],
+      "impactIfNotApproved": "09H.01, 09S.04+, and offline listening/audio quiz tasks remain BLOCKED"
+    }
+  ]
+}
