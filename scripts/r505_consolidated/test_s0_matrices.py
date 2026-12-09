@@ -155,7 +155,13 @@ class S0AndS05MatrixValidationTest(unittest.TestCase):
         )
         self.assertEqual(
             [f["id"] for f in handoff["remediatedFindings"]],
-            ["S05-TL-01", "S05-TL-02", "S05-TL-03", "S05-TL-04"],
+            [f"S05-TL-{i:02d}" for i in range(1, 9)],
+        )
+        self.assertTrue(
+            all(
+                f["status"] == "REMEDIATED_READY_FOR_RE_REVIEW"
+                for f in handoff["remediatedFindings"]
+            )
         )
         self.assertEqual(
             handoff["exactHeadCiStatus"],

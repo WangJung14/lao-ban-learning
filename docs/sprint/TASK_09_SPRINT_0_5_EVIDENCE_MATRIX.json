@@ -1,11 +1,12 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "generatedAt": "2026-12-09",
-  "sprint": "Sprint 0.5 / Sprint 0.5R (DEC-WF-04)",
+  "sprint": "Sprint 0.5 / Sprint 0.5R Round 2 (DEC-WF-04)",
   "branch": "agent/sprint-0-5-design-acceptance",
   "baselineSha": "f965c1f2139c9298eb11455a009d955a4b49897d",
   "startHeadSha": "e421a2ad141c1a958405d62b5aafd699b89f560a",
-  "reviewedBaselineSha": "42adc2e2cc1da910ed808150364d7179fcdd47d8",
+  "previousReviewedSha": "42adc2e2cc1da910ed808150364d7179fcdd47d8",
+  "reviewedBaselineSha": "a2f7361aa8dfd4f5ec10a74999c35dd809a6e22a",
   "exactHeadCiStatus": "NOT_RUN_PENDING_TECH_LEAD_WORKFLOW_DISPATCH",
   "verdict": "READY_FOR_TECH_LEAD_REVIEW",
   "learningRuntimeAuthorized": false,
@@ -37,6 +38,30 @@
       "severity": "LOW",
       "status": "REMEDIATED_READY_FOR_RE_REVIEW",
       "summary": "Reconciled synthetic host verification probe count to 13 with identical probe lists across TASK_09_S05_BE_DESIGN_REVIEW_PACKAGE.md, TASK_09_SPRINT_0_5_FINAL_HANDOFF.md, and TASK_09_SPRINT_0_5_EVIDENCE_MATRIX.json, enforced by test_s0_matrices.py."
+    },
+    {
+      "id": "S05-TL-05",
+      "severity": "MEDIUM",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Cross-verified appCpuMeasuredSeconds against cell.json:processCpuSeconds and esCpuLifetimeSeconds/esCpuThrottledPeriods/esCpuThrottledSeconds against es-cpu.stat (usage_usec, nr_throttled, throttled_usec) with 1e-6 s tolerance; 9 mutation tests + CLI exit-1 test added. PG CPU remains BLOCKED/NOT_READY per OP-06."
+    },
+    {
+      "id": "S05-TL-06",
+      "severity": "MEDIUM",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Hardened safe_int, safe_float, is_finite_number, safe_ratio, safe_percent, compute_p95_ms, and recompute_group_passed against OverflowError, NaN, +/-Infinity, and booleans; 10 mutation cases + direct helper tests + CLI exit-1 test added."
+    },
+    {
+      "id": "S05-TL-07",
+      "severity": "HIGH",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Implemented operator_session_guard.py preflight-git invoked in Step A and standalone Step C requiring configurable approved main branch/SHA and QA SHA 6fe66c0ec04123bcaac7150333556d2370b56348, zero-exit git calls, non-empty SHA, and clean git status --porcelain; 7 unit tests added."
+    },
+    {
+      "id": "S05-TL-08",
+      "severity": "MEDIUM",
+      "status": "REMEDIATED_READY_FOR_RE_REVIEW",
+      "summary": "Implemented operator_session_guard.py verify-restore-fingerprint (3-field validation, exact 32 unique V20 tables, explicit TABLE_SET_AND_ROW_COUNT_PARITY_ONLY scope with contentHashParityVerified=false) and verify-container-cleanup (docker rm -f exit code + docker inspect + docker ps -a check); 10 unit tests + real V20 fingerprint check PASS."
     }
   ],
   "workPackages": [
@@ -61,7 +86,7 @@
         "scripts/r505_consolidated/test_evaluate_consolidated.py",
         "docs/sprint/TASK_09_S05_R505_EVALUATOR_REVIEW.md"
       ],
-      "summary": "Hardened evaluator to v2 with mandatory 60/60 raw verification for gating PASS (S05-TL-01), independent raw sample/cgroup/OOM recomputation, defensive summarization/rendering for malformed nested inputs (S05-TL-03), and 17/17 unit+mutation+regression tests + Ruff PASS. Workflow file untouched per scope; Tech Lead workflow_dispatch needed for exact-head CI."
+      "summary": "Hardened evaluator to v2 with mandatory 60/60 raw verification (S05-TL-01), raw CPU cross-verification (S05-TL-05), overflow-safe numeric checks (S05-TL-06), defensive malformed-input handling (S05-TL-03), and 19/19 unit+mutation+regression tests + Ruff PASS. Workflow file untouched per scope; Tech Lead workflow_dispatch needed for exact-head CI."
     },
     {
       "id": "WP2",
@@ -70,10 +95,12 @@
       "blockerType": "BLOCKED_ENVIRONMENT",
       "artifacts": [
         "docs/sprint/TASK_09_S05_OPERATOR_ACCEPTANCE_MATRIX.md",
+        "scripts/r505_consolidated/operator_session_guard.py",
+        "scripts/r505_consolidated/test_operator_session_guard.py",
         "scripts/r505_consolidated/verify_disposable_media_negatives.py",
         "scripts/r505_consolidated/test_disposable_media_negatives.py"
       ],
-      "summary": "Reconciled R5.01-R5.06 with strict domain boundaries; explicitly marked Step B (OP-06) BLOCKED/NOT_READY pending TL-approved harness instrumentation; implemented executable safety-checked Step C PG17 restore timing (docker run + pg_isready + docker cp + pg_restore + 32-table count parity) and verify_disposable_media_negatives.py invoking actual batch_runner.py verifier (S05-TL-02)."
+      "summary": "Reconciled R5.01-R5.06 with strict domain boundaries; explicitly marked Step B (OP-06) BLOCKED/NOT_READY pending TL-approved harness instrumentation; enforced strict Git provenance preflight in Step A and standalone Step C (S05-TL-07), 32-table V20 fingerprint parity (contentHashParityVerified=false) + verified container cleanup (S05-TL-08), and actual batch_runner.py negative verifier (S05-TL-02)."
     },
     {
       "id": "WP3",
@@ -139,15 +166,15 @@
   ],
   "syntheticDesignFixtureHostProbesCount": 13,
   "automatedChecksExecutedLocally": {
-    "ruffConsolidated": "PASS (5 files)",
-    "r505ConsolidatedUnitAndMutationTests": "23/23 PASS (17 evaluator mutation/regression + 2 disposable media/junction verifier + 4 register/DAG invariants)",
+    "ruffConsolidated": "PASS (7 files)",
+    "r505ConsolidatedUnitAndMutationTests": "42/42 PASS (19 evaluator mutation/regression + 17 operator git/restore/cleanup guards + 2 disposable media/junction verifier + 4 register/DAG invariants)",
     "r505TestsJdk21": "12/12 PASS",
     "r505FaultTests": "7/7 PASS",
     "r505ResourcesTests": "9/9 PASS",
     "r4Tests": "27/27 PASS",
     "acceptanceRunnerTests": "5/5 PASS",
     "offlineVerifierTests": "4/4 PASS",
-    "totalPythonAutomatedTests": 87,
+    "totalPythonAutomatedTests": 106,
     "javaMvpBenchmarkPlanTest": "6/6 PASS",
     "syntheticDesignFixtureHostProbes": {
       "finalFreezeVerifyPy": "PACKET_INTEGRITY_PASS",
