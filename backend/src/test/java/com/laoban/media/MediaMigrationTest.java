@@ -123,7 +123,7 @@ VALUES ('synthetic-media','0001',?,1,?,1)
                 Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
         flyway.migrate();
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("31");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("32");
     }
 
     @Test

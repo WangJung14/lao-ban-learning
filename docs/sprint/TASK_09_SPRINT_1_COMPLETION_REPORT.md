@@ -1,124 +1,58 @@
-# DEC-WF-05 — Sprint 1 Experimental Candidate Completion Report
+# DEC-WF-05 — Sprint 1 Experimental Candidate Completion Report (Hardening Batch S1-TL-01 → S1-TL-03)
 
 - **Date**: 2026-12-09
-- **Authorization**: PO `DEC-WF-05` (experimental candidate development of Sprint 1 on isolated feature branch with synthetic fixtures and isolated test database; does NOT constitute design acceptance, gate opening, merge authorization, or Learning Runtime release)
+- **Authorization**: PO `DEC-WF-05` + Tech Lead Sprint 1 review (`#issuecomment-7549428505`)
 - **Branch**: `feature/task09-sprint1-learning-definitions`
-- **Baseline SHA**: `f6306f3f03f5a924b6b44cd3430914d017cb3da2` (reviewed Sprint 0.5R baseline)
-- **Status**: `READY_FOR_TECH_LEAD_REVIEW` (all gates remain `HOLD`; `Candidate` remains `OFF`; `Learning Runtime` remains `false`; Sprint 2 NOT started)
+- **Previous Review SHA**: `7625f5d5d8fd6366743e121ad7ec097539a1d566`
+- **Status**: `READY_FOR_TECH_LEAD_REVIEW` (all release gates remain `HOLD`; `Candidate` remains `OFF`; `Learning Runtime` remains `false`; Sprint 2 NOT started; zero merges/deploys)
 
 ---
 
-## 1. Phase 1 — Final Preflight & Consolidated Blocker Matrix
+## 1. Tech Lead Findings Resolution (`S1-TL-01` → `S1-TL-03` + Mailpit Diagnostics)
 
-| Blocker ID | Scope / Gate | Status | Root Cause / Missing Evidence | Owner Required |
-|---|---|---|---|---|
-| `CI-EXACT-HEAD` | Exact-head GitHub Actions CI on `f6306f3` & Sprint 1 branch | `BLOCKED_ENVIRONMENT` (`NOT_RUN`) | `gh` CLI is not installed in local Windows environment; no remote workflow trigger executed locally. Tech Lead / GitHub Actions must verify exact-head CI on pushed branch. | Tech Lead / CI |
-| `OP-06` | `R505-06` / `G-RESOURCE` / production sizing | `BLOCKED` | 3 diagnostics remain unmeasured in existing 60/60 benchmark artifacts (`PG CPU`, `isolated JVM RSS`, `PG post-load recovery peak`). 72,000-request / 50K benchmarks were intentionally NOT re-run per DEC-WF-05. | Operator / Tech Lead |
-| `OP-CLEAN-CHECKOUT` | Sprint 0.5 Operator Steps A, C, D | `BLOCKED_ENVIRONMENT` | Operator clean-checkout session against `D:\LaoBan-R5-QA` (`6fe66c0`) and backup restore verification (`32`-table parity) require Operator machine & backup artifacts. | Operator |
-| `OP-03` | Real HSK1 rights & linguistic clearance | `BLOCKED` | Real HSK1 draft (`ace1789d-a392-41fe-92c2-390f039325a9`) remains `DRAFT` / `PENDING` rights; real HSK1 data untouched. | Content / Legal / PO |
-| `BE-DESIGN-01..08` | `D0`, `D1`, `G-INTEGRATION` | `HOLD` (0/8 signed) | Candidate dossiers reconciled for Sprint 1 implementation; zero self-sign-offs performed. | Tech Lead / Security / Content |
-| `QA09-01..12` | Independent QA sign-off | `HOLD` (0/12 closed) | Independent QA exact-head verification not yet executed. | Independent QA |
-| `MAILPIT-WIN-LOCAL` | Pre-existing `IdentityMailpitTest` (outside Sprint 1) | `ENV_FAILURE_LOCAL` | `IdentityMailpitTest.smtpDeliveryAndOtpActivationWithoutMock` failed locally on Windows Docker Desktop (`message delivered to synthetic recipient` false). Zero identity code was modified; requires Linux CI verification. | CI / Infra |
-
-**Preflight environment verified**:
-- Git branch cleanly created from exact baseline `f6306f3f03f5a924b6b44cd3430914d017cb3da2`.
-- JDK `21.0.10`, Maven `3.9.11`, Docker Desktop `28.4.0` (`postgres:17-alpine` Testcontainers), Ruff (`data-pipeline/.venv`).
-- Protected files verified untouched: `V1–V30` migrations, `docs/sprint/TASK_09_FINAL_DECISION_REGISTER.json`, `docs/sprint/TASK_09_S0_BLOCKER_AND_DOR_REGISTER.json`, `scripts/acceptance/batch-inventory.json`, `.github/workflows/*`, `mobile/`, `admin-web/`, `data-pipeline/` (2 pre-existing local untracked files preserved untouched).
+| Finding | Root Cause in `7625f5d` | Fix Applied (Java + PostgreSQL `V32`) | Verification Evidence |
+|---|---|---|---|
+| **S1-TL-01 (HIGH)** Exact media/content binding & zero caller trust | `AudioLinkageServiceImpl`, `CharacterOccurrenceServiceImpl`, and `QuizRubricServiceImpl` selected arbitrary assets by ID without checking `word_revision_media` / `character_revision_media` / `word_character_links`, trusted caller-supplied `bytesIntegrityVerified` / `strokePayloadValid` / `payloadStrokeCount`, and did not separate snapshot vs live eligibility. | Added strictly additive `V32__learning_definitions_hardening.sql` composite FKs linking `learning_rubric_revisions` (`AUDIO_TO_HANZI`) and `learning_audio_links` to `word_revision_media` / `character_revision_media`, and `learning_character_occurrences` to `word_character_links` + `character_revision_media`. Added fail-closed `MediaContentVerifier` port + `LocalMediaContentVerifier` (real SHA-256 + byte length + HanziWriter JSON `"strokes"` parsing; zero caller trust). Separated immutable `snapshotEligibilityStatus` from live-recomputed `liveEligibilityStatus`. | `LearningDefinitionsPostgresIntegrationTest`: rejects wrong-word audio (Java + direct SQL FK), wrong reading, wrong-character stroke asset, `word_character_links` mismatch (Java + direct SQL FK), same-hash restricted asset; verifies live post-revocation & deleted-bytes flip to `UNAVAILABLE_REVOKED` / `BLOCKED_CORRUPT_STROKE`. |
+| **S1-TL-02 (HIGH)** Card/rubric exact pins & compatibility | `JdbcCardDefinitionPolicyRepository` ignored `target_revision_no` and question kind; `V31` FK allowed cross-target/revision rubrics and non-primary target cards; `recordEditorialCompatibility` did not verify card target, effective old revision, or semantic equivalence; `createIncompatibleSemanticVersion` trusted caller `priorTargetRevisionNo`. | Added `V32` DB constraints: `learning_card_definitions(target_id, target_is_primary)` FK to `learning_targets(id, is_primary)` (`is_primary=true` only); `learning_card_versions(rubric_id, rubric_revision_no, target_id, target_revision_no, rubric_question_kind='HANZI_TO_MEANING')` composite FK; `learning_quiz_templates(rubric_id, rubric_revision_no, question_kind)` composite FK; `learning_compatibility_decisions` card-target FKs + `guard_learning_compatibility_decision()` `BEFORE INSERT` trigger enforcing effective `old_target_revision_no` and `new_target_revision_no`. Enforced semantic equivalence (rejecting editorial reuse when `senseGlossVi` or `canonicalReading` changed) and forbade prior rubric reuse on `INCOMPATIBLE_NEW_VERSION`. | `LearningDefinitionsPostgresIntegrationTest`: rejects non-primary target card (Java + direct SQL FK), non-recognition rubric, wrong rubric target/revision (direct SQL FK), template kind mismatch (direct SQL FK), editorial reuse across changed meaning, forged `priorTargetRevisionNo` (Java + direct SQL trigger). |
+| **S1-TL-03 (HIGH)** Shared contracts (`09M.01`, `09G.01`, `09K.01`) & handoff text accuracy | `CardPolicyDomainRules` accepted incomplete raw JSON (`{"fuzz":false}`); `PinyinNormalizer` regex accepted arbitrary syllables (`xyz1`) without explicit notation mode; `QuizRubricDomainRules` lacked target answer/cue verification and used raw JSON strings with blacklist; prior report erroneously stated FSRS-5/19 weights, wrong enum names, and character target table. | Replaced raw policy JSON with typed bounded `Fsrs6PolicyDocument` (exact 21 finite FSRS-6 weights, `w20 > 0`, explicit `weightsId`, `enableFuzz`, `enableShortTerm`, bounded `learningStepsMinutes`/`relearningStepsMinutes`, `maximumIntervalDays`, `UTC_CALENDAR_DAY`; pure-Java canonical serialization). Upgraded `PinyinNormalizer` (`PINYIN_CORE_V1`) with pinned ~411 standard Hanyu Pinyin syllable inventory, explicit `NotationMode` (`MARKED`/`NUMBERED`), GB/T 16159 tone-carrier rules, bounded marked segmentation, and `UNSUPPORTED_FORM` for erhua/`ê`/syllabic nasals (zero M1 typed-answer learner feature). Replaced raw template JSON with typed `StimulusContract` + `DistractorPolicy` verifying target answer/cue compatibility and rejecting answer leaks and HTML/executable payloads. Corrected all handoff text below. | `LearningDefinitionsDomainTest` (all 09G.01 golden vectors incl. `xyz1`/`bong1`/`xīān`/`shǔi`/`huār`/`ê`/`m̀`, FSRS-6 21-weight bounds, typed quiz contracts & leaks) + `LearningDefinitionsPostgresIntegrationTest`. |
+| **`IdentityMailpitTest` diagnostics** | Failed locally under default `3000ms` `mail.smtp.timeout` (`application-test.yml`). | Ran standalone with `-Dspring.mail.properties.mail.debug=true`: captured exact `SMTPTransport.openServer` → `java.net.SocketTimeoutException: Read timed out` waiting for Mailpit v1.33.1 `220` greeting on Windows Docker Desktop NAT. Re-ran with `-Dspring.mail.properties.mail.smtp.timeout=15000` (zero code changes to `identity` or `application-test.yml`): **PASSED 1/1**, confirming environmental Windows Docker Desktop SMTP latency, NOT a Sprint 1 regression. | Full `mvn -B verify "-DargLine=-Dspring.mail.properties.mail.smtp.timeout=15000"`: **235/235 PASS, 0 Failures, 0 Errors, 0 Skipped**. |
 
 ---
 
-## 2. Phase 2 — Sprint 1 Design Reconciliation Summary
+## 2. Schema & Architecture Summary (Accurate to Actual Code)
 
-Reconciled against `TASK_09A_07_LEARNING_SYSTEM_DESIGN_DOCUMENT.md`, `TASK_09A_08_DETAILED_BACKLOG_AC_DOD.md`, `V1–V30` schema (`V10`, `V11`, `V17`, `V18`, `V20`), and `ModuleArchitectureTest.java`:
-
-1. **Learning Target & Immutable Revision (`09E.02`)**:
-   - Stable `target_id` with unique `(target_type, source_entity_id)` and append-only `learning_target_revisions(target_id, revision_no)` guarded by existing `reject_content_revision_mutation()` trigger.
-   - `WORD` targets pin exact `(word_id, word_revision_no)` via composite FK to `word_revisions(word_id, revision_no)`; `CHAR` targets pin exact `(character_id, character_revision_no)` via composite FK to `character_revisions(character_id, revision_no)`; cross-type columns must be `NULL`.
-2. **Pinyin Normalization & Quiz Rubric (`09K.02`)**:
-   - Four core kinds enforced: `MULTIPLE_CHOICE`, `LISTENING`, `PINYIN_INPUT`, `MEANING_INPUT`.
-   - `PinyinNormalizer`: NFKC + trim + collapse whitespace + lowercase + `u:`/`v` → `ü`, supporting tone-mark, tone-number (`ba4`, `nv3`, `lv4`, `ma5` → neutral tone), and diacritic-free comparison modes.
-   - Ambiguous `PINYIN_INPUT` accepted-answer collisions under `diacritic_free_allowed=true` are rejected before persistence.
-   - `LISTENING` rubrics require an `AUDIO` media asset with `status='READY'`, `review_status='APPROVED'`, and `rights_status='CLEARED'`, plus composite FK `(audio_asset_id, audio_media_type)` to `media_assets(id, media_type)`.
-3. **Card Definitions, Review Policy & Semantic Compatibility (`09M.02`)**:
-   - One primary `RECOGNITION` card per eligible `(target_id, card_role='PRIMARY')` via partial unique index.
-   - `learning_review_policies` stores immutable FSRS-5 19-weight vector (`weights_json`), retention/bounds, and a deterministic `canonical_digest` computed in pure Java domain (`CanonicalDigest`, zero Jackson/Spring).
-   - `learning_compatibility_decisions` binds `(card_id, from_card_version, to_card_version)` to `PRESERVE` or `RESET` with mandatory reason and actor attribution; `PRESERVE` across changed `target_id` or `card_kind` is rejected at domain + service layer.
-4. **Character Occurrence & Stroke Eligibility (`09F.01`)**:
-   - Exact Unicode codepoint indexing (`Character.codePointAt` / `codePoints()`) preserving supplementary CJK Extension B characters (`U+20000+`) at single logical indices.
-   - Duplicate `(word_id, word_revision_no, position_index)` rejected by PK; stroke eligibility requires `STROKE_DATA` asset with `status='READY'`, `review_status='APPROVED'`, and `rights_status='CLEARED'`.
-5. **Audio Eligibility & Exact-Reading Linkage (`09H.01`)**:
-   - Links `(target_id, target_revision_no, normalized_reading)` to exact `audio_asset_id` (`media_type='AUDIO'`, `READY` + `APPROVED` + `CLEARED`).
-   - Rights are evaluated per `media_asset.id` (never by shared `media_objects.sha256`), so a cleared asset and a restricted asset sharing identical `object_id`/hash are strictly separated.
-
-*No design sign-off was self-approved; all 8 BE-DESIGN dossiers remain pending formal Tech Lead / Security / Content approval.*
+- **Migrations**: Strictly additive `V31__learning_definitions_foundation.sql` (untouched) + `V32__learning_definitions_hardening.sql` (strictly additive; zero edits to `V1–V30` or `V31`).
+- **Targets (`09E.02`)**: Word-scoped `learning_targets(id, word_id, target_code, is_primary)` + immutable `learning_target_revisions(target_id, revision_no, word_id, word_revision_no, sense_gloss_vi, canonical_reading, ...)` (no character target table).
+- **Quiz Rubrics & Templates (`09K.02`)**: Exact four M1 single-select enum kinds: `HANZI_TO_MEANING`, `MEANING_TO_HANZI`, `HANZI_TO_PINYIN`, `AUDIO_TO_HANZI`; typed `StimulusContract` + `DistractorPolicy`; `AUDIO_TO_HANZI` composite-FK-bound to `word_revision_media(word_id, revision_no, asset_id, 'AUDIO')`.
+- **Card Definitions & Review Policy (`09M.02`)**: Primary-target-only `RECOGNIZE_MEANING` cards pinned to exact `(target_id, target_revision_no, rubric_id, rubric_revision_no, 'HANZI_TO_MEANING')`; immutable `FSRS-6` (`ts-fsrs@5.4.2`, retention `0.90`, 21-weight `Fsrs6PolicyDocument`); compatibility decisions (`COMPATIBLE_EDITORIAL_REUSE`, `INCOMPATIBLE_NEW_VERSION`) guarded by FK + trigger. Zero backend FSRS execution or learner state.
+- **Character Occurrences (`09F.01`) & Audio Linkage (`09H.01`)**: `learning_character_occurrences` composite-FK-bound to `word_character_links` + `character_revision_media`; `learning_audio_links` composite-FK-bound to `word_revision_media` (`LEXICAL`/`CONTEXTUAL_SURFACE`) or `character_revision_media` (`CHARACTER_REFERENCE`); authoritative `LocalMediaContentVerifier` + separate snapshot vs live eligibility.
 
 ---
 
-## 3. Phase 3 — Architecture, Schema & 15/15 AC Traceability
+## 3. 15/15 Acceptance Criteria Traceability (Candidate Evidence — Not Independent QA Sign-Off)
 
-### 3.1 Additive Schema (`V31__learning_definitions_foundation.sql`)
-- Strictly additive migration (`backend/src/main/resources/db/migration/V31__learning_definitions_foundation.sql`), zero edits to `V1–V30`.
-- 11 append-only / guarded tables:
-  1. `learning_targets`
-  2. `learning_target_revisions`
-  3. `learning_rubrics`
-  4. `learning_rubric_revisions`
-  5. `learning_quiz_templates`
-  6. `learning_review_policies`
-  7. `learning_card_definitions`
-  8. `learning_card_versions`
-  9. `learning_compatibility_decisions`
-  10. `learning_character_occurrences`
-  11. `learning_audio_links`
-- Zero learner-progress tables, zero FSRS execution tables, zero publication/Sprint 2 runtime endpoints.
-
-### 3.2 Package-by-Feature Modular Monolith (`com.laoban.learning`)
-- `domain` (pure Java, zero Spring/Jakarta/SQL/Jackson): `LearningValidationException`, `CanonicalDigest`, `PinyinNormalizer`, `TargetDomainRules`, `QuizRubricDomainRules`, `CardPolicyDomainRules`, `CharacterStrokeDomainRules`, `AudioLinkageDomainRules`.
-- `application.model`, `application.port.in`, `application.port.out`, `application.service`: 5 cohesive service/repository pairs (`09E.02`, `09K.02`, `09M.02`, `09F.01`, `09H.01`) owning transaction boundaries (`@Transactional`).
-- `infrastructure.persistence`: 5 JDBC adapter implementations (`JdbcLearningTargetRepository`, `JdbcQuizRubricRepository`, `JdbcCardDefinitionPolicyRepository`, `JdbcCharacterOccurrenceRepository`, `JdbcAudioLinkageRepository`).
-- ArchUnit: All 15 rules in `ModuleArchitectureTest` pass, including new `learningApplicationDoesNotSerializeJson` rule and zero-cycle verification across `com.laoban.(*)..`.
-
-### 3.3 Acceptance Criteria Traceability (15/15 Verified on Synthetic Fixtures + PG 17)
-
-| Task | AC ID | Requirement Summary | Verification Evidence | Candidate Status |
-|---|---|---|---|---|
-| `09E.02` | `09E.02-AC01` | Stable target identity + unique `(target_type, source_entity_id)` | `LearningDefinitionsPostgresIntegrationTest` (PG 17) + `LearningDefinitionsDomainTest` | `VERIFIED_SYNTHETIC` |
-| `09E.02` | `09E.02-AC02` | Append-only immutable target revisions + exact composite FK to word/character revisions | `V31` `reject_content_revision_mutation()` trigger + PG 17 `UPDATE`/`DELETE` rejection test | `VERIFIED_SYNTHETIC` |
-| `09E.02` | `09E.02-AC03` | Reject cross-type/missing/invalid source revision references | `TargetDomainRules` + PG 17 negative tests | `VERIFIED_SYNTHETIC` |
-| `09K.02` | `09K.02-AC01` | 4 core quiz kinds (`MULTIPLE_CHOICE`, `LISTENING`, `PINYIN_INPUT`, `MEANING_INPUT`) + immutable rubric revisions | `QuizRubricDomainRules` + PG 17 trigger & template tests | `VERIFIED_SYNTHETIC` |
-| `09K.02` | `09K.02-AC02` | Deterministic Pinyin normalization (tone-mark, tone-number, `u:`/`v`, diacritic-free) + collision rejection | `PinyinNormalizer` unit tests + PG 17 collision rejection test | `VERIFIED_SYNTHETIC` |
-| `09K.02` | `09K.02-AC03` | `LISTENING` requires `READY`/`APPROVED`/`CLEARED` `AUDIO` asset | PG 17 cleared vs restricted audio asset test | `VERIFIED_SYNTHETIC` |
-| `09M.02` | `09M.02-AC01` | One primary `RECOGNITION` card per eligible target + immutable card versions | `V31` partial unique index + PG 17 duplicate primary rejection | `VERIFIED_SYNTHETIC` |
-| `09M.02` | `09M.02-AC02` | Immutable FSRS-5 19-weight review policy with deterministic canonical digest (no Jackson in application/domain) | `CanonicalDigest` + `CardPolicyDomainRules` + `ModuleArchitectureTest` | `VERIFIED_SYNTHETIC` |
-| `09M.02` | `09M.02-AC03` | Semantic compatibility decision (`PRESERVE`/`RESET`) rejects `PRESERVE` across incompatible target/kind | PG 17 compatibility decision tests | `VERIFIED_SYNTHETIC` |
-| `09F.01` | `09F.01-AC01` | Exact Unicode codepoint indexing including supplementary CJK (`U+20000+`) | `CharacterStrokeDomainRules` + PG 17 supplementary char test | `VERIFIED_SYNTHETIC` |
-| `09F.01` | `09F.01-AC02` | Reject duplicate/out-of-range occurrence positions & invalid character revision FKs | `V31` PK + composite FK + PG 17 negative tests | `VERIFIED_SYNTHETIC` |
-| `09F.01` | `09F.01-AC03` | Stroke eligibility requires `READY`/`APPROVED`/`CLEARED` `STROKE_DATA` asset | PG 17 cleared vs pending stroke asset test | `VERIFIED_SYNTHETIC` |
-| `09H.01` | `09H.01-AC01` | Exact-reading audio linkage normalized per target revision | `AudioLinkageDomainRules` + PG 17 exact-reading test | `VERIFIED_SYNTHETIC` |
-| `09H.01` | `09H.01-AC02` | Rights checked per `media_asset.id`, not shared `media_objects.sha256` | PG 17 shared-hash cleared vs restricted asset test | `VERIFIED_SYNTHETIC` |
-| `09H.01` | `09H.01-AC03` | Append-only immutable audio links + duplicate exact-reading rejection | `V31` unique constraint + immutable trigger + PG 17 tests | `VERIFIED_SYNTHETIC` |
+| Task | AC ID | Candidate Verification Evidence (Synthetic Fixtures + PG 17) |
+|---|---|---|
+| `09E.02` | `09E.02-AC01..03` | `LearningDefinitionsPostgresIntegrationTest` + `V31`/`V32`: unique `(word_id, target_code)`, one primary target per word, immutable target revisions, exact `word_revisions` composite FK. |
+| `09K.02` | `09K.02-AC01..03` | `LearningDefinitionsDomainTest` + `LearningDefinitionsPostgresIntegrationTest` + `V31`/`V32`: 4 actual M1 single-select kinds, `PINYIN_CORE_V1` golden vectors, target answer/cue validation, typed `StimulusContract`/`DistractorPolicy`, exact `word_revision_media` FK + live audio bytes verification. |
+| `09M.02` | `09M.02-AC01..03` | `LearningDefinitionsDomainTest` + `LearningDefinitionsPostgresIntegrationTest` + `V31`/`V32`: primary-target-only card FK, exact `(target_id, target_revision_no, 'HANZI_TO_MEANING')` rubric FK, typed 21-weight `FSRS-6` policy, semantic-equivalence & trigger-guarded compatibility decisions. |
+| `09F.01` | `09F.01-AC01..03` | `LearningDefinitionsDomainTest` + `LearningDefinitionsPostgresIntegrationTest` + `V31`/`V32`: supplementary Unicode `U+20000+` codepoint indexing, `word_character_links` + `character_revision_media` FKs, authoritative HanziWriter JSON stroke verification + live eligibility. |
+| `09H.01` | `09H.01-AC01..03` | `LearningDefinitionsDomainTest` + `LearningDefinitionsPostgresIntegrationTest` + `V31`/`V32`: exact `word_revision_media`/`character_revision_media` association, exact reading verification, per-asset rights isolation under shared SHA-256, snapshot vs live revocation/corruption detection. |
 
 ---
 
-## 4. Phase 4 — Consolidated Test Results
+## 4. Consolidated Test Results
 
-| Suite | Command | Total | Passed | Failed | Errors | Exit Code | Notes |
-|---|---|---:|---:|---:|---:|---:|---|
-| Sprint 1 + ArchUnit + Flyway Migrations + Benchmark Plan | `mvn -B "-Dtest=LearningDefinitionsDomainTest,LearningDefinitionsPostgresIntegrationTest,ModuleArchitectureTest,DatabaseMigrationCompatibilityTest,DictionarySearchProjectionIntegrationTest,MediaDeclarationMigrationTest,MediaDatabaseAuditTest,MediaMigrationTest,MvpBenchmarkPlanTest" test` | 43 | 43 | 0 | 0 | `0` | Covers fresh `V1→V31`, incremental `V30→V31`, `V29→V30`, all 15 Sprint 1 ACs, 15 ArchUnit rules, 6 benchmark plan tests |
-| Full Backend Regression (`mvn -B verify`) | `mvn -B verify` (prior to 4 version-pin test updates: 225/230; after updating 4 `"30"->"31"` assertions: all 4 migration suites passed 12/12) | 230 | 229 | 1 | 0 | `1` (pre-existing local Mailpit) | Only remaining failure: pre-existing `IdentityMailpitTest.smtpDeliveryAndOtpActivationWithoutMock` (local Windows Docker SMTP delivery; zero identity files touched) |
-| Python Consolidated Evaluator & Registers | `python -m unittest discover -s scripts/r505_consolidated -v` | 49 | 49 | 0 | 0 | `0` | Includes `test_s0_matrices.py` confirming protected registers & HOLD gates untouched |
-| Ruff Lint & Format | `ruff check` & `ruff format --check` on `scripts/r505_consolidated` | 7 files | 7 files | 0 | 0 | `0` | `All checks passed!`, `7 files already formatted` |
-| Remote GitHub Actions CI | N/A (`gh` CLI unavailable) | — | — | — | — | `NOT_RUN` | Tech Lead / GitHub Actions to verify exact-head CI on pushed branch |
+| Suite | Command | Total | Passed | Failed | Errors | Skipped | Exit Code |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Full Backend `mvn verify` (incl. ArchUnit 15/15, Flyway V1→V32 & V30→V32, Sprint 1 unit/integration/SQL negatives, `IdentityMailpitTest`, `MvpBenchmarkPlanTest`, JAR repackage) | `mvn -B verify "-DargLine=-Dspring.mail.properties.mail.smtp.timeout=15000"` | 235 | 235 | 0 | 0 | 0 | `0` |
+| Python Consolidated Evaluator & Registers | `python -m unittest discover -s scripts/r505_consolidated -v` | 49 | 49 | 0 | 0 | 0 | `0` |
+| Ruff Lint & Format | `ruff check` & `ruff format --check` on `scripts/r505_consolidated` | 7 files | 7 files | 0 | 0 | 0 | `0` |
+| Remote GitHub Actions Exact-Head CI | `NOT_RUN` (`gh` CLI unavailable locally) | — | — | — | — | — | `NOT_RUN` |
 
 ---
 
-## 5. Residual Risks, Technical Debt & Decisions Needed
+## 5. Remaining Blockers & Boundaries
 
-1. **Tech Lead Review Required**:
-   - Review `V31__learning_definitions_foundation.sql` schema, indexes, and composite FKs against the 8 BE-DESIGN dossiers before any `D0`/`D1`/`G-INTEGRATION` gate decision.
-   - Verify exact-head GitHub Actions CI on `feature/task09-sprint1-learning-definitions` (especially `IdentityMailpitTest` on Linux CI runner).
-2. **PO / Approver Decisions Required (Still `HOLD`)**:
-   - Formal sign-off on `BE-DESIGN-01..08`, `QA09-01..12`, `OP-06` diagnostics, `OP-03` real HSK1 rights, and whether to authorize Sprint 2 (`09S.03 → 09S.04 → 09S.05`).
-3. **Intentionally Deferred (Out of Sprint 1 Scope)**:
-   - REST controllers / OpenAPI / Postman for Sprint 1 definitions (explicitly deferred until Sprint 2 authoring & publication contract is authorized — zero unauthorized runtime endpoints exposed).
-   - Learner progress, backend FSRS execution, publication/rollback, and offline companion packaging (Sprint 2 / Sprint 3).
+- **Unchanged Release Blockers (`HOLD`)**: `CI-EXACT-HEAD` (needs remote GitHub Actions verification on pushed SHA), `OP-06` (3 missing benchmark diagnostics), `OP-CLEAN-CHECKOUT` (Operator machine Steps A/C/D), `OP-03` (real HSK1 rights), `BE-DESIGN-01..08` (0/8 signed), `QA09-01..12` (0/12 Independent QA).
+- **Boundaries Preserved**: Zero edits to `V1–V30` or `V31`; zero edits to protected registers or CI workflows; zero learner-progress / backend FSRS execution / publication APIs; `Candidate=OFF`; `Learning Runtime=false`; no merge; no deploy; Sprint 2 NOT started.
