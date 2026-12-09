@@ -36,6 +36,7 @@ def verify(
     extended_stats=False,
     page_window=None,
     single_flight=None,
+    diverse=False,
 ):
     db_mib, es_mib, app_mib, cpus = PROFILES[profile]
     require(report["sha"] == sha, "wrong source SHA")
@@ -142,6 +143,47 @@ def verify(
             require(counts["follower"] > 0, "flight follower not exercised")
         else:
             require(not any(counts.values()), "unexpected single-flight activity")
+    if diverse:
+        require(page_window is not None, "mixed workload requires window experiment")
+        require(report["mixedSearchExperiment"] is True, "missing mixed workload")
+        segments = report["mixedSegments"]
+        expected = {
+            "sequential": 720,
+            "random": 480,
+            "selective": 360,
+            "missing": 240,
+            "language": 120,
+        }
+        require(set(segments) == set(expected), "wrong workload segments")
+        for segment, attempts in expected.items():
+            row = segments[segment]
+            require(row["attempted"] == attempts, "wrong segment attempts")
+            require(row["ok"] + row["busy"] == attempts, "segment accounting")
+            require(row["ok"] > 0, "segment never served")
+        require(
+            sum(row["ok"] for row in segments.values())
+            == report["groups"]["cold"]["ok"],
+            "segment success accounting",
+        )
+        require(
+            report["mixedSearchParity"]
+            == report["groups"]["cold"]["ok"] + report["groups"]["warm"]["ok"],
+            "incomplete mixed search parity",
+        )
+        require(report["workloadEvictions"] > 0, "cache pressure not exercised")
+        require(report["workloadOversize"] >= 0, "invalid oversize evidence")
+        pollution = report["pollutionEvidence"]
+        require(
+            pollution["distinctKeys"] == 80
+            and pollution["evictions"] >= 17
+            and pollution["targetReloads"] == 1,
+            "cache pollution test incomplete",
+        )
+        require(
+            report["rightsEvidence"]
+            == {"scoped404": 2, "globalEmpty": 2, "visibleReleases": 0},
+            "restricted release check failed",
+        )
     require(report["poolSize"] == pool, "wrong pool")
     require(report["coldLimit"] == cold_limit, "wrong admission limit")
     if capacity:
@@ -286,6 +328,15 @@ def verify(
             singleFlightEnabled=single_flight,
             singleFlightCounts=report["singleFlightCounts"],
         )
+    if diverse:
+        result.update(
+            mixedSegments=report["mixedSegments"],
+            mixedSearchParity=report["mixedSearchParity"],
+            workloadEvictions=report["workloadEvictions"],
+            workloadOversize=report["workloadOversize"],
+            pollutionEvidence=report["pollutionEvidence"],
+            rightsEvidence=report["rightsEvidence"],
+        )
     return result
 
 
@@ -305,6 +356,7 @@ def main():
     parser.add_argument("--extended-stats", action="store_true")
     parser.add_argument("--page-window", choices=["true", "false"])
     parser.add_argument("--single-flight", choices=["true", "false"])
+    parser.add_argument("--diverse", action="store_true")
     args = parser.parse_args()
     output = args.root / "resource-verdict.json"
     try:
@@ -335,6 +387,7 @@ def main():
             args.extended_stats,
             None if args.page_window is None else args.page_window == "true",
             None if args.single_flight is None else args.single_flight == "true",
+            args.diverse,
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {
