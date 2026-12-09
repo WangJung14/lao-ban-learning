@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09",
+  "branch": "feature/task09-r5-mvp-harness",
+  "handoverBaselineSha": "3c82befcdc4560d3fec32b8569b83f8837c35190",
+  "runtimeParentSha": "6fe66c0ec04123bcaac7150333556d2370b56348",
+  "benchmarkSourceSha": "d23391839ed0618ef42db33aac54b65cdcacec60",
+  "resourceVerdictSha": "43354ed5261d50e4fc177149889213efe303617c",
+  "overallVerdict": "HOLD",
+  "independentQaSignoff": null,
+  "mergeAuthorization": "HOLD",
+  "productionRelease": "DISABLED",
+  "entries": [
+    {
+      "gate": "R5.01-MIGRATION",
+      "status": "PARTIAL_LOCAL_PASS_QA_HOLD",
+      "expected": "Isolated PG 17 fresh + upgrade V1-V30, 32 Flyway rows validated, zero table hash drift, healthy startup, independent QA on exact final HEAD",
+      "actual": "Local isolated laoban_r5 PG 17.12: 32 Flyway migrations validated (00:00.102s, no-op), 10/10 content table hashes unchanged from V20 through V30 (SHA256 9e70ba12...), startup healthy in 11.136s; D:\\LaoBan-R5-QA at 6fe66c0",
+      "sha": "6fe66c0ec04123bcaac7150333556d2370b56348",
+      "artifact": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\{before-migration.txt,after-migration.txt,r501-backend-startup.log}; pre-v30-20261208-094141\\{original-v20-fingerprint.txt,restored-v20-fingerprint.txt}",
+      "gap": "Independent QA verification on exact final integrated HEAD, disposable PG/media restore duration record, and Windows junction negative test not yet executed",
+      "owner": "Backend + DevOps + Independent QA",
+      "nextAction": "Execute single local operator session restore/junction check and obtain independent QA sign-off on reconciled final HEAD"
+    },
+    {
+      "gate": "R5.02-CORPUS-INTEGRITY",
+      "status": "TECHNICAL_PASS_RIGHTS_BLOCKED",
+      "expected": "504 unique words, 300 unique Han, 828 links, 504 default audio, 300 strokes, physical media byte integrity, full API verification, plus verified redistribution rights and linguistic review",
+      "actual": "DB coverage 504/300/828, 504 default audio (461 native, 43 TTS), 300 strokes, 0 reading/position/Hanzi-Pinyin NFC errors; physical media 794/794 PASS (5,659,223 B incl. 3 demo objects); API verify-coverage 8,667 req PASS (fullAcceptance=true, failures=0, draftVersion 1513 unchanged); ALL 504 audio + 300 stroke rights_status=PENDING; hanzii-hsk1 license is placeholder; raw source has 21 VI non-NFC, 14 attached Erhua, collision candidates",
+      "sha": "6fe66c0ec04123bcaac7150333556d2370b56348",
+      "artifact": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\{r502-db-coverage.txt,r502-media-integrity.csv,r502-semantic-integrity.txt,r502-api-20261209-112816\\verify-coverage.json,r503-rights-inventory.txt}; pre-v30-20261208-094141\\media-verification.json",
+      "gap": "Zero redistribution rights cleared (504 audio + 300 strokes PENDING; placeholder source license; missing license metadata for 18 Lingua Libre + 5 Wikimedia Commons; unverified CC BY-SA version for 438 Audio CMN); independent linguistic review of 21 VI non-NFC, 14 Erhua, 407 syllable inventory, and collisions absent",
+      "owner": "Data Owner + Content/Linguistic Reviewer + Legal/PO",
+      "nextAction": "Complete independent source/media rights audit and linguistic review before promoting any asset from PENDING to CLEARED"
+    },
+    {
+      "gate": "R5.03-RELEASE-ISOLATION-SEARCH",
+      "status": "BLOCKED",
+      "expected": "Seal/publish eligible HSK1 release, zero draft leak, exact real HSK1 PG-vs-ES search parity and fallback",
+      "actual": "Draft ace1789d-a392-41fe-92c2-390f039325a9 (v1513) validation strictly denied (valid=false, issueCount=3422, wordsWithDefaultAudio=0, charactersWithStroke=0 due to PENDING rights); public isolation v2 & unscoped 1623/1623 PASS (strict HTTP 404 on draft); PG/demo search consolidated 1021/1021 PASS (0 draft leaks); ES synthetic integration 3/3 PASS",
+      "sha": "6fe66c0ec04123bcaac7150333556d2370b56348",
+      "artifact": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\{r503-release-validation.json,r503-public-isolation-v2.json,r503-public-isolation-unscoped.json,r503-search-consolidated.json,r503-elasticsearch-integration.log}",
+      "gap": "Real HSK1 remains DRAFT; actual eligible release publication and real HSK1 PG-vs-ES search parity/fallback cannot execute until R5.02 rights and linguistic clearance complete",
+      "owner": "Data Owner + Backend + Independent QA",
+      "nextAction": "After R5.02 rights/linguistic clearance, validate and seal/publish eligible HSK1 on isolated environment and run full PG-vs-ES search parity suite"
+    },
+    {
+      "gate": "R5.04-OFFLINE-PACKAGE",
+      "status": "BLOCKED",
+      "expected": "Build and independently verify actual eligible real-HSK1 offline ZIP within 32 MiB local/test cap, authorized download, interrupted/corrupt download rejection",
+      "actual": "12/12 backend offline/security integration tests PASS; 4/4 Python ZIP verifier tests PASS; synthetic ZIP verified (3,182 B, SHA256 312bb5f8..., 1 word/1 char/2 links/7 entries); real HSK1 unique media inventory measured at 791 objects / 5,658,261 B / 5.396 MiB (16.86% of 32 MiB local cap)",
+      "sha": "6fe66c0ec04123bcaac7150333556d2370b56348",
+      "artifact": "D:\\LaoBan-Backups\\r5-acceptance-20261209-110216\\{r504-offline-integration.log,r504-zip-verification.json,r504-synthetic-package.zip,r504-real-media-size.txt}",
+      "gap": "Actual eligible real-HSK1 ZIP build, download authorization, corrupt/interrupted transfer rejection, and combined Catalog+Companion 32 MiB expanded budget measurement remain blocked on eligible HSK1 release",
+      "owner": "Backend + Independent QA",
+      "nextAction": "Build and independently verify actual eligible HSK1 offline ZIP after R5.03 publication clearance"
+    },
+    {
+      "gate": "R5.05-SYNTHETIC-MVP-PERFORMANCE",
+      "status": "SYNTHETIC_PASS_CONTROL_ONLY_REAL_HOLD",
+      "expected": "60/60 full paired cells (12 Healthy + 48 Fault/Recovery, 72,000 attempts), per-group attempt & success P95 within budgets, 0% healthy/protected 503, <=10% fault cold aggregate & per-segment 503, 0 timeouts/OOM, PG/ES <=80% 2 GiB cap",
+      "actual": "Run 48247783427 attempt 1 (d233918) + resource run 48248997812 (43354ed): 60/60 cells, 72,000 attempts, evidenceComplete=true; Control PASS 30/30 (Healthy 6/6, Fault/Recovery 24/24, Resource 30/30; PG 7.82%, ES 72.15%); Candidate PASS Healthy 6/6 & Resource 30/30 (PG 7.76%, ES 72.22%) but FAIL Fault; Control sole eligible synthetic MVP policy, Candidate OFF",
+      "sha": "d23391839ed0618ef42db33aac54b65cdcacec60",
+      "artifact": "CI run 48247783427 (healthy verdict 16258765228, fault verdict 16259375418); CI run 48248997812 / job 148114498263 (r505-resource-verdict); CI run 48257228352 / job 148141914605 (r505-consolidated-verdict 16261243380); docs/sprint/TASK_09_R505_07_CONSOLIDATED_VERDICT.md",
+      "gap": "Synthetic 504-word dataset only (not real HSK1); PG CPU, isolated JVM peak RSS, and PG post-load recovery memory peak uncaptured; benchmark caps are not production sizing; 50K scale remains HOLD; raw CI artifacts expire in 14 days",
+      "owner": "Backend + DevOps + Performance QA + PO",
+      "nextAction": "Archive raw CI artifacts with SHA-256 before 14-day expiry; keep Control default and Candidate OFF; capture missing PG CPU / isolated JVM RSS / PG recovery peak and run real HSK1 UAT in operator session"
+    },
+    {
+      "gate": "R5.06-FINAL-ACCEPTANCE-AND-HANDOVER",
+      "status": "HOLD",
+      "expected": "All R5.01-R5.05 real HSK1 gates closed, missing resource/recovery diagnostics resolved, exact-head combined CI green, independent QA and PO sign-off",
+      "actual": "Consolidated evidence report and machine-readable matrix delivered; real HSK1 publication/search/ZIP BLOCKED, diagnostic resource gaps open, independent QA sign-off absent, merge HOLD",
+      "sha": "3c82befcdc4560d3fec32b8569b83f8837c35190",
+      "artifact": "docs/sprint/TASK_09_R5_06_FINAL_ACCEPTANCE_REPORT.md; docs/sprint/TASK_09_R5_06_ACCEPTANCE_MATRIX.json",
+      "gap": "R5.02 rights/linguistic clearance, R5.03/R5.04 real HSK1 execution, R5.05 missing resource diagnostics, R4 50K debt disposition, independent QA sign-off, PO risk sign-off",
+      "owner": "Independent QA + Tech Lead + PO",
+      "nextAction": "Review consolidated S0 handover packet, resolve rights/linguistic blockers, execute single operator acceptance session, and perform independent QA before any merge or phase opening"
+    },
+    {
+      "gate": "R4-50K-SCALE",
+      "status": "HOLD",
+      "expected": "Repeated paired 50K mixed/outage all segments <=10% controlled 503 with unchanged thresholds",
+      "actual": "Fairness OFF/ON both fail <=10% per-segment rule (worst segment 22.92%-31.67%); screeningCandidate=null; verify_consolidated.py remains fail-closed",
+      "sha": "a8f3f3ef5995a4f49bed4a4dab7d3cc2255410b5",
+      "artifact": "docs/sprint/TASK_09_R4_CLOSURE_MVP_SCOPE.md; CI runs 48211954837, 48210979833",
+      "gap": "Deferred scale blocker R4-D01; must be resolved before any 50K catalog or expanded traffic commitment",
+      "owner": "Backend + Performance QA + PO",
+      "nextAction": "Keep 50K HOLD independently per DEC-R4C-01; do not relax checker or add Redis/pool tuning without approved scale budget"
+    },
+    {
+      "gate": "D0-D1-G-INTEGRATION-LEARNING-ENTRY",
+      "status": "HOLD",
+      "expected": "Independent design/technical acceptance of D0/D1, G-INTEGRATION on exact reconciled HEAD, and per-feature entry gates (G-CORE, G-QUIZ, G-MEM, G-STROKE, G-MEDIA) before opening S1 Learning Runtime (09E.02+)",
+      "actual": "14/14 PO product decisions + CR09-01 phase scope approved; all 9 summary gates + 4 backlog feature gates remain HOLD; 12 QA09 findings open (5 RESEARCH_PASS, 7 PARTIAL, 0 independently closed); zero S1-S7 tasks eligible today",
+      "sha": "3c82befcdc4560d3fec32b8569b83f8837c35190",
+      "artifact": "docs/sprint/TASK_09_FINAL_DECISION_REGISTER.json; docs/sprint/TASK_09_S0_GATE_DOR_AND_OPERATOR_RUNBOOK.md; docs/sprint/TASK_09_S0_BLOCKER_AND_DOR_REGISTER.json",
+      "gap": "Canonical digest/item-ledger/writer-lock/duty policy sign-off, branch reconciliation authorization, real HSK1 UAT, independent design/QA sign-off, and explicit gate phase mapping approval to resolve entry-vs-release circular dependencies",
+      "owner": "Tech Lead + Security + Content Reviewer + Independent QA + PO",
+      "nextAction": "Review proposed gate phase mapping and 12 QA09 finding dispositions in S0-03 package; authorize branch reconciliation and sign off entry gates before starting 09E.02"
+    }
+  ]
+}
