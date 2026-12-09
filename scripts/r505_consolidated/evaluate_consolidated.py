@@ -4,8 +4,9 @@ Reconciles exact-head Healthy (12 cells), Fault/Recovery (48 cells), and Resourc
 (60 cells) verdicts from immutable CI artifacts without re-running benchmarks.
 Independently recomputes per-group counts, P95 latencies, controlled 503 rates,
 resource bounds, OOM checks, and policy eligibility from raw samples and cgroup
-files whenever raw artifacts are supplied, and never trusts upstream PASS flags
-when they contradict underlying metrics.
+files, requires complete raw verification (60/60 raw paired cells) before any
+gating PASS verdict, and never trusts upstream PASS flags when they contradict
+underlying metrics.
 """
 
 from __future__ import annotations
@@ -107,11 +108,57 @@ def compute_p95_ms(nanos_values: list[int]) -> float:
     return ordered[index] / 1_000_000
 
 
+def is_exact_int(value: Any) -> bool:
+    return type(value) is int
+
+
+def is_finite_number(value: Any) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+    )
+
+
+def safe_int(value: Any) -> int | None:
+    if type(value) is int:
+        return value
+    return None
+
+
+def safe_float(value: Any) -> float | None:
+    if is_finite_number(value):
+        return float(value)
+    return None
+
+
+def safe_cell_key(
+    row: Any, default_scenario: str | None = None
+) -> tuple[str, int, int, str] | None:
+    if not isinstance(row, dict):
+        return None
+    scenario = default_scenario if default_scenario is not None else row.get("scenario")
+    clients = safe_int(row.get("clients"))
+    round_no = safe_int(row.get("round"))
+    policy = row.get("policy")
+    if (
+        not isinstance(scenario, str)
+        or not scenario
+        or clients is None
+        or round_no is None
+        or not isinstance(policy, str)
+        or not policy
+    ):
+        return None
+    return (scenario, clients, round_no, policy)
+
+
 def cell_key(
     row: dict[str, Any], default_scenario: str | None = None
 ) -> tuple[str, int, int, str]:
-    scenario = default_scenario or row["scenario"]
-    return (scenario, int(row["clients"]), int(row["round"]), str(row["policy"]))
+    key = safe_cell_key(row, default_scenario)
+    require(key is not None, "malformed cell identity")
+    return key  # type: ignore[return-value]
 
 
 def expected_budget_ms(scenario: str, group: str) -> int:
@@ -161,6 +208,9 @@ def validate_and_recompute_perf_row(
     problems: list[str],
 ) -> bool:
     """Recompute every group and cell pass condition; detect forged PASS flags."""
+    if not isinstance(row, dict):
+        problems.append(f"{scenario}: malformed non-dict performance row")
+        return False
     label = f"{scenario}/{row.get('clients')}/{row.get('round')}/{row.get('policy')}"
     groups = row.get("groups")
     if not isinstance(groups, dict) or not set(ALL_GROUPS) <= set(groups):
@@ -168,7 +218,7 @@ def validate_and_recompute_perf_row(
         return False
 
     clients = row.get("clients")
-    if clients not in CLIENTS_LIST:
+    if not is_exact_int(clients) or clients not in CLIENTS_LIST:
         problems.append(f"{label}: invalid clients {clients}")
         return False
     waves = 240 if clients == 5 else 120
@@ -191,7 +241,7 @@ def validate_and_recompute_perf_row(
             all_groups_passed = False
             continue
         budget = expected_budget_ms(scenario, group)
-        if entry.get("budgetMs") != budget:
+        if not is_exact_int(entry.get("budgetMs")) or entry.get("budgetMs") != budget:
             problems.append(
                 f"{label}/{group}: budget {entry.get('budgetMs')} != {budget}"
             )
@@ -199,8 +249,8 @@ def validate_and_recompute_perf_row(
         attempts = entry.get("attempts")
         successes = entry.get("successes")
         if (
-            type(attempts) is not int
-            or type(successes) is not int
+            not is_exact_int(attempts)
+            or not is_exact_int(successes)
             or attempts <= 0
             or successes < 0
             or successes > attempts
@@ -215,12 +265,15 @@ def validate_and_recompute_perf_row(
             all_groups_passed = False
 
         controlled = entry.get("controlled503", 0)
-        if type(controlled) is not int or controlled < 0:
+        if not is_exact_int(controlled) or controlled < 0:
             problems.append(f"{label}/{group}: invalid controlled503")
             all_groups_passed = False
             continue
         derived_unexpected = attempts - successes - controlled
-        if "unexpected" in entry and entry["unexpected"] != derived_unexpected:
+        if "unexpected" in entry and (
+            not is_exact_int(entry["unexpected"])
+            or entry["unexpected"] != derived_unexpected
+        ):
             problems.append(
                 f"{label}/{group}: unexpected {entry['unexpected']} != {derived_unexpected}"
             )
@@ -232,9 +285,8 @@ def validate_and_recompute_perf_row(
         if "controlled503Rate" in entry:
             rate = entry["controlled503Rate"]
             if (
-                not isinstance(rate, (int, float))
-                or not math.isfinite(rate)
-                or abs(rate - controlled / attempts) > 1e-9
+                not is_finite_number(rate)
+                or abs(float(rate) - controlled / attempts) > 1e-9
             ):
                 problems.append(f"{label}/{group}: controlled503Rate mismatch")
                 all_groups_passed = False
@@ -247,18 +299,12 @@ def validate_and_recompute_perf_row(
 
         all_p95 = entry.get("attemptP95Ms")
         good_p95 = entry.get("successP95Ms")
-        if (
-            not isinstance(all_p95, (int, float))
-            or not math.isfinite(all_p95)
-            or all_p95 < 0
-        ):
+        if not is_finite_number(all_p95) or float(all_p95) < 0:
             problems.append(f"{label}/{group}: invalid attemptP95Ms")
             all_groups_passed = False
             continue
         if good_p95 is not None and (
-            not isinstance(good_p95, (int, float))
-            or not math.isfinite(good_p95)
-            or good_p95 < 0
+            not is_finite_number(good_p95) or float(good_p95) < 0
         ):
             problems.append(f"{label}/{group}: invalid successP95Ms")
             all_groups_passed = False
@@ -282,21 +328,34 @@ def validate_and_recompute_perf_row(
         if not recomputed:
             all_groups_passed = False
 
-    cold_entry = groups.get("cold", {})
-    cold_controlled = cold_entry.get("controlled503", 0)
-    cold_unexpected = cold_entry.get(
-        "unexpected",
-        cold_entry.get("attempts", 0)
-        - cold_entry.get("successes", 0)
-        - cold_controlled,
-    )
-    if (
-        cold_entry.get("attempts") != cold_seg_attempts
-        or cold_entry.get("successes") != cold_seg_successes
-        or cold_controlled != cold_seg_503
-        or cold_unexpected != cold_seg_unexpected
-    ):
-        problems.append(f"{label}: cold aggregate does not match sum of segments")
+    cold_entry = groups.get("cold")
+    if isinstance(cold_entry, dict):
+        cold_attempts = safe_int(cold_entry.get("attempts"))
+        cold_successes = safe_int(cold_entry.get("successes"))
+        cold_controlled = safe_int(cold_entry.get("controlled503", 0))
+        if cold_attempts is None or cold_successes is None or cold_controlled is None:
+            problems.append(f"{label}: malformed cold aggregate counts")
+            all_groups_passed = False
+        else:
+            raw_cold_unexpected = cold_entry.get("unexpected")
+            if raw_cold_unexpected is None:
+                cold_unexpected: int | None = (
+                    cold_attempts - cold_successes - cold_controlled
+                )
+            else:
+                cold_unexpected = safe_int(raw_cold_unexpected)
+            if (
+                cold_unexpected is None
+                or cold_attempts != cold_seg_attempts
+                or cold_successes != cold_seg_successes
+                or cold_controlled != cold_seg_503
+                or cold_unexpected != cold_seg_unexpected
+            ):
+                problems.append(
+                    f"{label}: cold aggregate does not match sum of segments"
+                )
+                all_groups_passed = False
+    else:
         all_groups_passed = False
 
     route_ok = row.get("routePassed") is True
@@ -305,13 +364,13 @@ def validate_and_recompute_perf_row(
         probe = row.get("recoveryProbeMs")
         recovery_ok = (
             row.get("recoveryPassed") is True
-            and isinstance(probe, (int, float))
-            and math.isfinite(probe)
-            and 0 <= probe <= RECOVERY_PROBE_GUARD_MS
+            and is_finite_number(probe)
+            and 0 <= float(probe) <= RECOVERY_PROBE_GUARD_MS
         )
     timeouts = row.get("connectionTimeouts")
-    timeouts_ok = isinstance(timeouts, (int, float)) and timeouts == 0
-    maven_ok = row.get("mavenExitCode") == 0
+    timeouts_ok = is_finite_number(timeouts) and float(timeouts) == 0.0
+    maven_exit = row.get("mavenExitCode")
+    maven_ok = is_exact_int(maven_exit) and maven_exit == 0
 
     recomputed_cell = (
         all_groups_passed and route_ok and recovery_ok and timeouts_ok and maven_ok
@@ -330,7 +389,13 @@ def validate_and_recompute_resource_row(
     problems: list[str],
 ) -> bool:
     """Recompute resource bounds, OOM flags, and cell pass; reject forged PASS."""
-    label = f"resource/{row.get('scenario')}/{row.get('clients')}/{row.get('round')}/{row.get('policy')}"
+    if not isinstance(row, dict):
+        problems.append("resource: malformed non-dict resource row")
+        return False
+    label = (
+        f"resource/{row.get('scenario')}/{row.get('clients')}/"
+        f"{row.get('round')}/{row.get('policy')}"
+    )
     service_ok: dict[str, bool] = {}
     for svc in ("pg", "es"):
         section = row.get(svc)
@@ -340,17 +405,26 @@ def validate_and_recompute_resource_row(
             continue
         limit_bytes = section.get("limitBytes")
         peak_bytes = section.get("peakBytes")
+        peak_percent = section.get("peakPercent")
         events = section.get("memoryEvents")
         if (
-            type(limit_bytes) is not int
-            or type(peak_bytes) is not int
+            not is_exact_int(limit_bytes)
+            or not is_exact_int(peak_bytes)
             or limit_bytes != MEMORY_LIMIT_BYTES
             or peak_bytes <= 0
             or not isinstance(events, dict)
             or not set(OOM_REQUIRED_KEYS) <= set(events)
-            or any(type(v) is not int or v < 0 for v in events.values())
+            or any(not is_exact_int(v) or v < 0 for v in events.values())
         ):
             problems.append(f"{label}: invalid {svc} memory metrics")
+            service_ok[svc] = False
+            continue
+        expected_peak_pct = 100.0 * peak_bytes / limit_bytes
+        if (
+            not is_finite_number(peak_percent)
+            or abs(float(peak_percent) - expected_peak_pct) > 1e-6
+        ):
+            problems.append(f"{label}: invalid or missing {svc} peakPercent")
             service_ok[svc] = False
             continue
         oom = any(events.get(key, 0) != 0 for key in OOM_CHECK_KEYS)
@@ -379,18 +453,34 @@ def validate_and_recompute_resource_row(
     heap_max = row.get("jvmMaxHeapBytes")
     heap_end = row.get("jvmHeapEndBytes")
     heap_ok = (
-        type(heap_max) is int
+        is_exact_int(heap_max)
         and heap_max == JVM_MAX_HEAP_BYTES
-        and type(heap_end) is int
+        and is_exact_int(heap_end)
         and 0 <= heap_end <= heap_max
     )
     if not heap_ok:
         problems.append(f"{label}: invalid JVM heap bounds")
 
+    app_cpu = row.get("appCpuMeasuredSeconds")
+    es_cpu = row.get("esCpuLifetimeSeconds")
+    maven_rss = row.get("timedMavenMaxRssKiB")
+    diag_ok = True
+    if not is_finite_number(app_cpu) or float(app_cpu) < 0:
+        problems.append(f"{label}: invalid or missing appCpuMeasuredSeconds")
+        diag_ok = False
+    if not is_finite_number(es_cpu) or float(es_cpu) < 0:
+        problems.append(f"{label}: invalid or missing esCpuLifetimeSeconds")
+        diag_ok = False
+    if not is_exact_int(maven_rss) or maven_rss <= 0:
+        problems.append(f"{label}: invalid or missing timedMavenMaxRssKiB")
+        diag_ok = False
+
     timeouts = row.get("connectionTimeouts")
-    timeouts_ok = isinstance(timeouts, (int, float)) and timeouts == 0
+    timeouts_ok = is_finite_number(timeouts) and float(timeouts) == 0.0
+    if not timeouts_ok:
+        problems.append(f"{label}: invalid or non-zero connectionTimeouts")
     exit_code = row.get("mavenExitCode")
-    exit_ok = type(exit_code) is int and exit_code == 0
+    exit_ok = is_exact_int(exit_code) and exit_code == 0
     oom_kill_flag = row.get("oomOrKilledProcessObserved")
     if type(oom_kill_flag) is not bool:
         problems.append(f"{label}: invalid oomOrKilledProcessObserved")
@@ -404,6 +494,7 @@ def validate_and_recompute_resource_row(
         service_ok.get("pg", False)
         and service_ok.get("es", False)
         and heap_ok
+        and diag_ok
         and timeouts_ok
         and exit_ok
         and oom_kill_ok
@@ -720,7 +811,13 @@ def verify_raw_paired_evidence(
                         )
                         schedules.append(schedule)
                         verified_cells += 1
-                    except (OSError, ValueError, KeyError, TypeError) as exc:
+                    except (
+                        OSError,
+                        ValueError,
+                        KeyError,
+                        TypeError,
+                        AttributeError,
+                    ) as exc:
                         problems.append(f"raw {label}: {exc}")
                 if len(schedules) == 2 and schedules[0] != schedules[1]:
                     problems.append(
@@ -731,6 +828,102 @@ def verify_raw_paired_evidence(
         problems,
         verified_cells,
     )
+
+
+def _extract_group_metrics(
+    entry: Any,
+    scenario: str,
+    group: str,
+) -> dict[str, Any] | None:
+    if not isinstance(entry, dict):
+        return None
+    attempts = safe_int(entry.get("attempts"))
+    successes = safe_int(entry.get("successes"))
+    controlled = safe_int(entry.get("controlled503", 0))
+    attempt_p95 = safe_float(entry.get("attemptP95Ms"))
+    raw_success_p95 = entry.get("successP95Ms")
+    success_p95 = None if raw_success_p95 is None else safe_float(raw_success_p95)
+    if (
+        attempts is None
+        or attempts <= 0
+        or successes is None
+        or successes < 0
+        or controlled is None
+        or controlled < 0
+        or attempt_p95 is None
+        or (raw_success_p95 is not None and success_p95 is None)
+    ):
+        return None
+    raw_unexpected = entry.get("unexpected")
+    if raw_unexpected is None:
+        unexpected: int | None = attempts - successes - controlled
+    else:
+        unexpected = safe_int(raw_unexpected)
+    if unexpected is None:
+        return None
+    budget_ms = safe_int(entry.get("budgetMs"))
+    return {
+        "attempts": attempts,
+        "successes": successes,
+        "controlled": controlled,
+        "unexpected": unexpected,
+        "attempt_p95": attempt_p95,
+        "success_p95": success_p95,
+        "budget_ms": (
+            budget_ms if budget_ms is not None else expected_budget_ms(scenario, group)
+        ),
+    }
+
+
+def _extract_service_peak(row: Any, svc: str) -> dict[str, Any] | None:
+    if not isinstance(row, dict):
+        return None
+    section = row.get(svc)
+    if not isinstance(section, dict):
+        return None
+    peak_bytes = safe_int(section.get("peakBytes"))
+    limit_bytes = safe_int(section.get("limitBytes"))
+    if peak_bytes is None or limit_bytes is None or limit_bytes <= 0:
+        return None
+    peak_percent = safe_float(section.get("peakPercent"))
+    display_percent = (
+        peak_percent if peak_percent is not None else 100.0 * peak_bytes / limit_bytes
+    )
+    events = section.get("memoryEvents")
+    events_valid = (
+        isinstance(events, dict)
+        and set(OOM_REQUIRED_KEYS) <= set(events)
+        and all(safe_int(v) is not None and v >= 0 for v in events.values())
+    )
+    no_oom = events_valid and not any(events.get(k, 0) != 0 for k in OOM_CHECK_KEYS)
+    docker_ok = True if svc == "pg" else (section.get("dockerOomKilled") is False)
+    return {
+        "peakBytes": peak_bytes,
+        "limitBytes": limit_bytes,
+        "peakPercent": round(display_percent, 4),
+        "scenario": row.get("scenario"),
+        "clients": row.get("clients"),
+        "round": row.get("round"),
+        "passed": (peak_bytes * 5 <= limit_bytes * 4 and no_oom and docker_ok),
+    }
+
+
+def _sum_observed_attempts(perf_rows: list[tuple[str, dict[str, Any]]]) -> int:
+    total = 0
+    for _, row in perf_rows:
+        if not isinstance(row, dict):
+            continue
+        groups = row.get("groups")
+        if not isinstance(groups, dict):
+            continue
+        for group in RAW_GROUPS:
+            entry = groups.get(group)
+            if not isinstance(entry, dict):
+                continue
+            attempts = safe_int(entry.get("attempts"))
+            if attempts is not None and attempts > 0:
+                total += attempts
+    return total
 
 
 def summarize_regime(
@@ -750,16 +943,27 @@ def summarize_regime(
         failed_cells = 0
 
         for scenario, row in subset:
+            if not isinstance(row, dict):
+                failed_cells += 1
+                continue
             groups_map = row.get("groups")
             if not isinstance(groups_map, dict) or group not in groups_map:
                 failed_cells += 1
                 continue
-            entry = groups_map[group]
-            attempts = int(entry["attempts"])
-            successes = int(entry["successes"])
-            controlled = int(entry.get("controlled503", 0))
-            unexpected = int(entry.get("unexpected", attempts - successes - controlled))
+            metrics = _extract_group_metrics(groups_map.get(group), scenario, group)
+            if metrics is None:
+                failed_cells += 1
+                continue
+
+            attempts = metrics["attempts"]
+            successes = metrics["successes"]
+            controlled = metrics["controlled"]
+            unexpected = metrics["unexpected"]
+            attempt_p95 = metrics["attempt_p95"]
+            success_p95 = metrics["success_p95"]
+            budget_ms = metrics["budget_ms"]
             rate_503 = controlled / attempts
+
             total_attempts += attempts
             total_successes += successes
             total_503 += controlled
@@ -770,34 +974,27 @@ def summarize_regime(
                 attempts,
                 controlled,
                 unexpected,
-                float(entry["attemptP95Ms"]),
-                (
-                    float(entry["successP95Ms"])
-                    if entry.get("successP95Ms") is not None
-                    else None
-                ),
+                attempt_p95,
+                success_p95,
             ):
                 failed_cells += 1
 
             provenance = {
                 "scenario": scenario,
-                "clients": row["clients"],
-                "round": row["round"],
+                "clients": row.get("clients"),
+                "round": row.get("round"),
             }
-            attempt_p95 = float(entry["attemptP95Ms"])
             if worst_attempt is None or attempt_p95 > worst_attempt["ms"]:
                 worst_attempt = {
                     "ms": round(attempt_p95, 3),
-                    "budgetMs": entry["budgetMs"],
+                    "budgetMs": budget_ms,
                     **provenance,
                 }
-            success_p95 = entry.get("successP95Ms")
             if success_p95 is not None:
-                val = float(success_p95)
-                if worst_success is None or val > worst_success["ms"]:
+                if worst_success is None or success_p95 > worst_success["ms"]:
                     worst_success = {
-                        "ms": round(val, 3),
-                        "budgetMs": entry["budgetMs"],
+                        "ms": round(success_p95, 3),
+                        "budgetMs": budget_ms,
                         **provenance,
                     }
             if worst_503 is None or rate_503 > worst_503["rate"]:
@@ -830,59 +1027,136 @@ def collect_failing_cells(
 ) -> list[dict[str, Any]]:
     failures: list[dict[str, Any]] = []
     for scenario, row in perf_rows:
-        key = (scenario, int(row["clients"]), int(row["round"]), str(row["policy"]))
-        perf_ok = recomputed_perf_pass.get(key, False)
-        res_ok = recomputed_res_pass.get(key, False)
+        if not isinstance(row, dict):
+            failures.append(
+                {
+                    "scenario": scenario,
+                    "clients": None,
+                    "round": None,
+                    "policy": None,
+                    "performancePassed": False,
+                    "resourcePassed": False,
+                    "routePassed": None,
+                    "recoveryPassed": None,
+                    "connectionTimeouts": None,
+                    "mavenExitCode": None,
+                    "failedGroups": [],
+                }
+            )
+            continue
+        key = safe_cell_key(row, scenario)
+        perf_ok = recomputed_perf_pass.get(key, False) if key is not None else False
+        res_ok = recomputed_res_pass.get(key, False) if key is not None else False
         if perf_ok and res_ok:
             continue
         failed_groups: list[dict[str, Any]] = []
-        groups = row.get("groups", {})
-        for group in ALL_GROUPS:
-            if group not in groups:
-                continue
-            entry = groups[group]
-            attempts = int(entry["attempts"])
-            controlled = int(entry.get("controlled503", 0))
-            unexpected = int(
-                entry.get("unexpected", attempts - int(entry["successes"]) - controlled)
-            )
-            group_ok = recompute_group_passed(
-                scenario,
-                group,
-                attempts,
-                controlled,
-                unexpected,
-                float(entry["attemptP95Ms"]),
-                (
-                    float(entry["successP95Ms"])
-                    if entry.get("successP95Ms") is not None
-                    else None
-                ),
-            )
-            if not group_ok:
-                failed_groups.append(
-                    {
-                        "group": group,
-                        "attempts": attempts,
-                        "successes": int(entry["successes"]),
-                        "controlled503": controlled,
-                        "controlled503Percent": round(controlled * 100.0 / attempts, 4),
-                        "unexpected": unexpected,
-                        "attemptP95Ms": round(float(entry["attemptP95Ms"]), 3),
-                        "successP95Ms": (
-                            round(float(entry["successP95Ms"]), 3)
-                            if entry.get("successP95Ms") is not None
-                            else None
-                        ),
-                        "budgetMs": entry["budgetMs"],
-                    }
+        groups = row.get("groups")
+        if isinstance(groups, dict):
+            for group in ALL_GROUPS:
+                if group not in groups:
+                    failed_groups.append(
+                        {
+                            "group": group,
+                            "attempts": None,
+                            "successes": None,
+                            "controlled503": None,
+                            "controlled503Percent": None,
+                            "unexpected": None,
+                            "attemptP95Ms": None,
+                            "successP95Ms": None,
+                            "budgetMs": expected_budget_ms(scenario, group),
+                        }
+                    )
+                    continue
+                metrics = _extract_group_metrics(groups.get(group), scenario, group)
+                if metrics is None:
+                    entry = groups.get(group)
+                    raw_budget = (
+                        safe_int(entry.get("budgetMs"))
+                        if isinstance(entry, dict)
+                        else None
+                    )
+                    failed_groups.append(
+                        {
+                            "group": group,
+                            "attempts": (
+                                safe_int(entry.get("attempts"))
+                                if isinstance(entry, dict)
+                                else None
+                            ),
+                            "successes": (
+                                safe_int(entry.get("successes"))
+                                if isinstance(entry, dict)
+                                else None
+                            ),
+                            "controlled503": (
+                                safe_int(entry.get("controlled503"))
+                                if isinstance(entry, dict)
+                                else None
+                            ),
+                            "controlled503Percent": None,
+                            "unexpected": (
+                                safe_int(entry.get("unexpected"))
+                                if isinstance(entry, dict)
+                                else None
+                            ),
+                            "attemptP95Ms": (
+                                round(p95, 3)
+                                if isinstance(entry, dict)
+                                and (p95 := safe_float(entry.get("attemptP95Ms")))
+                                is not None
+                                else None
+                            ),
+                            "successP95Ms": (
+                                round(sp95, 3)
+                                if isinstance(entry, dict)
+                                and (sp95 := safe_float(entry.get("successP95Ms")))
+                                is not None
+                                else None
+                            ),
+                            "budgetMs": (
+                                raw_budget
+                                if raw_budget is not None
+                                else expected_budget_ms(scenario, group)
+                            ),
+                        }
+                    )
+                    continue
+                group_ok = recompute_group_passed(
+                    scenario,
+                    group,
+                    metrics["attempts"],
+                    metrics["controlled"],
+                    metrics["unexpected"],
+                    metrics["attempt_p95"],
+                    metrics["success_p95"],
                 )
+                if not group_ok:
+                    failed_groups.append(
+                        {
+                            "group": group,
+                            "attempts": metrics["attempts"],
+                            "successes": metrics["successes"],
+                            "controlled503": metrics["controlled"],
+                            "controlled503Percent": round(
+                                metrics["controlled"] * 100.0 / metrics["attempts"], 4
+                            ),
+                            "unexpected": metrics["unexpected"],
+                            "attemptP95Ms": round(metrics["attempt_p95"], 3),
+                            "successP95Ms": (
+                                round(metrics["success_p95"], 3)
+                                if metrics["success_p95"] is not None
+                                else None
+                            ),
+                            "budgetMs": metrics["budget_ms"],
+                        }
+                    )
         failures.append(
             {
                 "scenario": scenario,
-                "clients": row["clients"],
-                "round": row["round"],
-                "policy": row["policy"],
+                "clients": row.get("clients"),
+                "round": row.get("round"),
+                "policy": row.get("policy"),
                 "performancePassed": perf_ok,
                 "resourcePassed": res_ok,
                 "routePassed": row.get("routePassed"),
@@ -902,90 +1176,79 @@ def summarize_policy(
     recomputed_perf_pass: dict[tuple[str, int, int, str], bool],
     recomputed_res_pass: dict[tuple[str, int, int, str], bool],
 ) -> dict[str, Any]:
-    p_perf = [(sc, row) for sc, row in perf_rows if row["policy"] == policy]
-    p_res = [row for row in res_rows if row["policy"] == policy]
+    p_perf = [
+        (sc, row)
+        for sc, row in perf_rows
+        if isinstance(row, dict) and row.get("policy") == policy
+    ]
+    p_res = [
+        row for row in res_rows if isinstance(row, dict) and row.get("policy") == policy
+    ]
 
     healthy_rows = [(sc, row) for sc, row in p_perf if sc == "healthy"]
     fault_rows = [(sc, row) for sc, row in p_perf if sc in FAULT_SCENARIOS]
     recovery_rows = [(sc, row) for sc, row in p_perf if sc == "recovery"]
 
     probes = [
-        float(row["recoveryProbeMs"])
+        probe
         for sc, row in p_perf
-        if sc != "healthy" and row.get("recoveryProbeMs") is not None
+        if sc != "healthy"
+        and (probe := safe_float(row.get("recoveryProbeMs"))) is not None
     ]
-    worst_pg = max(
-        (
-            {
-                "peakBytes": row["pg"]["peakBytes"],
-                "limitBytes": row["pg"]["limitBytes"],
-                "peakPercent": round(float(row["pg"]["peakPercent"]), 4),
-                "scenario": row["scenario"],
-                "clients": row["clients"],
-                "round": row["round"],
-                "passed": (
-                    row["pg"]["peakBytes"] * 5 <= row["pg"]["limitBytes"] * 4
-                    and not any(
-                        row["pg"]["memoryEvents"].get(k, 0) != 0 for k in OOM_CHECK_KEYS
-                    )
-                ),
-            }
-            for row in p_res
-        ),
-        key=lambda item: item["peakBytes"],
-        default=None,
-    )
-    worst_es = max(
-        (
-            {
-                "peakBytes": row["es"]["peakBytes"],
-                "limitBytes": row["es"]["limitBytes"],
-                "peakPercent": round(float(row["es"]["peakPercent"]), 4),
-                "scenario": row["scenario"],
-                "clients": row["clients"],
-                "round": row["round"],
-                "passed": (
-                    row["es"]["peakBytes"] * 5 <= row["es"]["limitBytes"] * 4
-                    and not any(
-                        row["es"]["memoryEvents"].get(k, 0) != 0 for k in OOM_CHECK_KEYS
-                    )
-                    and row["es"].get("dockerOomKilled") is False
-                ),
-            }
-            for row in p_res
-        ),
-        key=lambda item: item["peakBytes"],
-        default=None,
-    )
+    pg_peaks = [
+        peak for row in p_res if (peak := _extract_service_peak(row, "pg")) is not None
+    ]
+    es_peaks = [
+        peak for row in p_res if (peak := _extract_service_peak(row, "es")) is not None
+    ]
+    worst_pg = max(pg_peaks, key=lambda item: item["peakBytes"], default=None)
+    worst_es = max(es_peaks, key=lambda item: item["peakBytes"], default=None)
+
+    app_cpus = [
+        val
+        for row in p_res
+        if (val := safe_float(row.get("appCpuMeasuredSeconds"))) is not None
+    ]
+    es_cpus = [
+        val
+        for row in p_res
+        if (val := safe_float(row.get("esCpuLifetimeSeconds"))) is not None
+    ]
+    jvm_heaps = [
+        val
+        for row in p_res
+        if (val := safe_int(row.get("jvmHeapEndBytes"))) is not None
+    ]
+    maven_rss_values = [
+        val
+        for row in p_res
+        if (val := safe_int(row.get("timedMavenMaxRssKiB"))) is not None
+    ]
+    timeout_values = [
+        int(val)
+        for _, row in p_perf
+        if (val := safe_float(row.get("connectionTimeouts"))) is not None
+    ]
+
     diagnostics = {
-        "maxAppCpuMeasuredSeconds": (
-            round(max(float(row["appCpuMeasuredSeconds"]) for row in p_res), 3)
-            if p_res
-            else None
-        ),
-        "maxEsCpuLifetimeSeconds": (
-            round(max(float(row["esCpuLifetimeSeconds"]) for row in p_res), 3)
-            if p_res
-            else None
-        ),
-        "maxJvmHeapEndBytes": (
-            max(int(row["jvmHeapEndBytes"]) for row in p_res) if p_res else None
-        ),
-        "maxTimedMavenMaxRssKiB": (
-            max(int(row["timedMavenMaxRssKiB"]) for row in p_res) if p_res else None
-        ),
-        "totalConnectionTimeouts": sum(
-            int(row["connectionTimeouts"]) for _, row in p_perf
-        ),
+        "maxAppCpuMeasuredSeconds": round(max(app_cpus), 3) if app_cpus else None,
+        "maxEsCpuLifetimeSeconds": round(max(es_cpus), 3) if es_cpus else None,
+        "maxJvmHeapEndBytes": max(jvm_heaps) if jvm_heaps else None,
+        "maxTimedMavenMaxRssKiB": (max(maven_rss_values) if maven_rss_values else None),
+        "totalConnectionTimeouts": sum(timeout_values),
         "oomOrKilledCells": sum(
             1
             for row in p_res
-            if row.get("oomOrKilledProcessObserved")
+            if row.get("oomOrKilledProcessObserved") is True
             or row.get("mavenExitCode") in (137, 9)
         ),
-        "routeFailedCells": sum(1 for _, row in p_perf if not row.get("routePassed")),
+        "routeFailedCells": sum(
+            1 for _, row in p_perf if row.get("routePassed") is not True
+        ),
         "recoveryFailedCells": sum(
-            1 for sc, row in p_perf if sc != "healthy" and not row.get("recoveryPassed")
+            1
+            for sc, row in p_perf
+            if sc != "healthy" and row.get("recoveryPassed") is not True
         ),
         "maxRecoveryProbeMs": round(max(probes), 3) if probes else None,
         "minRecoveryProbeMs": round(min(probes), 3) if probes else None,
@@ -996,23 +1259,29 @@ def summarize_policy(
         "healthyPassedCells": sum(
             1
             for sc, r in healthy_rows
-            if recomputed_perf_pass.get(cell_key(r, sc), False)
+            if (key := safe_cell_key(r, sc)) is not None
+            and recomputed_perf_pass.get(key, False)
         ),
         "healthyTotalCells": len(healthy_rows),
         "faultPassedCells": sum(
             1
             for sc, r in fault_rows
-            if recomputed_perf_pass.get(cell_key(r, sc), False)
+            if (key := safe_cell_key(r, sc)) is not None
+            and recomputed_perf_pass.get(key, False)
         ),
         "faultTotalCells": len(fault_rows),
         "recoveryPassedCells": sum(
             1
             for sc, r in recovery_rows
-            if recomputed_perf_pass.get(cell_key(r, sc), False)
+            if (key := safe_cell_key(r, sc)) is not None
+            and recomputed_perf_pass.get(key, False)
         ),
         "recoveryTotalCells": len(recovery_rows),
         "resourcePassedCells": sum(
-            1 for r in p_res if recomputed_res_pass.get(cell_key(r), False)
+            1
+            for r in p_res
+            if (key := safe_cell_key(r)) is not None
+            and recomputed_res_pass.get(key, False)
         ),
         "resourceTotalCells": len(p_res),
         "regimes": {
@@ -1047,6 +1316,31 @@ def evaluate_consolidated(
     require(bool(SHA_PATTERN.fullmatch(source_sha)), "invalid source SHA")
     problems: list[str] = []
 
+    if not isinstance(healthy_verdict, dict):
+        problems.append("healthy verdict payload is not an object")
+        healthy_verdict = {}
+    if not isinstance(fault_verdict, dict):
+        problems.append("fault verdict payload is not an object")
+        fault_verdict = {}
+    if not isinstance(resource_verdict, dict):
+        problems.append("resource verdict payload is not an object")
+        resource_verdict = {}
+
+    raw_healthy_rows = healthy_verdict.get("rows")
+    healthy_rows_list = raw_healthy_rows if isinstance(raw_healthy_rows, list) else []
+    if not isinstance(raw_healthy_rows, list):
+        problems.append("healthy verdict rows is not a list")
+
+    raw_fault_rows = fault_verdict.get("rows")
+    fault_rows_list = raw_fault_rows if isinstance(raw_fault_rows, list) else []
+    if not isinstance(raw_fault_rows, list):
+        problems.append("fault verdict rows is not a list")
+
+    raw_res_rows = resource_verdict.get("rows")
+    res_rows = list(raw_res_rows) if isinstance(raw_res_rows, list) else []
+    if not isinstance(raw_res_rows, list):
+        problems.append("resource verdict rows is not a list")
+
     if healthy_verdict.get("sha") != source_sha:
         problems.append("healthy verdict SHA mismatch")
     if healthy_verdict.get("evidenceComplete") is not True:
@@ -1054,7 +1348,7 @@ def evaluate_consolidated(
     if (
         healthy_verdict.get("expectedCells") != EXPECTED_HEALTHY_CELLS
         or healthy_verdict.get("observedCells") != EXPECTED_HEALTHY_CELLS
-        or len(healthy_verdict.get("rows", [])) != EXPECTED_HEALTHY_CELLS
+        or len(healthy_rows_list) != EXPECTED_HEALTHY_CELLS
     ):
         problems.append("healthy verdict cell count != 12")
     if healthy_verdict.get("problems"):
@@ -1069,7 +1363,7 @@ def evaluate_consolidated(
     if (
         fault_verdict.get("expectedCells") != EXPECTED_FAULT_CELLS
         or fault_verdict.get("observedCells") != EXPECTED_FAULT_CELLS
-        or len(fault_verdict.get("rows", [])) != EXPECTED_FAULT_CELLS
+        or len(fault_rows_list) != EXPECTED_FAULT_CELLS
     ):
         problems.append("fault verdict cell count != 48")
     if fault_verdict.get("problems"):
@@ -1086,7 +1380,7 @@ def evaluate_consolidated(
     if (
         resource_verdict.get("expectedCells") != EXPECTED_TOTAL_CELLS
         or resource_verdict.get("observedCells") != EXPECTED_TOTAL_CELLS
-        or len(resource_verdict.get("rows", [])) != EXPECTED_TOTAL_CELLS
+        or len(res_rows) != EXPECTED_TOTAL_CELLS
     ):
         problems.append("resource verdict cell count != 60")
     if resource_verdict.get("problems") or resource_verdict.get(
@@ -1098,8 +1392,11 @@ def evaluate_consolidated(
     perf_index: dict[tuple[str, int, int, str], dict[str, Any]] = {}
     recomputed_perf_pass: dict[tuple[str, int, int, str], bool] = {}
 
-    for row in healthy_verdict.get("rows", []):
-        key = cell_key(row, "healthy")
+    for row in healthy_rows_list:
+        key = safe_cell_key(row, "healthy")
+        if key is None:
+            problems.append("malformed healthy row identity")
+            continue
         if key in perf_index:
             problems.append(f"duplicate healthy row {key}")
         perf_index[key] = row
@@ -1108,9 +1405,12 @@ def evaluate_consolidated(
             row, "healthy", problems
         )
 
-    for row in fault_verdict.get("rows", []):
-        scenario = str(row["scenario"])
-        key = cell_key(row)
+    for row in fault_rows_list:
+        key = safe_cell_key(row)
+        if key is None:
+            problems.append("malformed fault row identity")
+            continue
+        scenario = key[0]
         if key in perf_index:
             problems.append(f"duplicate fault row {key}")
         perf_index[key] = row
@@ -1119,7 +1419,6 @@ def evaluate_consolidated(
             row, scenario, problems
         )
 
-    res_rows = list(resource_verdict.get("rows", []))
     res_index: dict[tuple[str, int, int, str], dict[str, Any]] = {}
     recomputed_res_pass: dict[tuple[str, int, int, str], bool] = {}
     releases: set[str] = set()
@@ -1127,7 +1426,10 @@ def evaluate_consolidated(
     containers: set[str] = set()
 
     for row in res_rows:
-        key = cell_key(row)
+        key = safe_cell_key(row)
+        if key is None:
+            problems.append("malformed resource row identity")
+            continue
         if key in res_index:
             problems.append(f"duplicate resource row {key}")
         res_index[key] = row
@@ -1169,24 +1471,36 @@ def evaluate_consolidated(
             f"missing={len(expected_keys - set(res_index))}"
         )
     for key in sorted(expected_keys & set(perf_index) & set(res_index)):
-        if perf_index[key]["releaseId"] != res_index[key]["releaseId"]:
+        if perf_index[key].get("releaseId") != res_index[key].get("releaseId"):
             problems.append(
                 f"{key}: releaseId mismatch between performance and resource"
             )
 
     raw_verified = False
     raw_cells_verified = 0
-    if raw_root is not None:
+    if raw_root is None:
+        problems.append(
+            "raw evidence missing (--raw-root omitted): "
+            "summary-only evaluation is non-gating and cannot PASS"
+        )
+    elif not raw_root.is_dir():
+        problems.append(f"raw evidence root not found or not a directory: {raw_root}")
+    else:
         raw_ok, raw_problems, raw_cells_verified = verify_raw_paired_evidence(
             raw_root, source_sha, perf_index, res_index
         )
         raw_verified = raw_ok
         problems.extend(raw_problems)
+        if raw_cells_verified != EXPECTED_TOTAL_CELLS:
+            problems.append(
+                "raw evidence incomplete: verified "
+                f"{raw_cells_verified}/{EXPECTED_TOTAL_CELLS} raw cells"
+            )
 
     # Independently recompute top-level policy verdicts and detect forged flags.
     recomputed_healthy_policies = {
         policy: (
-            len(healthy_verdict.get("rows", [])) == EXPECTED_HEALTHY_CELLS
+            len(healthy_rows_list) == EXPECTED_HEALTHY_CELLS
             and all(
                 recomputed_perf_pass.get(("healthy", c, r, policy), False)
                 for c in CLIENTS_LIST
@@ -1198,7 +1512,7 @@ def evaluate_consolidated(
     recomputed_fault_policies = {
         policy: (
             recomputed_healthy_policies[policy]
-            and len(fault_verdict.get("rows", [])) == EXPECTED_FAULT_CELLS
+            and len(fault_rows_list) == EXPECTED_FAULT_CELLS
             and all(
                 recomputed_perf_pass.get((sc, c, r, policy), False)
                 for sc in ("missing", "transport", "slow", "recovery")
@@ -1291,6 +1605,8 @@ def evaluate_consolidated(
     evidence_complete = (
         len(perf_rows) == EXPECTED_TOTAL_CELLS
         and len(res_rows) == EXPECTED_TOTAL_CELLS
+        and raw_verified
+        and raw_cells_verified == EXPECTED_TOTAL_CELLS
         and not problems
     )
 
@@ -1345,13 +1661,7 @@ def evaluate_consolidated(
         "expectedCells": EXPECTED_TOTAL_CELLS,
         "observedCells": len(perf_rows),
         "expectedAttempts": EXPECTED_TOTAL_ATTEMPTS,
-        "observedAttempts": sum(
-            int(row["groups"][g]["attempts"])
-            for _, row in perf_rows
-            if isinstance(row.get("groups"), dict)
-            for g in RAW_GROUPS
-            if g in row["groups"]
-        ),
+        "observedAttempts": _sum_observed_attempts(perf_rows),
         "rawPairedSchedulesVerified": raw_verified,
         "rawSamplesAndResourcesRecomputed": raw_verified,
         "rawCellsVerified": raw_cells_verified,
@@ -1501,7 +1811,7 @@ def main() -> None:
     parser.add_argument("--sha", required=True)
     parser.add_argument("--source-run-id", type=int, required=True)
     parser.add_argument("--resource-run-id", type=int, required=True)
-    parser.add_argument("--raw-root", type=Path, default=None)
+    parser.add_argument("--raw-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--markdown-output", type=Path, default=None)
     args = parser.parse_args()

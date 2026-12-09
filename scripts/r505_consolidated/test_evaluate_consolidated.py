@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -384,15 +386,177 @@ class ConsolidatedVerdictMutationTest(unittest.TestCase):
             self.assertIn("`slow` / 10 clients / round 2", md)
 
     def test_both_eligible_prefers_simpler_control(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            healthy, fault, resource = build_verdicts(
+                candidate_fail_cell=None, raw_root=root
+            )
+            verdict = evaluate_consolidated(
+                healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID, root
+            )
+            self.assertEqual(verdict["consolidatedVerdict"], "PASS")
+            self.assertTrue(verdict["evidenceComplete"])
+            self.assertTrue(verdict["rawSamplesAndResourcesRecomputed"])
+            self.assertEqual(verdict["rawCellsVerified"], 60)
+            self.assertEqual(
+                verdict["eligiblePolicies"], {"control": True, "candidate": True}
+            )
+            self.assertEqual(verdict["recommendedSyntheticMvpPolicy"], "control")
+            md = render_markdown(verdict)
+            self.assertIn("`PASS`", md)
+
+    def test_omitted_raw_root_is_non_gating_and_returns_hold(self) -> None:
+        # Complete, consistent summary verdicts without raw evidence must never PASS.
         healthy, fault, resource = build_verdicts(candidate_fail_cell=None)
         verdict = evaluate_consolidated(
-            healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+            healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID, raw_root=None
         )
-        self.assertEqual(verdict["consolidatedVerdict"], "PASS")
+        self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+        self.assertFalse(verdict["evidenceComplete"])
+        self.assertFalse(verdict["rawPairedSchedulesVerified"])
+        self.assertFalse(verdict["rawSamplesAndResourcesRecomputed"])
+        self.assertEqual(verdict["rawCellsVerified"], 0)
+        self.assertIsNone(verdict["recommendedSyntheticMvpPolicy"])
         self.assertEqual(
-            verdict["eligiblePolicies"], {"control": True, "candidate": True}
+            verdict["eligiblePolicies"], {"control": False, "candidate": False}
         )
-        self.assertEqual(verdict["recommendedSyntheticMvpPolicy"], "control")
+        self.assertTrue(any("raw evidence missing" in p for p in verdict["problems"]))
+        md = render_markdown(verdict)
+        self.assertIn("`HOLD`", md)
+
+        # CLI must reject omitted --raw-root with non-zero exit code.
+        script = Path(__file__).resolve().parent / "evaluate_consolidated.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            healthy_p = tmp_dir / "healthy.json"
+            fault_p = tmp_dir / "fault.json"
+            resource_p = tmp_dir / "resource.json"
+            out_p = tmp_dir / "out.json"
+            healthy_p.write_text(json.dumps(healthy), encoding="utf-8")
+            fault_p.write_text(json.dumps(fault), encoding="utf-8")
+            resource_p.write_text(json.dumps(resource), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--healthy",
+                    str(healthy_p),
+                    "--fault",
+                    str(fault_p),
+                    "--resource",
+                    str(resource_p),
+                    "--sha",
+                    SHA,
+                    "--source-run-id",
+                    str(SOURCE_RUN_ID),
+                    "--resource-run-id",
+                    str(RESOURCE_RUN_ID),
+                    "--output",
+                    str(out_p),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("--raw-root", proc.stderr)
+            self.assertFalse(out_p.exists())
+
+            # Nonexistent --raw-root directory must fail closed with HOLD + exit 1.
+            missing_dir = tmp_dir / "does-not-exist"
+            proc2 = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--healthy",
+                    str(healthy_p),
+                    "--fault",
+                    str(fault_p),
+                    "--resource",
+                    str(resource_p),
+                    "--sha",
+                    SHA,
+                    "--source-run-id",
+                    str(SOURCE_RUN_ID),
+                    "--resource-run-id",
+                    str(RESOURCE_RUN_ID),
+                    "--raw-root",
+                    str(missing_dir),
+                    "--output",
+                    str(out_p),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc2.returncode, 1)
+            payload = json.loads(out_p.read_text(encoding="utf-8"))
+            self.assertEqual(payload["consolidatedVerdict"], "HOLD")
+            self.assertFalse(payload["evidenceComplete"])
+            self.assertEqual(payload["rawCellsVerified"], 0)
+
+    def test_partial_raw_evidence_fails_closed_hold(self) -> None:
+        script = Path(__file__).resolve().parent / "evaluate_consolidated.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            raw_root = tmp_dir / "raw"
+            healthy, fault, resource = build_verdicts(raw_root=raw_root)
+            # Remove one raw cell (59/60 present).
+            (
+                raw_root / "r505-healthy-full-5-round-1" / "control" / "cell.json"
+            ).unlink()
+            verdict = evaluate_consolidated(
+                healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID, raw_root
+            )
+            self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+            self.assertFalse(verdict["evidenceComplete"])
+            self.assertFalse(verdict["rawSamplesAndResourcesRecomputed"])
+            self.assertEqual(verdict["rawCellsVerified"], 59)
+            self.assertIsNone(verdict["recommendedSyntheticMvpPolicy"])
+            self.assertTrue(any("59/60" in p for p in verdict["problems"]))
+            md = render_markdown(verdict)
+            self.assertIn("`HOLD`", md)
+
+            # Verify CLI exits non-zero with structured HOLD report.
+            healthy_p = tmp_dir / "healthy.json"
+            fault_p = tmp_dir / "fault.json"
+            resource_p = tmp_dir / "resource.json"
+            out_p = tmp_dir / "out.json"
+            md_p = tmp_dir / "out.md"
+            healthy_p.write_text(json.dumps(healthy), encoding="utf-8")
+            fault_p.write_text(json.dumps(fault), encoding="utf-8")
+            resource_p.write_text(json.dumps(resource), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--healthy",
+                    str(healthy_p),
+                    "--fault",
+                    str(fault_p),
+                    "--resource",
+                    str(resource_p),
+                    "--sha",
+                    SHA,
+                    "--source-run-id",
+                    str(SOURCE_RUN_ID),
+                    "--resource-run-id",
+                    str(RESOURCE_RUN_ID),
+                    "--raw-root",
+                    str(raw_root),
+                    "--output",
+                    str(out_p),
+                    "--markdown-output",
+                    str(md_p),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertTrue(out_p.is_file())
+            self.assertTrue(md_p.is_file())
 
     def test_mutation_forged_group_p95_attempt_and_success_detected(self) -> None:
         healthy, fault, resource = build_verdicts()
@@ -647,6 +811,161 @@ class ConsolidatedVerdictMutationTest(unittest.TestCase):
             self.assertTrue(
                 any("raw resource files disagree" in p for p in verdict["problems"])
             )
+
+    def test_mutation_null_and_non_dict_group_returns_structured_hold(self) -> None:
+        mutations = [
+            ("warm", None),
+            ("cold", "not-a-dict"),
+            ("detail", ["bad"]),
+            ("sequential", 123),
+        ]
+        for group_name, bad_value in mutations:
+            with self.subTest(group=group_name, value=bad_value):
+                healthy, fault, resource = build_verdicts()
+                healthy["rows"][0]["groups"][group_name] = bad_value
+                verdict = evaluate_consolidated(
+                    healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+                )
+                self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                self.assertFalse(verdict["evidenceComplete"])
+                self.assertTrue(
+                    any("invalid group entry" in p for p in verdict["problems"])
+                )
+                md = render_markdown(verdict)
+                self.assertIn("`HOLD`", md)
+
+        # Entire groups field set to None must also produce structured HOLD.
+        healthy2, fault2, resource2 = build_verdicts()
+        fault2["rows"][0]["groups"] = None
+        verdict2 = evaluate_consolidated(
+            healthy2, fault2, resource2, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+        )
+        self.assertEqual(verdict2["consolidatedVerdict"], "HOLD")
+        self.assertFalse(verdict2["evidenceComplete"])
+        self.assertIn("`HOLD`", render_markdown(verdict2))
+
+    def test_mutation_missing_required_group_fields_returns_structured_hold(
+        self,
+    ) -> None:
+        for field in ("attempts", "successes", "attemptP95Ms", "budgetMs", "passed"):
+            with self.subTest(missing_field=field):
+                healthy, fault, resource = build_verdicts()
+                del healthy["rows"][0]["groups"]["warm"][field]
+                verdict = evaluate_consolidated(
+                    healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+                )
+                self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                self.assertFalse(verdict["evidenceComplete"])
+                md = render_markdown(verdict)
+                self.assertIn("`HOLD`", md)
+
+        # Zero attempts must never raise ZeroDivisionError.
+        healthy_z, fault_z, resource_z = build_verdicts()
+        healthy_z["rows"][0]["groups"]["detail"]["attempts"] = 0
+        healthy_z["rows"][0]["groups"]["detail"]["successes"] = 0
+        verdict_z = evaluate_consolidated(
+            healthy_z, fault_z, resource_z, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+        )
+        self.assertEqual(verdict_z["consolidatedVerdict"], "HOLD")
+        self.assertIn("`HOLD`", render_markdown(verdict_z))
+
+    def test_mutation_missing_or_malformed_pg_es_section_returns_structured_hold(
+        self,
+    ) -> None:
+        cases = [
+            ("delete_pg", lambda r: r.pop("pg")),
+            ("null_es", lambda r: r.__setitem__("es", None)),
+            ("str_pg", lambda r: r.__setitem__("pg", "corrupt")),
+            ("list_es", lambda r: r.__setitem__("es", [])),
+            ("null_events", lambda r: r["pg"].__setitem__("memoryEvents", None)),
+        ]
+        for name, mutate in cases:
+            with self.subTest(case=name):
+                healthy, fault, resource = build_verdicts()
+                mutate(resource["rows"][0])
+                verdict = evaluate_consolidated(
+                    healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+                )
+                self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                self.assertFalse(verdict["evidenceComplete"])
+                md = render_markdown(verdict)
+                self.assertIn("`HOLD`", md)
+
+    def test_mutation_missing_resource_display_fields_returns_structured_hold(
+        self,
+    ) -> None:
+        mutations = [
+            ("pg_peakPercent", lambda h, f, r: r["rows"][0]["pg"].pop("peakPercent")),
+            ("es_peakPercent", lambda h, f, r: r["rows"][0]["es"].pop("peakPercent")),
+            ("pg_peakBytes", lambda h, f, r: r["rows"][0]["pg"].pop("peakBytes")),
+            ("appCpu", lambda h, f, r: r["rows"][0].pop("appCpuMeasuredSeconds")),
+            ("esCpu", lambda h, f, r: r["rows"][0].pop("esCpuLifetimeSeconds")),
+            ("jvmHeapEnd", lambda h, f, r: r["rows"][0].pop("jvmHeapEndBytes")),
+            ("mavenRss", lambda h, f, r: r["rows"][0].pop("timedMavenMaxRssKiB")),
+            ("timeouts", lambda h, f, r: h["rows"][0].pop("connectionTimeouts")),
+        ]
+        for name, mutate in mutations:
+            with self.subTest(case=name):
+                healthy, fault, resource = build_verdicts()
+                mutate(healthy, fault, resource)
+                verdict = evaluate_consolidated(
+                    healthy, fault, resource, SHA, SOURCE_RUN_ID, RESOURCE_RUN_ID
+                )
+                self.assertEqual(verdict["consolidatedVerdict"], "HOLD")
+                self.assertFalse(verdict["evidenceComplete"])
+                md = render_markdown(verdict)
+                self.assertIn("`HOLD`", md)
+
+        # CLI end-to-end with malformed nested data + real raw_root must exit 1 cleanly.
+        script = Path(__file__).resolve().parent / "evaluate_consolidated.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            raw_root = tmp_dir / "raw"
+            healthy, fault, resource = build_verdicts(raw_root=raw_root)
+            healthy["rows"][0]["groups"]["warm"] = None
+            del resource["rows"][0]["pg"]["peakPercent"]
+            del resource["rows"][1]["es"]
+            healthy_p = tmp_dir / "healthy.json"
+            fault_p = tmp_dir / "fault.json"
+            resource_p = tmp_dir / "resource.json"
+            out_p = tmp_dir / "out.json"
+            md_p = tmp_dir / "out.md"
+            healthy_p.write_text(json.dumps(healthy), encoding="utf-8")
+            fault_p.write_text(json.dumps(fault), encoding="utf-8")
+            resource_p.write_text(json.dumps(resource), encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--healthy",
+                    str(healthy_p),
+                    "--fault",
+                    str(fault_p),
+                    "--resource",
+                    str(resource_p),
+                    "--sha",
+                    SHA,
+                    "--source-run-id",
+                    str(SOURCE_RUN_ID),
+                    "--resource-run-id",
+                    str(RESOURCE_RUN_ID),
+                    "--raw-root",
+                    str(raw_root),
+                    "--output",
+                    str(out_p),
+                    "--markdown-output",
+                    str(md_p),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("Traceback", proc.stderr)
+            payload = json.loads(out_p.read_text(encoding="utf-8"))
+            self.assertEqual(payload["consolidatedVerdict"], "HOLD")
+            self.assertFalse(payload["evidenceComplete"])
+            self.assertIn("`HOLD`", md_p.read_text(encoding="utf-8"))
 
     def test_both_policies_failing_holds_recommendation(self) -> None:
         healthy, fault, resource = build_verdicts(candidate_fail_cell=("slow", 10, 2))
