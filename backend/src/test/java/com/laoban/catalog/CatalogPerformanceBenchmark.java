@@ -106,6 +106,7 @@ class CatalogPerformanceBenchmark {
         registry.add("search.sql.page-window-enabled", () -> Boolean.getBoolean("r4.pageWindow"));
         registry.add(
                 "search.sql.single-flight-enabled", () -> Boolean.getBoolean("r4.singleFlight"));
+        registry.add("search.sql.adaptive-cache", () -> Boolean.getBoolean("r4.adaptiveCache"));
         registry.add("r4.sql-count.enabled", () -> Boolean.getBoolean("r4.mixed"));
         registry.add(
                 "spring.datasource.hikari.maximum-pool-size",
@@ -602,6 +603,15 @@ class CatalogPerformanceBenchmark {
             assertThat(pageWindow).isFalse();
         }
         boolean diverse = Boolean.getBoolean("r4.diverse");
+        boolean adaptiveExperiment = Boolean.getBoolean("r4.adaptiveExperiment");
+        boolean adaptive = Boolean.getBoolean("r4.adaptiveCache");
+        if (adaptiveExperiment) {
+            assertThat(diverse && pageWindow && singleFlight).isTrue();
+            report.put("adaptiveExperiment", true);
+            report.put("adaptiveCache", adaptive);
+        } else {
+            assertThat(adaptive).isFalse();
+        }
         if (diverse) {
             assertThat(windowExperiment && sustained).isTrue();
             report.put("mixedSearchExperiment", true);
@@ -729,6 +739,7 @@ class CatalogPerformanceBenchmark {
             double windowLoadsBefore = windowCount("load");
             var flightBefore = flightCounts();
             double evictionsBefore = pageCacheCount("evicted");
+            double emptyEvictionsBefore = pageCacheCount("empty_evicted");
             double oversizeBefore = pageCacheCount("oversize");
             long cpuBefore = processCpu();
             var points = new ArrayList<PoolPoint>();
@@ -900,6 +911,10 @@ class CatalogPerformanceBenchmark {
                 report.put("mixedSegments", mixedSegments(samples));
                 report.put("workloadEvictions", pageCacheCount("evicted") - evictionsBefore);
                 report.put("workloadOversize", pageCacheCount("oversize") - oversizeBefore);
+                if (adaptiveExperiment) {
+                    report.put(
+                            "emptyEvictions", pageCacheCount("empty_evicted") - emptyEvictionsBefore);
+                }
             }
             assertThat(samples).hasSize(waves * 20);
             var sqlGroups = new LinkedHashMap<String, Object>();
@@ -986,7 +1001,7 @@ class CatalogPerformanceBenchmark {
             if (windowExperiment) {
                 report.put("windowBoundaryCases", verifyWindowBoundaries(client, global));
             }
-            if (diverse) report.put("pollutionEvidence", verifyPollution(client));
+            if (diverse) report.put("pollutionEvidence", verifyPollution(client, adaptive));
             if (fault.equals("missing")) {
                 worker.poll();
             } else {
@@ -1079,11 +1094,15 @@ class CatalogPerformanceBenchmark {
             result.put(
                     segment,
                     Map.of(
-                            "attempted", rows.size(),
-                            "ok", rows.stream().filter(x -> x.status() == 200).count(),
-                            "busy", rows.stream().filter(x -> x.status() == 503).count(),
+                            "attempted",
+                            rows.size(),
+                            "ok",
+                            rows.stream().filter(x -> x.status() == 200).count(),
+                            "busy",
+                            rows.stream().filter(x -> x.status() == 503).count(),
                             "p95AllMs",
-                            percentile(rows.stream().map(MixedSample::nanos).sorted().toList(), .95)));
+                            percentile(
+                                    rows.stream().map(MixedSample::nanos).sorted().toList(), .95)));
         }
         return result;
     }
@@ -1094,12 +1113,14 @@ class CatalogPerformanceBenchmark {
                 .count();
     }
 
-    private Map<String, Object> verifyPollution(HttpClient client) throws Exception {
+    private Map<String, Object> verifyPollution(HttpClient client, boolean adaptive)
+            throws Exception {
         String target = searchPath("needleunique", 0);
         var initial = sendMeasured(client, target).response();
         assertThat(initial.statusCode()).isEqualTo(200);
         assertThat(json.readTree(initial.body()).path("totalElements").asLong()).isEqualTo(1);
         double evictions = pageCacheCount("evicted");
+        double emptyEvictions = pageCacheCount("empty_evicted");
         for (int i = 0; i < 80; i++) {
             var response = sendMeasured(client, searchPath("pollution-r4-" + i, 0)).response();
             assertThat(response.statusCode()).isEqualTo(200);
@@ -1112,8 +1133,33 @@ class CatalogPerformanceBenchmark {
         assertThat(replay.statusCode()).isEqualTo(200);
         assertThat(json.readTree(replay.body())).isEqualTo(json.readTree(initial.body()));
         long reload = rankingCalls() - calls;
-        assertThat(reload).isEqualTo(1);
-        return Map.of("distinctKeys", 80, "evictions", delta, "targetReloads", reload);
+        assertThat(reload).isEqualTo(adaptive ? 0 : 1);
+        var evidence = new LinkedHashMap<String, Object>();
+        evidence.put("distinctKeys", 80);
+        evidence.put("evictions", delta);
+        evidence.put("targetReloads", reload);
+        if (adaptive) {
+            assertThat(pageCacheCount("empty_evicted") - emptyEvictions).isEqualTo(delta);
+            evidence.put("emptyEvictions", delta);
+            // Positive entries must still be evictable. These five-digit terms each match one word.
+            for (int i = 0; i < 80; i++) {
+                var response =
+                        sendMeasured(client, searchPath("common sample " + (40000 + i), 0))
+                                .response();
+                assertThat(response.statusCode()).isEqualTo(200);
+                assertThat(json.readTree(response.body()).path("totalElements").asLong())
+                        .isEqualTo(1);
+            }
+            long positiveCalls = rankingCalls();
+            var after = sendMeasured(client, target).response();
+            assertThat(after.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(after.body())).isEqualTo(json.readTree(initial.body()));
+            long positiveReload = rankingCalls() - positiveCalls;
+            assertThat(positiveReload).isEqualTo(1);
+            evidence.put("positiveKeys", 80);
+            evidence.put("positiveTargetReloads", positiveReload);
+        }
+        return evidence;
     }
 
     private Map<String, Object> verifyRestrictedRelease(HttpClient client, String global)
@@ -1138,9 +1184,7 @@ VALUES (?,?,?,'RESTRICTED','synthetic benchmark only','test revoke',?)
                 release,
                 digest,
                 actor);
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT count(*) FROM visible_catalog_levels", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM visible_catalog_levels", Long.class))
                 .isZero();
         // All readers start after the committed distribution decision.
         try (var executor = Executors.newFixedThreadPool(4)) {
