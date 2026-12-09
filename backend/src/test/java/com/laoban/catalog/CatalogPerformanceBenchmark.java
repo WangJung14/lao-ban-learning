@@ -1621,6 +1621,10 @@ ORDER BY total_exec_time DESC LIMIT 10
             double cacheBefore = sqlCacheCount("hit");
             long cpuBefore = processCpu();
             long started = System.nanoTime();
+            long previousEsSuccess = routeBefore;
+            long previousRemoteFailure = remoteBefore;
+            var anomalousWaves = new ArrayList<Map<String, Object>>();
+            report.put("anomalousWaves", anomalousWaves);
             try (var executor = Executors.newFixedThreadPool(clients)) {
                 for (int wave = 0; wave < schedule.size(); wave++) {
                     long due = started + TimeUnit.SECONDS.toNanos(wave);
@@ -1656,6 +1660,22 @@ ORDER BY total_exec_time DESC LIMIT 10
                         go.countDown();
                     }
                     for (var task : tasks) samples.add(task.get(20, TimeUnit.SECONDS));
+                    if (!fault) {
+                        long currentEsSuccess = route("es_success");
+                        long currentRemoteFailure = route("remote_or_integrity_failure");
+                        if (currentEsSuccess - previousEsSuccess != clients - 1
+                                || currentRemoteFailure != previousRemoteFailure) {
+                            var anomaly =
+                                    Map.<String, Object>of(
+                                            "wave", wave,
+                                            "esSuccesses", currentEsSuccess - previousEsSuccess,
+                                            "remoteFailures",
+                                                    currentRemoteFailure - previousRemoteFailure);
+                            anomalousWaves.add(anomaly);
+                        }
+                        previousEsSuccess = currentEsSuccess;
+                        previousRemoteFailure = currentRemoteFailure;
+                    }
                 }
                 long remaining = started + TimeUnit.SECONDS.toNanos(waves) - System.nanoTime();
                 if (remaining > 0) TimeUnit.NANOSECONDS.sleep(remaining);
@@ -1737,7 +1757,6 @@ ORDER BY total_exec_time DESC LIMIT 10
                                             "verified", routeVerified)));
             assertThat(samples).hasSize(waves * clients);
             assertThat(sqlProbe.pendingCount()).isZero();
-            assertThat(routeVerified).isTrue();
             if (scenario.equals("missing")) {
                 assertMvpPending();
                 worker.poll();
@@ -1761,6 +1780,7 @@ ORDER BY total_exec_time DESC LIMIT 10
             report.put(
                     "cellLatencyAvailabilityPassed",
                     !smoke
+                            && routeVerified
                             && elapsed >= 120
                             && grouped.values().stream()
                                     .allMatch(m -> Boolean.TRUE.equals(m.get("passed")))
@@ -1782,6 +1802,9 @@ ORDER BY total_exec_time DESC LIMIT 10
                                             "requiredAvailabilityPassed", requiredAvailable,
                                             "cellLatencyAvailabilityPassed",
                                                     report.get("cellLatencyAvailabilityPassed"))));
+            System.out.println("R505_GROUPS " + json.writeValueAsString(grouped));
+            System.out.println("R505_ANOMALIES " + json.writeValueAsString(anomalousWaves));
+            assertThat(routeVerified).isTrue();
         } finally {
             json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
             setFault("healthy");
