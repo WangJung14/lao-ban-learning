@@ -5,6 +5,7 @@ import com.laoban.learning.application.port.out.D1EditorialRepository;
 import com.laoban.learning.domain.AuthoringDraft;
 import com.laoban.learning.domain.D1Authoring;
 import com.laoban.learning.domain.D1Editorial.Review;
+import com.laoban.learning.domain.D1Editorial;
 import com.laoban.learning.infrastructure.json.D1CanonicalJson;
 import com.laoban.learning.infrastructure.json.D1PublicationDigests;
 
@@ -233,6 +234,42 @@ VALUES (?,?,?,?,CAST(? AS jsonb),?,?,?,?,?,?)
                 r.decision(),
                 r.reviewDigest(),
                 evidenceRef);
+    }
+
+    private D1Editorial.RightsDecision mapRights(ResultSet r,int i)throws SQLException {
+        return new D1Editorial.RightsDecision(r.getObject("id",UUID.class),r.getObject("draft_id",UUID.class),
+                r.getLong("draft_version"),r.getObject("learning_release_id",UUID.class),
+                new D1Editorial.DraftPins(r.getString("content_digest"),r.getString("context_digest"),r.getString("review_set_digest")),
+                r.getString("status"),r.getBoolean("offline_allowed"),r.getObject("actor_id",UUID.class),
+                r.getObject("previous_id",UUID.class),r.getBoolean("actor_current"));
+    }
+
+    private static final String RIGHTS_SELECT="""
+        SELECT r.*,EXISTS(SELECT 1 FROM identity_users u JOIN learning_candidate_duties d ON d.actor_id=u.id
+            WHERE u.id=r.actor_id AND u.role='ADMIN' AND u.status='ACTIVE' AND d.duty='RIGHTS') AS actor_current
+        FROM learning_d1_draft_rights r
+        """;
+
+    @Override
+    public Optional<D1Editorial.RightsDecision> latestRights(UUID draft){
+        tx();return jdbc.query(RIGHTS_SELECT+" WHERE draft_id=? ORDER BY sequence DESC LIMIT 1",this::mapRights,draft)
+                .stream().findFirst();
+    }
+
+    @Override
+    public Optional<D1Editorial.RightsDecision> rights(UUID draft,UUID id){
+        tx();return jdbc.query(RIGHTS_SELECT+" WHERE draft_id=? AND id=?",this::mapRights,draft,id)
+                .stream().findFirst();
+    }
+
+    @Override
+    public void insertRights(D1Editorial.RightsDecision d,String evidenceRef){
+        tx();jdbc.update("""
+            INSERT INTO learning_d1_draft_rights(id,draft_id,draft_version,learning_release_id,content_digest,
+                context_digest,review_set_digest,status,offline_allowed,actor_id,evidence_ref,previous_id)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            """,d.id(),d.draftId(),d.version(),d.learningReleaseId(),d.pins().contentDigest(),d.pins().contextDigest(),
+                d.pins().reviewSetDigest(),d.status(),d.offlineAllowed(),d.actorId(),evidenceRef,d.previousId());
     }
 
     @Override

@@ -1327,6 +1327,69 @@
         ],
         "description": "Semantic invariant: exactly one server-derived subject per item and one per nested bundle; no duplicate or foreign subject; digest computed over exact persisted body excluding its own review."
       },
+      "DraftRightsV2": {
+        "type": "object",
+        "properties": {
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "expectedDecisionId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "offlineAllowed": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CLEARED",
+              "RESTRICTED"
+            ]
+          },
+          "evidenceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "contentDigest",
+          "expectedDecisionId",
+          "offlineAllowed",
+          "status",
+          "evidenceRef",
+          "requestId",
+          "expectedDraftVersion"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "RESTRICTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "offlineAllowed": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      },
       "DraftSummary": {
         "type": "object",
         "properties": {
@@ -1815,6 +1878,55 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 9007199254740991
+      },
+      "RightsReceipt": {
+        "type": "object",
+        "properties": {
+          "decisionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CLEARED",
+              "RESTRICTED"
+            ]
+          },
+          "offlineAllowed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "decisionId",
+          "contentDigest",
+          "status",
+          "offlineAllowed"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "RESTRICTED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "offlineAllowed": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
       },
       "SchedulerConfig": {
         "type": "object",

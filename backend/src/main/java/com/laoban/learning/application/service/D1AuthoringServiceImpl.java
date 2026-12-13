@@ -333,6 +333,54 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     }
 
     @Override
+    public D1Editorial.RightsReceipt rights(Actor actor,UUID draftId,byte[] raw){
+        authorize(actor);
+        require(evidence.lockDuty(actor.userId(),CandidateEvidence.Duty.RIGHTS),"FORBIDDEN","Rights duty required");
+        var draft=lock(actor,draftId);
+        var request=editorialCodec.rights(raw);
+        require(!evidence.hasEdited(actor.userId(),draftId)&&!editorial.hasAuthored(draftId,actor.userId()),
+                "FORBIDDEN","Authors cannot decide their own draft rights");
+        var prior=evidence.receipt(actor.userId(),draftId,request.requestId());
+        if(prior.isPresent()){
+            require(prior.get().operation().equals("D1_RIGHTS")&&prior.get().payloadPin().equals(request.requestDigest()),
+                    "IDEMPOTENCY_CONFLICT","Changed rights request");
+            return D1Editorial.RightsReceipt.from(editorial.rights(draftId,prior.get().resultId()).orElseThrow(
+                    ()->new LearningValidationException("INVALID_CONTENT","Rights receipt missing")));
+        }
+        require(!draft.closed()&&draft.version()==request.version(),"STALE_DRAFT_VERSION","Draft version changed");
+        String contextJson=editorial.contextJson(draft);
+        String context=editorialCodec.contextDigest(contextJson);
+        var latest=editorial.latestForDraft(draftId);
+        require(latest.size()<=40000,"PAYLOAD_TOO_LARGE","Review graph exceeds bound");
+        var reviews=new java.util.HashMap<String,D1Editorial.Review>();
+        for(var review:latest)reviews.put(review.subjectKey(),review);
+        var graph=new java.util.ArrayList<D1Editorial.ItemReviews>();
+        var approvingIds=new java.util.HashSet<UUID>();
+        for(var item:editorial.allItems(draftId)){
+            var current=views(draft,context,item,reviews);
+            graph.add(new D1Editorial.ItemReviews(item,current));
+            for(var v:current)if("APPROVED".equals(v.state()))approvingIds.add(v.reviewId());
+        }
+        require(latest.stream().noneMatch(r->approvingIds.contains(r.id())&&r.reviewerId().equals(actor.userId())),
+                "FORBIDDEN","Editorial and rights decision actors must be distinct");
+        var pins=editorialCodec.reviewedPins(draft,contextJson,graph);
+        require(pins.fullyReviewed()&&pins.contentDigest().equals(request.contentDigest()),"REVIEW_STALE",
+                "Exact fully reviewed content digest required");
+        var previous=editorial.latestRights(draftId);
+        require(java.util.Objects.equals(previous.map(D1Editorial.RightsDecision::id).orElse(null),
+                request.expectedDecisionId()),"RIGHTS_STALE","Current rights decision changed");
+        var decision=new D1Editorial.RightsDecision(UUID.randomUUID(),draftId,draft.version(),
+                draft.reservedReleaseId(),pins,request.status(),request.offlineAllowed(),actor.userId(),
+                request.expectedDecisionId(),true);
+        editorial.insertRights(decision,request.evidenceRef());
+        evidence.record(actor.userId(),draftId,request.requestId(),
+                new CandidateEvidence.Receipt("D1_RIGHTS",request.requestDigest(),decision.id()));
+        drafts.audit(actor.userId(),draftId,"LEARNING_D1_DRAFT_RIGHTS",draft.version(),draft.version(),
+                "Draft-scoped rights decision; no publication or media grant");
+        return D1Editorial.RightsReceipt.from(decision);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public String validate(Actor actor, UUID draftId, byte[] raw) {
         var request = editorialCodec.validate(raw);
@@ -383,7 +431,7 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                         graph.add(
                                 new D1Editorial.ItemReviews(
                                         item, views(draft, context, item, reviews)));
-                    String report = editorialCodec.diagnostic(draft, contextJson, graph, verified);
+                    String report = editorialCodec.diagnostic(draft, contextJson, graph, verified,editorial.latestRights(draftId).orElse(null));
                     UUID id = UUID.randomUUID();
                     editorial.diagnostic(id, draftId, draft.version(), actor.userId(), report);
                     evidence.record(
