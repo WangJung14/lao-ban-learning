@@ -186,6 +186,7 @@ public class LearningAuthoringDraftServiceImpl implements LearningAuthoringDraft
                 locked.dependency().equals(initial.dependency()),
                 "CATALOG_PIN_STALE",
                 "Draft dependency changed");
+        require(!repository.isD1Draft(id), "DRAFT_NOT_FOUND", "Legacy authoring draft not found");
         return locked;
     }
 

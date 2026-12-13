@@ -17,6 +17,8 @@ import java.util.UUID;
 public interface LearningAuthoringDraftRepository {
     boolean lockActiveAdmin(Actor actor);
 
+    boolean isD1Draft(UUID draftId);
+
     boolean lockCatalog(CatalogPin dependency);
 
     Optional<Snapshot> find(UUID draftId, boolean lock);

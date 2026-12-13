@@ -284,6 +284,7 @@ public class LearningCandidateEvidenceServiceImpl implements LearningCandidateEv
                 locked.dependency().equals(initial.dependency()),
                 "CATALOG_PIN_STALE",
                 "Dependency changed");
+        require(!drafts.isD1Draft(id), "DRAFT_NOT_FOUND", "Legacy candidate draft not found");
         return locked;
     }
 

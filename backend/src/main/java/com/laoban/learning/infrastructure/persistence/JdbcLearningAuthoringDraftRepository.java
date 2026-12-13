@@ -40,6 +40,14 @@ public class JdbcLearningAuthoringDraftRepository implements LearningAuthoringDr
     }
 
     @Override
+    public boolean isD1Draft(UUID draftId) {
+        inTransaction();
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM learning_d1_authoring_drafts WHERE draft_id=?)",
+                Boolean.class,draftId));
+    }
+
+    @Override
     public boolean lockActiveAdmin(Actor actor) {
         inTransaction();
         if (jdbc.query(
