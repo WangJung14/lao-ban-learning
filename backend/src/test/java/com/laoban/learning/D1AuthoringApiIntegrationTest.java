@@ -371,7 +371,7 @@ VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')
                 rightsToken);
         jdbc.update(
                 "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES"
-                    + " (?,'RIGHTS'),(?,'RIGHTS')",
+                        + " (?,'RIGHTS'),(?,'RIGHTS')",
                 rightsActor,
                 reviewer);
         String rightsBearer =
