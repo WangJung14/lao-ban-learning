@@ -374,6 +374,8 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
         if (latest.isEmpty()) return new D1Editorial.View(subject, "PENDING", null, null);
         var row = latest.get();
         if (!row.current(subject, draft.version(), context)
+                || !row.reviewDigest().equals(editorialCodec.reviewDigest(draft, context, subject,
+                        row.id(), row.reviewerId(), row.decision()))
                 || row.decision().equals("APPROVED") && !subject.approvalAllowed())
             return new D1Editorial.View(subject, "STALE", null, null);
         return new D1Editorial.View(subject, row.decision(), row.id(), row.reviewDigest());

@@ -171,8 +171,10 @@ final class D1Closure {
         Set<String> coverage = new HashSet<>();
         Set<String> audioTuples = new HashSet<>();
         Set<String> attestations = new HashSet<>();
-        for (JsonNode a : ctx.path("assets")) audioTuples.add(key(a));
-        for (JsonNode a : ctx.path("attestations")) attestations.add(key(a));
+        for (JsonNode a : ctx.path("assets"))
+            if (!audioTuples.add(key(a))) issues.add("MEDIA_TUPLE","catalog","Duplicate audio tuple");
+        for (JsonNode a : ctx.path("attestations"))
+            if (!attestations.add(key(a))) issues.add("ATTESTATION_PIN","catalog","Duplicate audio attestation");
         for (JsonNode t : c.path("templates")) {
             String p = ref(t);
             JsonNode rubric = rubrics.get(pin(t.path("rubric")));
