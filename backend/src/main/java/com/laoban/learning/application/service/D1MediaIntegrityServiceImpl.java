@@ -60,6 +60,10 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
             total++;
             add(issues, "CATALOG_RIGHTS_UNAVAILABLE", null);
         }
+        if (before.catalogRightsDigest() == null) {
+            total++;
+            add(issues, "CATALOG_OFFLINE_POLICY_UNAVAILABLE", null);
+        }
         if (before.missingWordAudio() > 0) {
             total++;
             add(issues, "DEFAULT_AUDIO_MISSING", null);
@@ -73,7 +77,7 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
             add(issues, "MEDIA_EMPTY", null);
         }
         for (var asset : before.assets()) {
-            if (!asset.allowed()) {
+            if (!asset.allowed() || asset.offlineDecisionId() == null) {
                 total++;
                 add(issues, "MEDIA_RIGHTS_UNAVAILABLE", asset.id());
             }

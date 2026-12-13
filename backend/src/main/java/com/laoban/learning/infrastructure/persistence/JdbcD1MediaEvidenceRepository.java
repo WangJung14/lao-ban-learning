@@ -3,6 +3,7 @@ package com.laoban.learning.infrastructure.persistence;
 import com.laoban.learning.application.port.out.D1MediaEvidenceRepository;
 import com.laoban.learning.domain.AuthoringDraft;
 import com.laoban.learning.domain.D1MediaEvidence;
+import com.laoban.offline.application.port.in.OfflineCatalogRightsReader;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -13,9 +14,11 @@ import java.util.UUID;
 @Repository
 public class JdbcD1MediaEvidenceRepository implements D1MediaEvidenceRepository {
     private final JdbcTemplate jdbc;
+    private final OfflineCatalogRightsReader rights;
 
-    public JdbcD1MediaEvidenceRepository(JdbcTemplate jdbc) {
+    public JdbcD1MediaEvidenceRepository(JdbcTemplate jdbc, OfflineCatalogRightsReader rights) {
         this.jdbc = jdbc;
+        this.rights = rights;
     }
 
     @Override
@@ -27,7 +30,7 @@ public class JdbcD1MediaEvidenceRepository implements D1MediaEvidenceRepository 
                 jdbc.query(
                         """
 SELECT id FROM media_assets WHERE id IN(SELECT asset_id FROM offline_release_media
-    WHERE release_id=? AND media_type IN ('AUDIO','STROKE_DATA'))
+    WHERE release_id=?)
 ORDER BY id LIMIT 8193 FOR UPDATE
 """,
                         (r, i) -> r.getObject("id", UUID.class),
@@ -39,10 +42,9 @@ ORDER BY id LIMIT 8193 FOR UPDATE
         var assets =
                 jdbc.query(
                         """
-SELECT DISTINCT p.asset_id,p.row_version,p.format,p.sha256,p.size_bytes,p.decision_id,p.allowed
+SELECT p.asset_id,p.row_version,p.format,p.sha256,p.size_bytes,p.decision_id,p.allowed
 FROM offline_release_asset_policy p
-JOIN media_assets a ON a.id=p.asset_id
-WHERE p.release_id=? AND a.media_type IN ('AUDIO','STROKE_DATA')
+WHERE p.release_id=?
 ORDER BY p.asset_id LIMIT 8193
 """,
                         (r, i) ->
@@ -89,11 +91,22 @@ SELECT count(*) FROM release_character_revisions c WHERE c.release_id=? AND NOT 
 """,
                         Long.class,
                         release);
+        // Reuse the exact V1 rights computation, including every pinned optional asset.
+        // The caller holds the catalog fence and all asset row locks during this read.
+        String catalogRightsDigest =
+                rights.currentDigest(
+                                release,
+                                draft.dependency().levelId(),
+                                draft.dependency().contentDigest(),
+                                text,
+                                assets.size())
+                        .orElse(null);
         return new D1MediaEvidence.Snapshot(
                 draft.id(),
                 draft.version(),
                 draft.dependency(),
                 text,
+                catalogRightsDigest,
                 missingAudio,
                 missingStroke,
                 assets);

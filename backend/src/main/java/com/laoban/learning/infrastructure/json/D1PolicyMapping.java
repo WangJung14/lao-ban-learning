@@ -28,14 +28,12 @@ final class D1PolicyMapping {
                     || !config.path("weights").isArray()
                     || decimal(config.path("requestRetention"))
                                     .compareTo(CardPolicyDomainRules.APPROVED_TARGET_RETENTION)
-                            != 0)
-                throw invalid();
+                            != 0) throw invalid();
             var weights = new ArrayList<BigDecimal>();
             for (JsonNode weight : config.path("weights")) weights.add(decimal(weight));
             String weightsDigest = D1CanonicalJson.digest(config.path("weights"));
             if (!weightsDigest.equals(policy.path("weightsDigest").asText())
-                    || !D1CanonicalJson.digest(config)
-                            .equals(policy.path("configDigest").asText()))
+                    || !D1CanonicalJson.digest(config).equals(policy.path("configDigest").asText()))
                 throw invalid();
             var doc =
                     new Fsrs6PolicyDocument(
@@ -56,7 +54,8 @@ final class D1PolicyMapping {
     }
 
     private static BigDecimal decimal(JsonNode value) {
-        if (!value.isTextual() || !value.asText().matches("(0|[1-9][0-9]*)(\\.[0-9]{1,8})?")
+        if (!value.isTextual()
+                || !value.asText().matches("(0|[1-9][0-9]*)(\\.[0-9]{1,8})?")
                 || value.asText().length() > 24) throw invalid();
         return new BigDecimal(value.asText());
     }

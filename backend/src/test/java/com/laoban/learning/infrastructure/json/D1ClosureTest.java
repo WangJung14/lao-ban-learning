@@ -138,8 +138,8 @@ class D1ClosureTest {
         assertThat(diagnostics(source).path("issues").toString()).contains("POLICY_CONFIG");
 
         config.putArray("learningSteps").add("1m");
-        ((com.fasterxml.jackson.databind.node.ArrayNode) config.path("weights")).set(
-                0, json.getNodeFactory().textNode("1001"));
+        ((com.fasterxml.jackson.databind.node.ArrayNode) config.path("weights"))
+                .set(0, json.getNodeFactory().textNode("1001"));
         repinPolicy(policy);
         assertThat(diagnostics(source).path("issues").toString()).contains("POLICY_CONFIG");
     }

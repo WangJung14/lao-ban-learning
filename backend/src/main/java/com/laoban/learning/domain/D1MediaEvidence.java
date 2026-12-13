@@ -20,6 +20,7 @@ public final class D1MediaEvidence {
             long draftVersion,
             AuthoringDraft.CatalogPin dependency,
             UUID textDecisionId,
+            String catalogRightsDigest,
             long missingWordAudio,
             long missingCharacterStroke,
             List<Asset> assets) {

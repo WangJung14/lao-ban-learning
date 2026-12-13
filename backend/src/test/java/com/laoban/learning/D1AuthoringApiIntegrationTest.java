@@ -236,6 +236,9 @@ class D1AuthoringApiIntegrationTest {
         var media = mediaIntegrity.check(actor, UUID.fromString(draft), 2);
         assertThat(media.mediaChecksPass()).isFalse();
         assertThat(media.distributionAuthorized()).isFalse();
+        assertThat(media.snapshot().catalogRightsDigest()).isNull();
+        assertThat(media.issues())
+                .anyMatch(issue -> issue.code().equals("CATALOG_OFFLINE_POLICY_UNAVAILABLE"));
         assertThat(media.issues()).anyMatch(issue -> issue.code().equals("DEFAULT_AUDIO_MISSING"));
 
         UUID reviewer = UUID.randomUUID(),
