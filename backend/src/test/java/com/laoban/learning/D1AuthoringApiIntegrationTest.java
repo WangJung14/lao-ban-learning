@@ -337,6 +337,60 @@ VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')
                 "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL')",
                 reviewer);
 
+        // Actual draft rights decisions for synthetic content, never a distribution grant.
+        validate.put("requestId",UUID.randomUUID().toString());
+        var reviewedResponse=mvc.perform(post(draftPath+"/validate").header("Authorization",bearer)
+                .contentType("application/json").content(validate.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(false))
+                .andReturn().getResponse();
+        var reviewedReport=json.readTree(reviewedResponse.getContentAsString());
+        assertThat(reviewedReport.path("reviewSetDigest").asText()).hasSize(64);
+        UUID rightsActor=UUID.randomUUID(), rightsSession=UUID.randomUUID(), rightsToken=UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO identity_users(id,email,username,full_name,password_hash,role,status,email_verified_at)
+                VALUES (?,'d1-rights@example.test','d1_rights','Synthetic rights reviewer','synthetic-hash',
+                    'ADMIN','ACTIVE',now())
+                """,rightsActor);
+        jdbc.update("""
+                INSERT INTO identity_sessions(id,user_id,access_token_id,created_at,access_expires_at,refresh_expires_at)
+                VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')
+                """,rightsSession,rightsActor,rightsToken);
+        jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'RIGHTS'),(?,'RIGHTS')",
+                rightsActor,reviewer);
+        String rightsBearer="Bearer "+tokens.issue(rightsActor,Role.ADMIN,rightsSession,rightsToken,now,now.plusSeconds(600));
+        ObjectNode rights=json.createObjectNode();
+        rights.put("requestId",UUID.randomUUID().toString()).put("expectedDraftVersion",2)
+                .put("contentDigest",reviewedReport.path("contentDigest").asText())
+                .putNull("expectedDecisionId").put("status","CLEARED").put("offlineAllowed",true)
+                .put("evidenceRef","Synthetic content rights fixture only");
+        String rightsPath=draftPath+"/rights";
+        mvc.perform(post(rightsPath).header("Authorization",reviewBearer)
+                .contentType("application/json").content(rights.toString())).andExpect(status().isForbidden());
+        var rightsResponse=mvc.perform(post(rightsPath).header("Authorization",rightsBearer)
+                .contentType("application/json").content(rights.toString()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("CLEARED"))
+                .andReturn().getResponse();
+        String decisionId=json.readTree(rightsResponse.getContentAsString()).path("decisionId").asText();
+        mvc.perform(post(rightsPath).header("Authorization",rightsBearer)
+                .contentType("application/json").content(rights.toString()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.decisionId").value(decisionId));
+        rights.put("requestId",UUID.randomUUID().toString()).put("status","RESTRICTED").put("offlineAllowed",false);
+        mvc.perform(post(rightsPath).header("Authorization",rightsBearer)
+                .contentType("application/json").content(rights.toString())).andExpect(status().isConflict());
+        rights.put("expectedDecisionId",decisionId);
+        mvc.perform(post(rightsPath).header("Authorization",rightsBearer)
+                .contentType("application/json").content(rights.toString()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("RESTRICTED"))
+                .andExpect(jsonPath("$.offlineAllowed").value(false));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_d1_draft_rights WHERE draft_id=?",
+                Long.class,UUID.fromString(draft))).isEqualTo(2L);
+        validate.put("requestId",UUID.randomUUID().toString());
+        var restrictedResponse=mvc.perform(post(draftPath+"/validate").header("Authorization",bearer)
+                .contentType("application/json").content(validate.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.rightsDigest").isEmpty()).andReturn().getResponse();
+        assertThat(restrictedResponse.getContentAsString()).contains("LEARNING_RIGHTS_RESTRICTED");
+
         // Update same item to new exact revision; prior review cannot carry over.
         ((com.fasterxml.jackson.databind.node.ArrayNode) request.get("commands")).remove(1);
         request.put("requestId", UUID.randomUUID().toString());
