@@ -120,7 +120,7 @@ class DatabaseMigrationCompatibilityTest {
                                     .current()
                                     .getVersion()
                                     .getVersion())
-                    .isEqualTo("33");
+                    .isEqualTo("34");
         }
     }
 
@@ -259,7 +259,7 @@ VALUES (?,1,1,?,1,'xué')
     }
 
     private static void assertR5VersionHistory(JdbcTemplate jdbc) {
-        assertR5VersionHistory(jdbc, 33);
+        assertR5VersionHistory(jdbc, 34);
     }
 
     private static void assertR5VersionHistory(JdbcTemplate jdbc, int expectedMaxVersion) {

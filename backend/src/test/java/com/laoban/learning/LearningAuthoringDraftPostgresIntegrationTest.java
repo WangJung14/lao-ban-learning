@@ -53,7 +53,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         var latest = Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
         latest.migrate();
         latest.validate();
-        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("33");
+        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("34");
 
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
@@ -123,7 +123,8 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         assertThat(diagnostic.coverage().catalogWords()).isEqualTo(2);
         assertThat(diagnostic.coverage().boundWords()).isEqualTo(1);
         assertThat(diagnostic.publicationEligible()).isFalse();
-        assertThat(tx.execute(status -> service.list(fixture.actor(), draft, 2, null, 100))).hasSize(1);
+        var page = tx.execute(status -> service.list(fixture.actor(), draft, 2, null, 100));
+        assertThat(page).hasSize(1);
         assertThatThrownBy(() -> tx.execute(status -> service.list(fixture.actor(), draft, 1, null, 100)))
                 .isInstanceOf(LearningValidationException.class).hasMessageContaining("fresh draft");
 
