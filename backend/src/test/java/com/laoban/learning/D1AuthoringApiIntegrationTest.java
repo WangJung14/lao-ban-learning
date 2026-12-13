@@ -256,7 +256,7 @@ VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')
                 reviewerToken);
         jdbc.update(
                 "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES"
-                    + " (?,'EDITORIAL'),(?,'EDITORIAL')",
+                        + " (?,'EDITORIAL'),(?,'EDITORIAL')",
                 reviewer,
                 actor.userId());
         String reviewBearer =

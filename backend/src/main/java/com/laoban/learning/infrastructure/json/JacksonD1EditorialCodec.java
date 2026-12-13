@@ -200,7 +200,7 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
                 .put(
                         "message",
                         "Author bodies are not yet reconciled with authoritative Sprint 1"
-                            + " definitions.");
+                                + " definitions.");
         issues.addObject()
                 .put("code", "AUDIO_ATTESTATION_UNRESOLVED")
                 .put("reference", "context")

@@ -32,7 +32,7 @@ public class JdbcD1AuthoringRepository implements D1AuthoringRepository {
         return Boolean.TRUE.equals(
                 jdbc.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM learning_d1_authoring_drafts WHERE"
-                            + " draft_id=?)",
+                                + " draft_id=?)",
                         Boolean.class,
                         draft));
     }

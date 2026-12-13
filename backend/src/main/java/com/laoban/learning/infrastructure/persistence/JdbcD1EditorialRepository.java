@@ -115,7 +115,7 @@ WHERE draft_id=? AND collection=? AND item_id=? AND active
         long bytes =
                 jdbc.queryForObject(
                         "SELECT coalesce(sum(octet_length(body::text)),0) FROM"
-                            + " learning_d1_author_items WHERE draft_id=? AND active",
+                                + " learning_d1_author_items WHERE draft_id=? AND active",
                         Long.class,
                         draft);
         AuthoringDraft.require(
@@ -233,7 +233,7 @@ VALUES (?,?,?,?,CAST(? AS jsonb))
         return jdbc
                 .query(
                         "SELECT response::text FROM learning_d1_diagnostic_reports WHERE draft_id=?"
-                            + " AND id=?",
+                                + " AND id=?",
                         (r, i) -> r.getString(1),
                         draft,
                         id)
