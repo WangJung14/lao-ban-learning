@@ -3,8 +3,8 @@ package com.laoban.learning.application.port.out;
 import com.laoban.learning.domain.AuthoringDraft.Snapshot;
 import com.laoban.learning.domain.D1Authoring.Collection;
 import com.laoban.learning.domain.D1Authoring.Item;
-import com.laoban.learning.domain.D1Editorial.Review;
 import com.laoban.learning.domain.D1Editorial;
+import com.laoban.learning.domain.D1Editorial.Review;
 
 import java.util.List;
 import java.util.Optional;
@@ -30,8 +30,10 @@ public interface D1EditorialRepository {
     void insert(Review review, String evidenceRef);
 
     Optional<D1Editorial.RightsDecision> latestRights(UUID draft);
-    Optional<D1Editorial.RightsDecision> rights(UUID draft,UUID id);
-    void insertRights(D1Editorial.RightsDecision decision,String evidenceRef);
+
+    Optional<D1Editorial.RightsDecision> rights(UUID draft, UUID id);
+
+    void insertRights(D1Editorial.RightsDecision decision, String evidenceRef);
 
     void diagnostic(UUID id, UUID draft, long version, UUID actor, String response);
 

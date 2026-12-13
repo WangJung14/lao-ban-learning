@@ -180,22 +180,32 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
     }
 
     @Override
-    public D1Editorial.RightsCommand rights(byte[] raw){
-        JsonNode n=D1CanonicalJson.parse(raw);
-        schemas.require("DraftRightsV2",n);
-        String evidence=n.get("evidenceRef").asText();
-        if(evidence.isBlank()||evidence.codePoints().anyMatch(Character::isISOControl))
-            throw new LearningValidationException("INVALID_REQUEST","Evidence reference is invalid");
-        return new D1Editorial.RightsCommand(uuid(n.get("requestId")),n.get("expectedDraftVersion").asLong(),
-                n.get("contentDigest").asText(),n.get("expectedDecisionId").isNull()?null:uuid(n.get("expectedDecisionId")),
-                n.get("status").asText(),n.get("offlineAllowed").asBoolean(),evidence,D1CanonicalJson.digest(n));
+    public D1Editorial.RightsCommand rights(byte[] raw) {
+        JsonNode n = D1CanonicalJson.parse(raw);
+        schemas.require("DraftRightsV2", n);
+        String evidence = n.get("evidenceRef").asText();
+        if (evidence.isBlank() || evidence.codePoints().anyMatch(Character::isISOControl))
+            throw new LearningValidationException(
+                    "INVALID_REQUEST", "Evidence reference is invalid");
+        return new D1Editorial.RightsCommand(
+                uuid(n.get("requestId")),
+                n.get("expectedDraftVersion").asLong(),
+                n.get("contentDigest").asText(),
+                n.get("expectedDecisionId").isNull() ? null : uuid(n.get("expectedDecisionId")),
+                n.get("status").asText(),
+                n.get("offlineAllowed").asBoolean(),
+                evidence,
+                D1CanonicalJson.digest(n));
     }
 
-    private record ReviewedGraph(ObjectNode definitions,D1Editorial.DraftPins pins){}
+    private record ReviewedGraph(ObjectNode definitions, D1Editorial.DraftPins pins) {}
 
-    private ReviewedGraph graph(AuthoringDraft.Snapshot draft,JsonNode trusted,
-                                List<D1Editorial.ItemReviews> items,D1Closure.Issues issues){
-        String context=D1PublicationDigests.contextDigest(trusted);
+    private ReviewedGraph graph(
+            AuthoringDraft.Snapshot draft,
+            JsonNode trusted,
+            List<D1Editorial.ItemReviews> items,
+            D1Closure.Issues issues) {
+        String context = D1PublicationDigests.contextDigest(trusted);
         ObjectNode definitions = JSON.objectNode().put("schemaVersion", 2);
         definitions.set("dependency", dependency(draft));
         for (var collection : D1Authoring.Collection.values())
@@ -270,27 +280,34 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
             }
         }
 
-
-        return new ReviewedGraph(definitions,new D1Editorial.DraftPins(
-                D1PublicationDigests.draftContentDigest(definitions,trusted),context,reviewSetDigest));
+        return new ReviewedGraph(
+                definitions,
+                new D1Editorial.DraftPins(
+                        D1PublicationDigests.draftContentDigest(definitions, trusted),
+                        context,
+                        reviewSetDigest));
     }
 
     @Override
-    public D1Editorial.DraftPins reviewedPins(AuthoringDraft.Snapshot draft,String contextJson,
-                                             List<D1Editorial.ItemReviews> items){
-        return graph(draft,context(contextJson),items,new D1Closure.Issues()).pins();
+    public D1Editorial.DraftPins reviewedPins(
+            AuthoringDraft.Snapshot draft,
+            String contextJson,
+            List<D1Editorial.ItemReviews> items) {
+        return graph(draft, context(contextJson), items, new D1Closure.Issues()).pins();
     }
 
     @Override
-    public String diagnostic(AuthoringDraft.Snapshot draft,String contextJson,
-                             List<D1Editorial.ItemReviews> items,
-                             com.laoban.learning.domain.D1MediaEvidence.Result media,
-                             D1Editorial.RightsDecision rights){
-        JsonNode trusted=context(contextJson);
-        var issues=new D1Closure.Issues();
-        var graph=graph(draft,trusted,items,issues);
-        String context=graph.pins().contextDigest();
-        D1Closure.validate(graph.definitions(),trusted,issues);
+    public String diagnostic(
+            AuthoringDraft.Snapshot draft,
+            String contextJson,
+            List<D1Editorial.ItemReviews> items,
+            com.laoban.learning.domain.D1MediaEvidence.Result media,
+            D1Editorial.RightsDecision rights) {
+        JsonNode trusted = context(contextJson);
+        var issues = new D1Closure.Issues();
+        var graph = graph(draft, trusted, items, issues);
+        String context = graph.pins().contextDigest();
+        D1Closure.validate(graph.definitions(), trusted, issues);
         ObjectNode report =
                 JSON.objectNode()
                         .put("valid", false)
@@ -319,11 +336,19 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
                 "rights",
                 "Formal rights and validation approval are not established.");
         if (rights == null) {
-            issues.add("LEARNING_RIGHTS_MISSING","rights","No current draft rights decision");
-        } else if (rights.version()!=draft.version() || !rights.pins().equals(graph.pins()) || !rights.actorCurrent()) {
-            issues.add("LEARNING_RIGHTS_STALE",rights.id().toString(),"Draft rights evidence is no longer current");
+            issues.add("LEARNING_RIGHTS_MISSING", "rights", "No current draft rights decision");
+        } else if (rights.version() != draft.version()
+                || !rights.pins().equals(graph.pins())
+                || !rights.actorCurrent()) {
+            issues.add(
+                    "LEARNING_RIGHTS_STALE",
+                    rights.id().toString(),
+                    "Draft rights evidence is no longer current");
         } else if (!rights.status().equals("CLEARED") || !rights.offlineAllowed()) {
-            issues.add("LEARNING_RIGHTS_RESTRICTED",rights.id().toString(),"Learning content is not cleared for offline use");
+            issues.add(
+                    "LEARNING_RIGHTS_RESTRICTED",
+                    rights.id().toString(),
+                    "Learning content is not cleared for offline use");
         }
         for (var issue : media.issues()) {
             issues.add(

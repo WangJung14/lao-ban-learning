@@ -11,8 +11,11 @@ public interface D1EditorialCodec {
     D1Editorial.ReviewCommand review(byte[] raw);
 
     D1Editorial.ValidateCommand validate(byte[] raw);
+
     D1Editorial.RightsCommand rights(byte[] raw);
-    D1Editorial.DraftPins reviewedPins(Snapshot draft,String contextJson,List<D1Editorial.ItemReviews> items);
+
+    D1Editorial.DraftPins reviewedPins(
+            Snapshot draft, String contextJson, List<D1Editorial.ItemReviews> items);
 
     List<D1Editorial.Subject> subjects(Item item);
 
@@ -32,5 +35,6 @@ public interface D1EditorialCodec {
             Snapshot draft,
             String contextJson,
             List<D1Editorial.ItemReviews> items,
-            com.laoban.learning.domain.D1MediaEvidence.Result media,D1Editorial.RightsDecision rights);
+            com.laoban.learning.domain.D1MediaEvidence.Result media,
+            D1Editorial.RightsDecision rights);
 }

@@ -50,7 +50,8 @@ public class D1AuthoringSecurityConfiguration {
                                 HttpMethod.POST.name()),
                         new AntPathRequestMatcher(
                                 "/api/v2/admin/learning/drafts/*/reviews", HttpMethod.POST.name()),
-                        new AntPathRequestMatcher("/api/v2/admin/learning/drafts/*/rights",HttpMethod.POST.name()),
+                        new AntPathRequestMatcher(
+                                "/api/v2/admin/learning/drafts/*/rights", HttpMethod.POST.name()),
                         new AntPathRequestMatcher(
                                 "/api/v2/admin/learning/drafts/*/validate",
                                 HttpMethod.POST.name()));

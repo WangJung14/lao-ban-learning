@@ -29,21 +29,42 @@ public final class D1Editorial {
             String evidenceRef,
             String requestDigest) {}
 
-    public record DraftPins(String contentDigest,String contextDigest,String reviewSetDigest) {
-        public boolean fullyReviewed(){return reviewSetDigest!=null;}
+    public record DraftPins(String contentDigest, String contextDigest, String reviewSetDigest) {
+        public boolean fullyReviewed() {
+            return reviewSetDigest != null;
+        }
     }
 
-    public record RightsCommand(UUID requestId,long version,String contentDigest,UUID expectedDecisionId,
-                                String status,boolean offlineAllowed,String evidenceRef,String requestDigest) {}
+    public record RightsCommand(
+            UUID requestId,
+            long version,
+            String contentDigest,
+            UUID expectedDecisionId,
+            String status,
+            boolean offlineAllowed,
+            String evidenceRef,
+            String requestDigest) {}
 
-    public record RightsDecision(UUID id,UUID draftId,long version,UUID learningReleaseId,DraftPins pins,
-                                 String status,boolean offlineAllowed,UUID actorId,UUID previousId,
-                                 boolean actorCurrent) {}
+    public record RightsDecision(
+            UUID id,
+            UUID draftId,
+            long version,
+            UUID learningReleaseId,
+            DraftPins pins,
+            String status,
+            boolean offlineAllowed,
+            UUID actorId,
+            UUID previousId,
+            boolean actorCurrent) {}
 
-    public record RightsReceipt(UUID decisionId,String contentDigest,String status,boolean offlineAllowed) {
-        public static RightsReceipt from(RightsDecision decision){
-            return new RightsReceipt(decision.id(),decision.pins().contentDigest(),
-                    decision.status(),decision.offlineAllowed());
+    public record RightsReceipt(
+            UUID decisionId, String contentDigest, String status, boolean offlineAllowed) {
+        public static RightsReceipt from(RightsDecision decision) {
+            return new RightsReceipt(
+                    decision.id(),
+                    decision.pins().contentDigest(),
+                    decision.status(),
+                    decision.offlineAllowed());
         }
     }
 
