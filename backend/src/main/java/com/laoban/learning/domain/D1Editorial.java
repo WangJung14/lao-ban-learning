@@ -54,7 +54,9 @@ public final class D1Editorial {
     }
 
     public record ItemReviews(D1Authoring.Item item, java.util.List<View> views) {
-        public ItemReviews { views = java.util.List.copyOf(views); }
+        public ItemReviews {
+            views = java.util.List.copyOf(views);
+        }
     }
 
     public record View(Subject subject, String state, UUID reviewId, String reviewDigest) {}

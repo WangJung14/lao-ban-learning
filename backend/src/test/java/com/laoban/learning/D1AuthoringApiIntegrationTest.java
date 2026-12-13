@@ -217,7 +217,8 @@ class D1AuthoringApiIntegrationTest {
                         .andReturn()
                         .getResponse();
         var report = json.readTree(invalidReport.getContentAsString());
-        assertThat(report.path("issues").toString()).contains("TARGET_MISSING", "DEFAULT_AUDIO_MISSING", "REVIEW_PENDING");
+        assertThat(report.path("issues").toString())
+                .contains("TARGET_MISSING", "DEFAULT_AUDIO_MISSING", "REVIEW_PENDING");
         String context = report.path("contextDigest").asText();
         assertThat(context).hasSize(64);
         var replayReport =

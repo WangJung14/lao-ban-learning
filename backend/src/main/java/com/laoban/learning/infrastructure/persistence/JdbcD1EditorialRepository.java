@@ -81,11 +81,11 @@ SELECT jsonb_build_object(
 
     @Override
     public String contextDigest(AuthoringDraft.Snapshot draft) {
-        String context=contextJson(draft);
+        String context = contextJson(draft);
         try {
             return D1PublicationDigests.contextDigest(mapper.readTree(context));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new IllegalStateException("Invalid catalog context",e);
+            throw new IllegalStateException("Invalid catalog context", e);
         }
     }
 
@@ -195,9 +195,13 @@ FROM learning_d1_item_reviews r
     public List<Review> latestForDraft(UUID draft) {
         tx();
         // Latest row for each subject, with current reviewer status; one query for the graph.
-        return jdbc.query("SELECT DISTINCT ON (subject_key) latest.* FROM (" + REVIEW_SELECT
-                + " WHERE r.draft_id=?) latest ORDER BY subject_key,sequence DESC LIMIT 40001",
-                this::mapReview,draft);
+        return jdbc.query(
+                "SELECT DISTINCT ON (subject_key) latest.* FROM ("
+                        + REVIEW_SELECT
+                        + " WHERE r.draft_id=?) latest ORDER BY subject_key,sequence DESC LIMIT"
+                        + " 40001",
+                this::mapReview,
+                draft);
     }
 
     @Override

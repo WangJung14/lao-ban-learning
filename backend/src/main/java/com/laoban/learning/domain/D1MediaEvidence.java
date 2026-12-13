@@ -41,7 +41,9 @@ public final class D1MediaEvidence {
             Snapshot snapshot) {
         public Result {
             issues = List.copyOf(issues);
-            if (snapshot == null || !snapshot.draftId().equals(draftId) || snapshot.draftVersion() != version)
+            if (snapshot == null
+                    || !snapshot.draftId().equals(draftId)
+                    || snapshot.draftVersion() != version)
                 throw new IllegalArgumentException("Media result must bind its captured snapshot");
         }
 

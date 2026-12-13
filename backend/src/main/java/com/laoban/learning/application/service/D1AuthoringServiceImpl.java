@@ -4,11 +4,11 @@ import static com.laoban.learning.domain.AuthoringDraft.require;
 
 import com.laoban.learning.application.port.in.D1AuthoringService;
 import com.laoban.learning.application.port.in.D1MediaIntegrityService;
-import com.laoban.learning.application.port.out.D1MediaEvidenceRepository;
 import com.laoban.learning.application.port.out.D1AuthoringCodec;
 import com.laoban.learning.application.port.out.D1AuthoringRepository;
 import com.laoban.learning.application.port.out.D1EditorialCodec;
 import com.laoban.learning.application.port.out.D1EditorialRepository;
+import com.laoban.learning.application.port.out.D1MediaEvidenceRepository;
 import com.laoban.learning.application.port.out.LearningAuthoringDraftRepository;
 import com.laoban.learning.application.port.out.LearningCandidateEvidenceRepository;
 import com.laoban.learning.domain.AuthoringDraft.Actor;
@@ -25,12 +25,12 @@ import com.laoban.learning.domain.LearningValidationException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.HashSet;
 import java.util.UUID;
@@ -57,7 +57,8 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
             D1EditorialCodec editorialCodec,
             D1EditorialRepository editorial,
             LearningCandidateEvidenceRepository evidence,
-            D1MediaIntegrityService media,D1MediaEvidenceRepository mediaEvidence,
+            D1MediaIntegrityService media,
+            D1MediaEvidenceRepository mediaEvidence,
             PlatformTransactionManager manager) {
         this.drafts = drafts;
         this.items = items;
@@ -65,9 +66,9 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
         this.editorialCodec = editorialCodec;
         this.editorial = editorial;
         this.evidence = evidence;
-        this.media=media;
-        this.mediaEvidence=mediaEvidence;
-        this.tx=new TransactionTemplate(manager);
+        this.media = media;
+        this.mediaEvidence = mediaEvidence;
+        this.tx = new TransactionTemplate(manager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.tx.setTimeout(30);
@@ -332,82 +333,135 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     }
 
     @Override
-    @Transactional(propagation=Propagation.NOT_SUPPORTED)
-    public String validate(Actor actor,UUID draftId,byte[] raw) {
-        var request=editorialCodec.validate(raw);
-        String replay=tx.execute(status->{
-            var draft=lock(actor,draftId);
-            var previous=diagnosticReplay(actor,draftId,request);
-            if(previous!=null)return previous;
-            require(!draft.closed()&&draft.version()==request.version()&&request.expectedActive()==null,
-                    "STALE_DRAFT_VERSION","Validation version stale or active release not supported");
-            return null;
-        });
-        if(replay!=null)return replay;
-        // No surrounding DB transaction during physical reads. Recheck the exact snapshot in final tx.
-        var verified=media.check(actor,draftId,request.version());
-        return tx.execute(status->{
-            var draft=lock(actor,draftId);
-            String previous=diagnosticReplay(actor,draftId,request);
-            if(previous!=null)return previous;
-            require(!draft.closed()&&draft.version()==request.version()&&request.expectedActive()==null,
-                    "STALE_DRAFT_VERSION","Draft changed during validation");
-            require(verified.snapshot().equals(mediaEvidence.capture(draft)),"STALE_EVIDENCE",
-                    "Media metadata or rights changed after byte verification");
-            String contextJson=editorial.contextJson(draft);
-            String context=editorialCodec.contextDigest(contextJson);
-            var latest=editorial.latestForDraft(draftId);
-            require(latest.size()<=40000,"PAYLOAD_TOO_LARGE","Review graph exceeds bound");
-            var reviews=new java.util.HashMap<String,D1Editorial.Review>();
-            for(var review:latest)reviews.put(review.subjectKey(),review);
-            var graph=new java.util.ArrayList<D1Editorial.ItemReviews>();
-            for(var item:editorial.allItems(draftId))
-                graph.add(new D1Editorial.ItemReviews(item,views(draft,context,item,reviews)));
-            String report=editorialCodec.diagnostic(draft,contextJson,graph,verified);
-            UUID id=UUID.randomUUID();
-            editorial.diagnostic(id,draftId,draft.version(),actor.userId(),report);
-            evidence.record(actor.userId(),draftId,request.requestId(),
-                    new CandidateEvidence.Receipt("D1_VALIDATE",request.requestDigest(),id));
-            drafts.audit(actor.userId(),draftId,"LEARNING_D1_DIAGNOSTIC",draft.version(),draft.version(),
-                    "Invalid diagnostic; no publication authority");
-            return report;
-        });
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public String validate(Actor actor, UUID draftId, byte[] raw) {
+        var request = editorialCodec.validate(raw);
+        String replay =
+                tx.execute(
+                        status -> {
+                            var draft = lock(actor, draftId);
+                            var previous = diagnosticReplay(actor, draftId, request);
+                            if (previous != null) return previous;
+                            require(
+                                    !draft.closed()
+                                            && draft.version() == request.version()
+                                            && request.expectedActive() == null,
+                                    "STALE_DRAFT_VERSION",
+                                    "Validation version stale or active release not supported");
+                            return null;
+                        });
+        if (replay != null) return replay;
+        // No surrounding DB transaction during physical reads. Recheck the exact snapshot in final
+        // tx.
+        var verified = media.check(actor, draftId, request.version());
+        return tx.execute(
+                status -> {
+                    var draft = lock(actor, draftId);
+                    String previous = diagnosticReplay(actor, draftId, request);
+                    if (previous != null) return previous;
+                    require(
+                            !draft.closed()
+                                    && draft.version() == request.version()
+                                    && request.expectedActive() == null,
+                            "STALE_DRAFT_VERSION",
+                            "Draft changed during validation");
+                    require(
+                            verified.snapshot().equals(mediaEvidence.capture(draft)),
+                            "STALE_EVIDENCE",
+                            "Media metadata or rights changed after byte verification");
+                    String contextJson = editorial.contextJson(draft);
+                    String context = editorialCodec.contextDigest(contextJson);
+                    var latest = editorial.latestForDraft(draftId);
+                    require(
+                            latest.size() <= 40000,
+                            "PAYLOAD_TOO_LARGE",
+                            "Review graph exceeds bound");
+                    var reviews = new java.util.HashMap<String, D1Editorial.Review>();
+                    for (var review : latest) reviews.put(review.subjectKey(), review);
+                    var graph = new java.util.ArrayList<D1Editorial.ItemReviews>();
+                    for (var item : editorial.allItems(draftId))
+                        graph.add(
+                                new D1Editorial.ItemReviews(
+                                        item, views(draft, context, item, reviews)));
+                    String report = editorialCodec.diagnostic(draft, contextJson, graph, verified);
+                    UUID id = UUID.randomUUID();
+                    editorial.diagnostic(id, draftId, draft.version(), actor.userId(), report);
+                    evidence.record(
+                            actor.userId(),
+                            draftId,
+                            request.requestId(),
+                            new CandidateEvidence.Receipt(
+                                    "D1_VALIDATE", request.requestDigest(), id));
+                    drafts.audit(
+                            actor.userId(),
+                            draftId,
+                            "LEARNING_D1_DIAGNOSTIC",
+                            draft.version(),
+                            draft.version(),
+                            "Invalid diagnostic; no publication authority");
+                    return report;
+                });
     }
 
-    private String diagnosticReplay(Actor actor,UUID draftId,D1Editorial.ValidateCommand request) {
-        var prior=evidence.receipt(actor.userId(),draftId,request.requestId());
-        if(prior.isEmpty())return null;
-        require(prior.get().operation().equals("D1_VALIDATE")&&prior.get().payloadPin().equals(request.requestDigest()),
-                "IDEMPOTENCY_CONFLICT","Changed validation request");
-        return editorial.diagnostic(draftId,prior.get().resultId()).orElseThrow(
-                ()->new LearningValidationException("INVALID_CONTENT","Diagnostic receipt missing"));
+    private String diagnosticReplay(
+            Actor actor, UUID draftId, D1Editorial.ValidateCommand request) {
+        var prior = evidence.receipt(actor.userId(), draftId, request.requestId());
+        if (prior.isEmpty()) return null;
+        require(
+                prior.get().operation().equals("D1_VALIDATE")
+                        && prior.get().payloadPin().equals(request.requestDigest()),
+                "IDEMPOTENCY_CONFLICT",
+                "Changed validation request");
+        return editorial
+                .diagnostic(draftId, prior.get().resultId())
+                .orElseThrow(
+                        () ->
+                                new LearningValidationException(
+                                        "INVALID_CONTENT", "Diagnostic receipt missing"));
     }
 
     private java.util.List<D1Editorial.View> views(
             Snapshot draft, String context, D1Authoring.Item item) {
-        return views(draft,context,item,null);
+        return views(draft, context, item, null);
     }
 
-    private java.util.List<D1Editorial.View> views(Snapshot draft,String context,D1Authoring.Item item,
-                                                   java.util.Map<String,D1Editorial.Review> latest) {
+    private java.util.List<D1Editorial.View> views(
+            Snapshot draft,
+            String context,
+            D1Authoring.Item item,
+            java.util.Map<String, D1Editorial.Review> latest) {
         var result = new java.util.ArrayList<D1Editorial.View>();
         var subjects = editorialCodec.subjects(item);
         if (item.collection() == Collection.templates) {
             for (var subject : subjects)
-                if (subject.kind().equals("bundles")) result.add(view(draft, context, subject, latest));
+                if (subject.kind().equals("bundles"))
+                    result.add(view(draft, context, subject, latest));
             result.add(view(draft, context, editorialCodec.templateSubject(item, result), latest));
         } else for (var subject : subjects) result.add(view(draft, context, subject, latest));
         return java.util.List.copyOf(result);
     }
 
-    private D1Editorial.View view(Snapshot draft, String context, D1Editorial.Subject subject,
-                                 java.util.Map<String,D1Editorial.Review> current) {
-        var latest = current==null?editorial.latest(draft.id(), subject.key()):java.util.Optional.ofNullable(current.get(subject.key()));
+    private D1Editorial.View view(
+            Snapshot draft,
+            String context,
+            D1Editorial.Subject subject,
+            java.util.Map<String, D1Editorial.Review> current) {
+        var latest =
+                current == null
+                        ? editorial.latest(draft.id(), subject.key())
+                        : java.util.Optional.ofNullable(current.get(subject.key()));
         if (latest.isEmpty()) return new D1Editorial.View(subject, "PENDING", null, null);
         var row = latest.get();
         if (!row.current(subject, draft.version(), context)
-                || !row.reviewDigest().equals(editorialCodec.reviewDigest(draft, context, subject,
-                        row.id(), row.reviewerId(), row.decision()))
+                || !row.reviewDigest()
+                        .equals(
+                                editorialCodec.reviewDigest(
+                                        draft,
+                                        context,
+                                        subject,
+                                        row.id(),
+                                        row.reviewerId(),
+                                        row.decision()))
                 || row.decision().equals("APPROVED") && !subject.approvalAllowed())
             return new D1Editorial.View(subject, "STALE", null, null);
         return new D1Editorial.View(subject, row.decision(), row.id(), row.reviewDigest());

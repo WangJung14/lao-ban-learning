@@ -26,6 +26,9 @@ public interface D1EditorialCodec {
 
     String contextDigest(String contextJson);
 
-    String diagnostic(Snapshot draft, String contextJson, List<D1Editorial.ItemReviews> items,
-                      com.laoban.learning.domain.D1MediaEvidence.Result media);
+    String diagnostic(
+            Snapshot draft,
+            String contextJson,
+            List<D1Editorial.ItemReviews> items,
+            com.laoban.learning.domain.D1MediaEvidence.Result media);
 }

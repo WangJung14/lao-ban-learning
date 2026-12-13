@@ -174,7 +174,8 @@ public class D1AuthoringController {
                     D1Problem.response(403, "FORBIDDEN", "Active administrator required");
             case "DRAFT_NOT_FOUND" -> D1Problem.response(404, "NOT_FOUND", "Draft unavailable");
             case "PAYLOAD_TOO_LARGE" -> D1Problem.response(413, code, "Request exceeds 256 KiB");
-            case "STALE_EVIDENCE" -> D1Problem.response(409,"RIGHTS_STALE","Media or rights evidence changed");
+            case "STALE_EVIDENCE" ->
+                    D1Problem.response(409, "RIGHTS_STALE", "Media or rights evidence changed");
             case "REVIEW_STALE" ->
                     D1Problem.response(409, code, "Review subject or context changed");
             case "IDEMPOTENCY_CONFLICT" -> D1Problem.response(409, code, "Request ID already used");
