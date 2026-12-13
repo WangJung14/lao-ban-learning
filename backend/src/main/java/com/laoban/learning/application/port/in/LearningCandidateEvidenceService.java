@@ -2,6 +2,7 @@ package com.laoban.learning.application.port.in;
 
 import com.laoban.learning.domain.AuthoringDraft.Actor;
 import com.laoban.learning.domain.CandidateEvidence.Rehearse;
+import com.laoban.learning.domain.CandidateEvidence.Activation;
 import com.laoban.learning.domain.CandidateEvidence.Result;
 import com.laoban.learning.domain.CandidateEvidence.Review;
 import com.laoban.learning.domain.CandidateEvidence.Validate;
@@ -15,4 +16,5 @@ public interface LearningCandidateEvidenceService {
     Report getReport(Actor actor, UUID draftId, UUID reportId);
     Result review(Actor actor, Review command);
     Result rehearse(Actor actor, Rehearse command);
+    Result simulateActivation(Actor actor, Activation command);
 }

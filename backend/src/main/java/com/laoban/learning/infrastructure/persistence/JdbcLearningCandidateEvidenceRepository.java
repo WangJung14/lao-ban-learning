@@ -4,6 +4,9 @@ import com.laoban.learning.application.port.out.LearningCandidateEvidenceReposit
 import com.laoban.learning.domain.AuthoringDraft;
 import com.laoban.learning.domain.CandidateEvidence;
 import com.laoban.learning.domain.CandidateEvidence.Counts;
+import com.laoban.learning.domain.CandidateEvidence.Activation;
+import com.laoban.learning.domain.CandidateEvidence.Active;
+import com.laoban.learning.domain.CandidateEvidence.Seal;
 import com.laoban.learning.domain.CandidateEvidence.Decision;
 import com.laoban.learning.domain.CandidateEvidence.Duty;
 import com.laoban.learning.domain.CandidateEvidence.Pin;
@@ -203,6 +206,14 @@ public class JdbcLearningCandidateEvidenceRepository implements LearningCandidat
                 id(r,"actor_id")),reportId,draftId).stream().findFirst();
     }
 
+    @Override
+    public Optional<UUID> latestReportId(UUID draftId) {
+        tx();
+        return jdbc.query("""
+                SELECT id FROM learning_candidate_reports WHERE draft_id=? ORDER BY sequence DESC LIMIT 1
+                """, (r,i) -> id(r,"id"), draftId).stream().findFirst();
+    }
+
     private Decision mapDecision(ResultSet r, int i) throws SQLException {
         return new Decision(id(r,"id"),id(r,"report_id"),Duty.valueOf(r.getString("duty")),
                 id(r,"actor_id"),r.getBoolean("approved"),id(r,"previous_id"));
@@ -241,6 +252,54 @@ public class JdbcLearningCandidateEvidenceRepository implements LearningCandidat
                 INSERT INTO learning_candidate_rehearsals(id,draft_id,report_id,editorial_id,rights_id,action,actor_id)
                 VALUES (?,?,?,?,?,?,?)
                 """,id,command.draftId(),command.reportId(),command.editorialId(),command.rightsId(),
+                command.action().name(),actor);
+    }
+
+    @Override
+    public Active active(UUID levelId) {
+        tx();
+        return jdbc.query("""
+                SELECT draft_id,activation_sequence FROM learning_candidate_activation_events
+                WHERE level_id=? ORDER BY activation_sequence DESC LIMIT 1
+                """, (r,i) -> new Active(id(r,"draft_id"),r.getLong("activation_sequence")),
+                levelId).stream().findFirst().orElseGet(Active::empty);
+    }
+
+    @Override
+    public Optional<Seal> seal(UUID draftId) {
+        tx();
+        return jdbc.query("""
+                SELECT draft_id,report_id,editorial_id,rights_id FROM learning_candidate_seals WHERE draft_id=?
+                """, (r,i) -> new Seal(id(r,"draft_id"),id(r,"report_id"),id(r,"editorial_id"),id(r,"rights_id")),
+                draftId).stream().findFirst();
+    }
+
+    @Override
+    public void insertSeal(UUID actor, Seal seal) {
+        tx();
+        jdbc.update("""
+                INSERT INTO learning_candidate_seals(draft_id,report_id,editorial_id,rights_id,actor_id)
+                VALUES (?,?,?,?,?)
+                """, seal.draftId(),seal.reportId(),seal.editorialId(),seal.rightsId(),actor);
+    }
+
+    @Override
+    public boolean closeDraft(UUID draftId, long version) {
+        tx();
+        return jdbc.update("""
+                UPDATE learning_authoring_drafts SET closed_at=clock_timestamp()
+                WHERE id=? AND row_version=? AND closed_at IS NULL
+                """, draftId,version)==1;
+    }
+
+    @Override
+    public void insertActivation(UUID id, UUID actor, UUID levelId, Activation command, long sequence) {
+        tx();
+        jdbc.update("""
+                INSERT INTO learning_candidate_activation_events(id,level_id,draft_id,previous_draft_id,
+                    activation_sequence,action,actor_id)
+                VALUES (?,?,?,?,?,?,?)
+                """, id,levelId,command.draftId(),command.expectedActiveDraftId(),sequence,
                 command.action().name(),actor);
     }
 

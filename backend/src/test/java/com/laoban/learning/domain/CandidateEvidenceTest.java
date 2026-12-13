@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.laoban.learning.domain.CandidateEvidence.Counts;
+import com.laoban.learning.domain.CandidateEvidence.Activation;
+import com.laoban.learning.domain.CandidateEvidence.ActivationAction;
+import com.laoban.learning.domain.CandidateEvidence.Active;
 import com.laoban.learning.domain.CandidateEvidence.Decision;
 import com.laoban.learning.domain.CandidateEvidence.Duty;
 import com.laoban.learning.domain.CandidateEvidence.Pin;
@@ -49,6 +52,26 @@ class CandidateEvidenceTest {
         assertThat(new Counts(2,2,2,0,0,1,true).databaseChecksPass()).isFalse();
         assertThat(new Counts(2,2,2,0,0,0,false).databaseChecksPass()).isFalse();
         assertThat(new Counts(0,0,0,0,0,0,true).databaseChecksPass()).isFalse();
+    }
+
+    @Test
+    void activationCasRejectsStalePointerAndInvalidLifecycle() {
+        UUID report = UUID.randomUUID(), editorial = UUID.randomUUID(), rights = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        var first = new Activation(draftId,UUID.randomUUID(),1,report,editorial,rights,
+                ActivationAction.SIMULATE_PUBLISH,null,0);
+        assertThat(CandidateEvidence.nextActivation(first,Active.empty(),false)).isEqualTo(1);
+        assertThatThrownBy(() -> CandidateEvidence.nextActivation(first,new Active(other,1),false))
+                .isInstanceOf(LearningValidationException.class);
+        assertThatThrownBy(() -> CandidateEvidence.nextActivation(first,Active.empty(),true))
+                .isInstanceOf(LearningValidationException.class);
+        var rollback = new Activation(draftId,UUID.randomUUID(),1,report,editorial,rights,
+                ActivationAction.SIMULATE_ROLLBACK,other,3);
+        assertThat(CandidateEvidence.nextActivation(rollback,new Active(other,3),true)).isEqualTo(4);
+        assertThatThrownBy(() -> CandidateEvidence.nextActivation(rollback,new Active(other,3),false))
+                .isInstanceOf(LearningValidationException.class);
+        assertThatThrownBy(() -> CandidateEvidence.nextActivation(rollback,new Active(other,4),true))
+                .isInstanceOf(LearningValidationException.class);
     }
 
     @Test

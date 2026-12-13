@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.laoban.catalog.infrastructure.persistence.JdbcReleaseSearchProjection;
 import com.laoban.learning.application.service.LearningAuthoringDraftServiceImpl;
+import com.laoban.learning.application.service.LearningCandidateEvidenceServiceImpl;
+import com.laoban.learning.domain.CandidateEvidence;
+import com.laoban.learning.infrastructure.persistence.JdbcLearningCandidateEvidenceRepository;
 import com.laoban.learning.domain.AuthoringDraft.Actor;
 import com.laoban.learning.domain.AuthoringDraft.Apply;
 import com.laoban.learning.domain.AuthoringDraft.CatalogPin;
@@ -53,7 +56,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         var latest = Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
         latest.migrate();
         latest.validate();
-        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("34");
+        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("35");
 
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
@@ -131,6 +134,29 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         assertThatThrownBy(() -> jdbc.update(
                 "UPDATE learning_authoring_drafts SET closed_at=now(),row_version=row_version+1 WHERE id=?", draft))
                 .isInstanceOf(DataAccessException.class);
+        var evidenceService = new LearningCandidateEvidenceServiceImpl(
+                new JdbcLearningAuthoringDraftRepository(jdbc),
+                new JdbcLearningCandidateEvidenceRepository(jdbc));
+        var validation = new CandidateEvidence.Validate(draft,UUID.randomUUID(),2);
+        var result = tx.execute(status -> evidenceService.validate(fixture.actor(),validation));
+        var report = tx.execute(status -> evidenceService.getReport(fixture.actor(),draft,result.id()));
+        assertThat(report.snapshot().databaseChecksPass()).isFalse();
+        assertThat(report.snapshot().counts().missingAudio()).isEqualTo(1);
+        assertThat(report.snapshot().counts().missingStroke()).isEqualTo(1);
+        assertThat(result.distributionAuthorized()).isFalse();
+        var evidenceReplay = tx.execute(status -> evidenceService.validate(fixture.actor(),validation));
+        assertThat(evidenceReplay.id()).isEqualTo(result.id());
+        assertThat(evidenceReplay.replayed()).isTrue();
+        jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL')",
+                fixture.actor().userId());
+        var selfReview = new CandidateEvidence.Review(draft,UUID.randomUUID(),2,result.id(),
+                CandidateEvidence.Duty.EDITORIAL,null,true,"synthetic test");
+        assertThatThrownBy(() -> tx.execute(status -> evidenceService.review(fixture.actor(),selfReview)))
+                .isInstanceOf(LearningValidationException.class).hasMessageContaining("editor");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_candidate_decisions WHERE draft_id=?",
+                Long.class,draft)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_candidate_activation_events WHERE draft_id=?",
+                Long.class,draft)).isZero();
         jdbc.update("UPDATE identity_users SET role='USER' WHERE id=?", fixture.actor().userId());
         assertThatThrownBy(() -> tx.execute(status -> service.apply(fixture.actor(), winner)))
                 .isInstanceOf(LearningValidationException.class).hasMessageContaining("active admin");

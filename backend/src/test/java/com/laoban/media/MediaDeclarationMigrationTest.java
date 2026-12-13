@@ -68,7 +68,7 @@ VALUES (?,?,'AUDIO','NATIVE','fixture','original','internal',?)
                             .load();
             latest.migrate();
             latest.validate();
-            assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("34");
+            assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("35");
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT declaration IS NULL FROM media_uploads WHERE id=?",

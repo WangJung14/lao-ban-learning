@@ -94,6 +94,46 @@ public final class CandidateEvidence {
         }
     }
 
+    public enum ActivationAction {
+        SIMULATE_PUBLISH, SIMULATE_ROLLBACK
+    }
+
+    public record Activation(UUID draftId, UUID requestId, long version, UUID reportId,
+                             UUID editorialId, UUID rightsId, ActivationAction action,
+                             UUID expectedActiveDraftId, long expectedSequence) {
+        public Activation {
+            checkCommand(draftId, requestId, version);
+            require(reportId != null && editorialId != null && rightsId != null && action != null
+                            && expectedSequence >= 0 && expectedSequence < AuthoringDraft.MAX_VERSION
+                            && ((expectedSequence == 0) == (expectedActiveDraftId == null)),
+                    "INVALID_ACTIVATION", "Exact evidence and active pointer CAS required");
+        }
+
+        public String payloadPin() {
+            return digest(action, draftId, version, reportId, editorialId, rightsId,
+                    expectedActiveDraftId, expectedSequence);
+        }
+    }
+
+    public record Active(UUID draftId, long sequence) {
+        public static Active empty() {
+            return new Active(null, 0);
+        }
+    }
+
+    public record Seal(UUID draftId, UUID reportId, UUID editorialId, UUID rightsId) {}
+
+    public static long nextActivation(Activation command, Active active, boolean sealed) {
+        require(java.util.Objects.equals(command.expectedActiveDraftId(), active.draftId())
+                        && command.expectedSequence() == active.sequence(),
+                "STALE_ACTIVE_POINTER", "Candidate activation pointer changed");
+        require(!command.draftId().equals(active.draftId()), "ALREADY_ACTIVE", "Candidate already active");
+        require(command.action() == ActivationAction.SIMULATE_PUBLISH ? !sealed
+                        : sealed && active.sequence() > 0,
+                "INVALID_ACTIVATION_STATE", "Publish requires an open draft; rollback requires sealed history");
+        return active.sequence() + 1;
+    }
+
     private static void checkCommand(UUID draftId, UUID requestId, long version) {
         require(draftId != null && requestId != null && version > 0
                         && version <= AuthoringDraft.MAX_VERSION,

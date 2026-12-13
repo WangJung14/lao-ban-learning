@@ -9,6 +9,9 @@ import com.laoban.learning.domain.AuthoringDraft;
 import com.laoban.learning.domain.AuthoringDraft.Actor;
 import com.laoban.learning.domain.CandidateEvidence;
 import com.laoban.learning.domain.CandidateEvidence.Decision;
+import com.laoban.learning.domain.CandidateEvidence.Activation;
+import com.laoban.learning.domain.CandidateEvidence.ActivationAction;
+import com.laoban.learning.domain.CandidateEvidence.Seal;
 import com.laoban.learning.domain.CandidateEvidence.Duty;
 import com.laoban.learning.domain.CandidateEvidence.Receipt;
 import com.laoban.learning.domain.CandidateEvidence.Rehearse;
@@ -74,7 +77,7 @@ public class LearningCandidateEvidenceServiceImpl implements LearningCandidateEv
         var replay = replay(actor, draft.id(), command.requestId(), operation, command.payloadPin());
         if (replay.isPresent()) return replay.get();
         requireOpenVersion(draft, command.version());
-        Report report = report(draft.id(), command.reportId());
+        Report report = latestReport(draft.id(), command.reportId());
         var current = capture(draft);
         CandidateEvidence.requireCurrent(report, current);
         if (command.approved()) {
@@ -107,7 +110,7 @@ public class LearningCandidateEvidenceServiceImpl implements LearningCandidateEv
         var replay = replay(actor, draft.id(), command.requestId(), operation, command.payloadPin());
         if (replay.isPresent()) return replay.get();
         requireOpenVersion(draft, command.version());
-        Report report = report(draft.id(), command.reportId());
+        Report report = latestReport(draft.id(), command.reportId());
         CandidateEvidence.requireCurrent(report, capture(draft));
         CandidateEvidence.requireApprovals(report, editorial, rights);
         require(!evidence.hasEdited(editorial.actorId(), draft.id())
@@ -124,6 +127,64 @@ public class LearningCandidateEvidenceServiceImpl implements LearningCandidateEv
         drafts.audit(actor.userId(), draft.id(), "LEARNING_CANDIDATE_REHEARSAL", draft.version(),
                 draft.version(), operation + " database preflight; distribution denied");
         return record(actor, draft.id(), command.requestId(), operation, command.payloadPin(), id);
+    }
+
+    @Override
+    public Result simulateActivation(Actor actor, Activation command) {
+        require(actor != null && command != null, "INVALID_COMMAND", "Activation command required");
+        Decision editorial = decision(command.editorialId());
+        Decision rights = decision(command.rightsId());
+        require(evidence.lockAdmins(actor.userId(), editorial.actorId(), rights.actorId()),
+                "ADMIN_REQUIRED", "Publisher and reviewers must remain active admins");
+        require(drafts.lockActiveAdmin(actor), "ADMIN_REQUIRED", "Active admin session required");
+        require(evidence.lockDuty(actor.userId(), Duty.REHEARSAL)
+                        && evidence.lockDuty(editorial.actorId(), Duty.EDITORIAL)
+                        && evidence.lockDuty(rights.actorId(), Duty.RIGHTS),
+                "DUTY_REQUIRED", "Current explicit duties required");
+        var draft = lockAfterActor(command.draftId());
+        String operation = command.action().name();
+        var replay = replay(actor, draft.id(), command.requestId(), operation, command.payloadPin());
+        if (replay.isPresent()) return replay.get();
+
+        boolean rollback = command.action() == ActivationAction.SIMULATE_ROLLBACK;
+        require(draft.version() == command.version() && draft.closed() == rollback,
+                "STALE_DRAFT_VERSION", "Candidate draft version or lifecycle changed");
+        Report report = latestReport(draft.id(), command.reportId());
+        CandidateEvidence.requireCurrent(report, capture(draft));
+        CandidateEvidence.requireApprovals(report, editorial, rights);
+        require(!evidence.hasEdited(editorial.actorId(), draft.id())
+                        && !evidence.hasEdited(rights.actorId(), draft.id()),
+                "EDITOR_CANNOT_REVIEW", "Reviewers must not be draft editors");
+        require(evidence.latestDecision(report.id(), Duty.EDITORIAL).map(Decision::id)
+                        .filter(editorial.id()::equals).isPresent()
+                        && evidence.latestDecision(report.id(), Duty.RIGHTS).map(Decision::id)
+                        .filter(rights.id()::equals).isPresent(),
+                "STALE_REVIEW", "A decision is no longer current");
+        var existingSeal = evidence.seal(draft.id());
+        var expectedSeal = new Seal(draft.id(), report.id(), editorial.id(), rights.id());
+        UUID level = draft.dependency().levelId();
+        long sequence = CandidateEvidence.nextActivation(command, evidence.active(level),
+                existingSeal.isPresent());
+        if (rollback) {
+            require(existingSeal.filter(expectedSeal::equals).isPresent(), "SEAL_MISMATCH",
+                    "Rollback requires exact unchanged candidate seal");
+        } else {
+            evidence.insertSeal(actor.userId(), expectedSeal);
+            require(evidence.closeDraft(draft.id(), draft.version()), "STALE_DRAFT_VERSION",
+                    "Candidate close CAS failed");
+        }
+        UUID event = UUID.randomUUID();
+        evidence.insertActivation(event, actor.userId(), level, command, sequence);
+        drafts.audit(actor.userId(), draft.id(), "LEARNING_CANDIDATE_ACTIVATION",
+                draft.version(), draft.version(), operation + "; synthetic simulation; distribution denied");
+        return record(actor, draft.id(), command.requestId(), operation, command.payloadPin(), event);
+    }
+
+    private Report latestReport(UUID draftId, UUID reportId) {
+        Report report = report(draftId, reportId);
+        require(evidence.latestReportId(draftId).filter(report.id()::equals).isPresent(),
+                "STALE_EVIDENCE", "Use the latest report for this draft");
+        return report;
     }
 
     private AuthoringDraft.Snapshot lockDraft(Actor actor, UUID draftId) {
