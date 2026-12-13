@@ -37,7 +37,9 @@ public class D1AuthoringSecurityConfiguration {
                 new AntPathRequestMatcher("/api/v2/admin/learning/levels/*/drafts",HttpMethod.POST.name()),
                 new AntPathRequestMatcher("/api/v2/admin/learning/drafts/*",HttpMethod.GET.name()),
                 new AntPathRequestMatcher("/api/v2/admin/learning/drafts/*/definitions",HttpMethod.GET.name()),
-                new AntPathRequestMatcher("/api/v2/admin/learning/drafts/*/definitions:apply",HttpMethod.POST.name()));
+                new AntPathRequestMatcher("/api/v2/admin/learning/drafts/*/definitions:apply",HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v2/admin/learning/drafts/*/reviews",HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v2/admin/learning/drafts/*/validate",HttpMethod.POST.name()));
         return http.securityMatcher(routes)
                 .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(c->c.disable())

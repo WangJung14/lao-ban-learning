@@ -1529,6 +1529,33 @@
         ],
         "additionalProperties": false
       },
+      "ReviewReceipt": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reviewDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "draftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "result": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          }
+        },
+        "required": [
+          "reviewId",
+          "reviewDigest",
+          "draftVersion",
+          "result"
+        ],
+        "additionalProperties": false
+      },
       "ReviewSubject": {
         "oneOf": [
           {
@@ -1738,6 +1765,51 @@
           }
         ],
         "description": "PENDING/STALE expose no current decision; historical evidence is not current. APPROVED/REJECTED require server-bound decision evidence."
+      },
+      "ReviewV2": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "contextDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ReviewSubject"
+          },
+          "bodyDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "result": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "evidenceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "requestId",
+          "expectedDraftVersion",
+          "dependency",
+          "contextDigest",
+          "item",
+          "bodyDigest",
+          "result",
+          "evidenceRef"
+        ],
+        "additionalProperties": false
       },
       "Revision": {
         "type": "integer",
@@ -2252,6 +2324,199 @@
             }
           }
         ]
+      },
+      "ValidateV2": {
+        "type": "object",
+        "properties": {
+          "expectedDraftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "expectedActiveReleaseId": {
+            "$ref": "#/components/schemas/NullableId"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "expectedDraftVersion",
+          "expectedActiveReleaseId",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "ValidationV2": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "$ref": "#/components/schemas/Version"
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "code",
+                "reference",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "totalIssues": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "draftVersion": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "dependency": {
+            "$ref": "#/components/schemas/CatalogDependency"
+          },
+          "contextDigest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "reviewSetDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rightsDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policyVersions": {
+            "type": "object",
+            "properties": {
+              "normalization": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "quiz": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "generator": {
+                "$ref": "#/components/schemas/Version"
+              },
+              "scheduler": {
+                "$ref": "#/components/schemas/Version"
+              }
+            },
+            "required": [
+              "normalization",
+              "quiz",
+              "generator",
+              "scheduler"
+            ],
+            "additionalProperties": false
+          },
+          "validationReportDigest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "valid",
+          "contentDigest",
+          "validationReportDigest",
+          "issues",
+          "totalIssues",
+          "truncated",
+          "draftVersion",
+          "dependency",
+          "contextDigest",
+          "reviewSetDigest",
+          "rightsDigest",
+          "policyVersions"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "valid": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reviewSetDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                },
+                "rightsDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                },
+                "totalIssues": {
+                  "const": 0
+                },
+                "issues": {
+                  "maxItems": 0
+                },
+                "truncated": {
+                  "const": false
+                },
+                "validationReportDigest": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "totalIssues": {
+                  "minimum": 1
+                },
+                "validationReportDigest": {
+                  "type": "null"
+                },
+                "issues": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        ],
+        "description": "Semantic invariant in addition to schema: totalIssues >= issues.length; truncated iff totalIssues > issues.length; valid iff zero issues. Invalid reports never carry report digest."
       },
       "Version": {
         "type": "string",

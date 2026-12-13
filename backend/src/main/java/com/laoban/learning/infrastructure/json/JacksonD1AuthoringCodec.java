@@ -63,7 +63,7 @@ public class JacksonD1AuthoringCodec implements D1AuthoringCodec {
     }
 
     @Override
-    public String page(D1Authoring.Page page){
+    public String page(D1Authoring.Page page,java.util.Map<UUID,java.util.List<com.laoban.learning.domain.D1Editorial.View>> views){
         var result=JsonNodeFactory.instance.objectNode();
         result.put("draftVersion",page.version());
         if(page.nextCursor()==null)result.putNull("nextCursor");else result.put("nextCursor",page.nextCursor());
@@ -76,26 +76,21 @@ public class JacksonD1AuthoringCodec implements D1AuthoringCodec {
             row.put("collection",item.collection().name());
             row.set("value",body);
             var subjects=row.putArray("reviewSubjects");
-            if(item.collection()==Collection.templates){
-                for(JsonNode bundle:body.get("bundles")){
-                    var subject=JsonNodeFactory.instance.objectNode();
-                    subject.set("template",body.get("ref"));
-                    subject.set("bundle",bundle.get("ref"));
-                    pending(subjects.addObject(),"bundles",subject,bundle);
-                }
+            var itemViews=views.get(item.ref().id());
+            if(itemViews==null)throw new IllegalStateException("Missing server-derived review projection");
+            for(var view:itemViews){
+                var entry=subjects.addObject();
+                var subject=entry.putObject("item");
+                subject.put("kind",view.subject().kind());
+                subject.set("subject",D1CanonicalJson.parse(view.subject().canonicalSubject().getBytes(StandardCharsets.UTF_8)));
+                entry.put("bodyDigest",view.subject().bodyDigest()).put("state",view.state());
+                if(view.reviewId()==null)entry.putNull("currentReview");
+                else entry.putObject("currentReview").put("reviewId",view.reviewId().toString())
+                        .put("reviewDigest",view.reviewDigest());
             }
-            pending(subjects.addObject(),item.collection().name(),
-                    body.get(item.collection()==Collection.compatibility?"card":"ref"),body);
         }
         schemas.require("ItemPage",result);
         return D1CanonicalJson.canonical(result);
-    }
-
-    private static void pending(ObjectNode row,String kind,JsonNode subject,JsonNode body){
-        var item=row.putObject("item");item.put("kind",kind);item.set("subject",subject);
-        row.put("bodyDigest",D1CanonicalJson.digest(body));
-        row.put("state","PENDING");
-        row.putNull("currentReview");
     }
 
     private static void rejectUnsupportedStorageText(JsonNode node){

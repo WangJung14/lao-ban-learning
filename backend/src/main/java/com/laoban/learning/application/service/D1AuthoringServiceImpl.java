@@ -4,6 +4,11 @@ import static com.laoban.learning.domain.AuthoringDraft.require;
 
 import com.laoban.learning.application.port.in.D1AuthoringService;
 import com.laoban.learning.application.port.out.D1AuthoringCodec;
+import com.laoban.learning.application.port.out.D1EditorialCodec;
+import com.laoban.learning.application.port.out.D1EditorialRepository;
+import com.laoban.learning.application.port.out.LearningCandidateEvidenceRepository;
+import com.laoban.learning.domain.D1Editorial;
+import com.laoban.learning.domain.CandidateEvidence;
 import com.laoban.learning.application.port.out.D1AuthoringRepository;
 import com.laoban.learning.application.port.out.LearningAuthoringDraftRepository;
 import com.laoban.learning.domain.AuthoringDraft.Actor;
@@ -32,10 +37,15 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     private final LearningAuthoringDraftRepository drafts;
     private final D1AuthoringRepository items;
     private final D1AuthoringCodec codec;
+    private final D1EditorialCodec editorialCodec;
+    private final D1EditorialRepository editorial;
+    private final LearningCandidateEvidenceRepository evidence;
 
     public D1AuthoringServiceImpl(LearningAuthoringDraftRepository drafts,D1AuthoringRepository items,
-                                 D1AuthoringCodec codec){
+                                 D1AuthoringCodec codec,D1EditorialCodec editorialCodec,D1EditorialRepository editorial,
+                                 LearningCandidateEvidenceRepository evidence){
         this.drafts=drafts;this.items=items;this.codec=codec;
+        this.editorialCodec=editorialCodec;this.editorial=editorial;this.evidence=evidence;
     }
 
     @Override
@@ -121,7 +131,90 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
         boolean more=rows.size()>limit;
         var page=java.util.List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
         String next=more?draftId+":"+kind.name()+":"+version+":"+page.getLast().ref().id():null;
-        return codec.page(new D1Authoring.Page(version,page,next));
+        String context=editorial.contextDigest(draft);
+        var views=new java.util.HashMap<UUID,java.util.List<D1Editorial.View>>();
+        for(var item:page)views.put(item.ref().id(),views(draft,context,item));
+        return codec.page(new D1Authoring.Page(version,page,next),views);
+    }
+
+    @Override
+    public D1Editorial.Receipt review(Actor actor,UUID draftId,byte[] raw){
+        authorize(actor);
+        require(evidence.lockDuty(actor.userId(),CandidateEvidence.Duty.EDITORIAL),"FORBIDDEN","Editorial duty required");
+        var draft=lock(actor,draftId);
+        var request=editorialCodec.review(raw);
+        require(!evidence.hasEdited(actor.userId(),draftId)&&!editorial.hasAuthored(draftId,actor.userId()),
+                "FORBIDDEN","Draft authors cannot review their own content");
+        var prior=evidence.receipt(actor.userId(),draftId,request.requestId());
+        if(prior.isPresent()){
+            require(prior.get().operation().equals("D1_REVIEW")&&prior.get().payloadPin().equals(request.requestDigest()),
+                    "IDEMPOTENCY_CONFLICT","Changed review request");
+            return D1Editorial.Receipt.from(editorial.review(draftId,prior.get().resultId()).orElseThrow(
+                    ()->new LearningValidationException("INVALID_CONTENT","Review receipt missing")));
+        }
+        require(!draft.closed()&&draft.version()==request.version()&&draft.dependency().equals(request.dependency()),
+                "STALE_DRAFT_VERSION","Review draft or dependency stale");
+        String context=editorial.contextDigest(draft);
+        require(context.equals(request.contextDigest()),"REVIEW_STALE","Catalog context changed");
+        var collection=request.kind().equals("bundles")?Collection.templates:Collection.valueOf(request.kind());
+        var item=editorial.item(draftId,collection,request.parentId()).orElseThrow(
+                ()->new LearningValidationException("DRAFT_NOT_FOUND","Review subject missing"));
+        require(item.ref().revision()==request.parentRevision(),"REVIEW_STALE","Item revision changed");
+        var subject=views(draft,context,item).stream().map(D1Editorial.View::subject)
+                .filter(x->x.key().equals(request.subjectKey())&&x.canonicalSubject().equals(request.canonicalSubject()))
+                .findFirst().orElseThrow(()->new LearningValidationException("REVIEW_STALE","Exact review subject missing"));
+        require(subject.bodyDigest().equals(request.bodyDigest()),"REVIEW_STALE","Item body changed");
+        require(!request.decision().equals("APPROVED")||subject.approvalAllowed(),
+                "INVALID_CONTENT","Bundle review or trusted audio attestation missing");
+        UUID id=UUID.randomUUID();
+        String digest=editorialCodec.reviewDigest(draft,context,subject,id,actor.userId(),request.decision());
+        var review=new D1Editorial.Review(id,draftId,draft.version(),subject.key(),subject.canonicalSubject(),
+                subject.bodyDigest(),context,actor.userId(),request.decision(),digest,true);
+        editorial.insert(review,request.evidenceRef());
+        evidence.record(actor.userId(),draftId,request.requestId(),new CandidateEvidence.Receipt("D1_REVIEW",request.requestDigest(),id));
+        drafts.audit(actor.userId(),draftId,"LEARNING_D1_ITEM_REVIEW",draft.version(),draft.version(),"Editorial evidence only");
+        return D1Editorial.Receipt.from(review);
+    }
+
+    @Override
+    public String validate(Actor actor,UUID draftId,byte[] raw){
+        var draft=lock(actor,draftId);
+        var request=editorialCodec.validate(raw);
+        var prior=evidence.receipt(actor.userId(),draftId,request.requestId());
+        if(prior.isPresent()){
+            require(prior.get().operation().equals("D1_VALIDATE")&&prior.get().payloadPin().equals(request.requestDigest()),
+                    "IDEMPOTENCY_CONFLICT","Changed validation request");
+            return editorial.diagnostic(draftId,prior.get().resultId()).orElseThrow(
+                    ()->new LearningValidationException("INVALID_CONTENT","Diagnostic receipt missing"));
+        }
+        require(!draft.closed()&&draft.version()==request.version()&&request.expectedActive()==null,
+                "STALE_DRAFT_VERSION","Validation version stale or active release not supported");
+        String context=editorial.contextDigest(draft);
+        String report=editorialCodec.diagnostic(draft,context,editorial.allItems(draftId));
+        UUID id=UUID.randomUUID();
+        editorial.diagnostic(id,draftId,draft.version(),actor.userId(),report);
+        evidence.record(actor.userId(),draftId,request.requestId(),new CandidateEvidence.Receipt("D1_VALIDATE",request.requestDigest(),id));
+        drafts.audit(actor.userId(),draftId,"LEARNING_D1_DIAGNOSTIC",draft.version(),draft.version(),"Invalid diagnostic; no publication authority");
+        return report;
+    }
+
+    private java.util.List<D1Editorial.View> views(Snapshot draft,String context,D1Authoring.Item item){
+        var result=new java.util.ArrayList<D1Editorial.View>();
+        var subjects=editorialCodec.subjects(item);
+        if(item.collection()==Collection.templates){
+            for(var subject:subjects)if(subject.kind().equals("bundles"))result.add(view(draft,context,subject));
+            result.add(view(draft,context,editorialCodec.templateSubject(item,result)));
+        }else for(var subject:subjects)result.add(view(draft,context,subject));
+        return java.util.List.copyOf(result);
+    }
+
+    private D1Editorial.View view(Snapshot draft,String context,D1Editorial.Subject subject){
+        var latest=editorial.latest(draft.id(),subject.key());
+        if(latest.isEmpty())return new D1Editorial.View(subject,"PENDING",null,null);
+        var row=latest.get();
+        if(!row.current(subject,draft.version(),context)||row.decision().equals("APPROVED")&&!subject.approvalAllowed())
+            return new D1Editorial.View(subject,"STALE",null,null);
+        return new D1Editorial.View(subject,row.decision(),row.id(),row.reviewDigest());
     }
 
     private void authorize(Actor actor){

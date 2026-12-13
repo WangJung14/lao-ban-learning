@@ -4,6 +4,7 @@ import com.laoban.learning.application.port.in.D1AuthoringService;
 import com.laoban.learning.domain.AuthoringDraft.Actor;
 import com.laoban.learning.domain.D1Authoring;
 import com.laoban.learning.domain.D1Authoring.Summary;
+import com.laoban.learning.domain.D1Editorial;
 import com.laoban.learning.domain.LearningValidationException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -80,6 +81,19 @@ public class D1AuthoringController {
                         limit==null?50:Integer.parseInt(limit),cursor));
     }
 
+    @PostMapping(value="/drafts/{id}/reviews",consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<D1Editorial.Receipt> review(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,
+                                                      HttpServletRequest request)throws IOException{
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(service.review(actor(jwt),id(id),body(request)));
+    }
+
+    @PostMapping(value="/drafts/{id}/validate",consumes=MediaType.APPLICATION_JSON_VALUE,produces=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> validate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,
+                                           HttpServletRequest request)throws IOException{
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON)
+                .body(service.validate(actor(jwt),id(id),body(request)));
+    }
+
     private static UUID id(String text){
         if(text==null||!text.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
             throw invalid("Invalid UUID");
@@ -118,6 +132,7 @@ public class D1AuthoringController {
             case "ADMIN_REQUIRED","FORBIDDEN" -> D1Problem.response(403,"FORBIDDEN","Active administrator required");
             case "DRAFT_NOT_FOUND" -> D1Problem.response(404,"NOT_FOUND","Draft unavailable");
             case "PAYLOAD_TOO_LARGE" -> D1Problem.response(413,code,"Request exceeds 256 KiB");
+            case "REVIEW_STALE" -> D1Problem.response(409,code,"Review subject or context changed");
             case "IDEMPOTENCY_CONFLICT" -> D1Problem.response(409,code,"Request ID already used");
             case "STALE_DRAFT_VERSION","STALE_ITEM","CATALOG_PIN_STALE","OPEN_DRAFT_EXISTS" ->
                     D1Problem.response(409,"STALE_VERSION","Current draft or dependency differs");

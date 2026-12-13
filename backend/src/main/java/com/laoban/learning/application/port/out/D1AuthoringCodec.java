@@ -7,5 +7,5 @@ import com.laoban.learning.domain.D1Authoring.Page;
 public interface D1AuthoringCodec {
     Create create(byte[] raw);
     Apply apply(byte[] raw);
-    String page(Page page);
+    String page(Page page,java.util.Map<java.util.UUID,java.util.List<com.laoban.learning.domain.D1Editorial.View>> views);
 }
