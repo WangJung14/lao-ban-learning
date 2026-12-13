@@ -37,9 +37,12 @@ public final class D1MediaEvidence {
             long checkedBytes,
             long totalIssues,
             List<Issue> issues,
-            boolean truncated) {
+            boolean truncated,
+            Snapshot snapshot) {
         public Result {
             issues = List.copyOf(issues);
+            if (snapshot == null || !snapshot.draftId().equals(draftId) || snapshot.draftVersion() != version)
+                throw new IllegalArgumentException("Media result must bind its captured snapshot");
         }
 
         public boolean mediaChecksPass() {

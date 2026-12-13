@@ -24,5 +24,8 @@ public interface D1EditorialCodec {
             UUID reviewer,
             String decision);
 
-    String diagnostic(Snapshot draft, String contextJson, List<Item> items);
+    String contextDigest(String contextJson);
+
+    String diagnostic(Snapshot draft, String contextJson, List<D1Editorial.ItemReviews> items,
+                      com.laoban.learning.domain.D1MediaEvidence.Result media);
 }

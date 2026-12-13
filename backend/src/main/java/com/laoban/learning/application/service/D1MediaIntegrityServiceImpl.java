@@ -100,7 +100,7 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
                 "STALE_EVIDENCE",
                 "Catalog or rights changed during media verification");
         return new D1MediaEvidence.Result(
-                draftId, version, checked, bytes, total, issues, total > issues.size());
+                draftId, version, checked, bytes, total, issues, total > issues.size(), after);
     }
 
     private D1MediaEvidence.Snapshot capture(Actor actor, UUID draftId, long version) {

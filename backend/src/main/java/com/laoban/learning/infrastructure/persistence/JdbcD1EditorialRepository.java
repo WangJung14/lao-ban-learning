@@ -192,6 +192,15 @@ FROM learning_d1_item_reviews r
     }
 
     @Override
+    public List<Review> latestForDraft(UUID draft) {
+        tx();
+        // Latest row for each subject, with current reviewer status; one query for the graph.
+        return jdbc.query("SELECT DISTINCT ON (subject_key) latest.* FROM (" + REVIEW_SELECT
+                + " WHERE r.draft_id=?) latest ORDER BY subject_key,sequence DESC LIMIT 40001",
+                this::mapReview,draft);
+    }
+
+    @Override
     public Optional<Review> review(UUID draft, UUID id) {
         tx();
         return jdbc

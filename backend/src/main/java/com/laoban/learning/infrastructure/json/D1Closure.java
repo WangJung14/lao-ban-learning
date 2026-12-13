@@ -32,6 +32,10 @@ final class D1Closure {
         void require(boolean ok, String code, String reference, String message) {
             if (!ok) add(code, reference, message);
         }
+        void additional(long unreported) {
+            if(unreported<0)throw new IllegalArgumentException("Negative issue count");
+            total+=unreported;
+        }
         void attach(ObjectNode report) {
             report.set("issues", rows);
             report.put("totalIssues", total).put("truncated", total > rows.size());

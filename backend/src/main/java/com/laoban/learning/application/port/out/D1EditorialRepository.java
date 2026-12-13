@@ -22,6 +22,8 @@ public interface D1EditorialRepository {
 
     Optional<Review> latest(UUID draft, String key);
 
+    List<Review> latestForDraft(UUID draft);
+
     Optional<Review> review(UUID draft, UUID id);
 
     void insert(Review review, String evidenceRef);

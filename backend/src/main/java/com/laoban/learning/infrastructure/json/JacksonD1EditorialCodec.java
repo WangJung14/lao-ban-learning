@@ -167,47 +167,97 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
     }
 
     @Override
-    public String diagnostic(
-            AuthoringDraft.Snapshot draft, String contextJson, List<D1Authoring.Item> items) {
-        JsonNode trusted;
-        try { trusted = new com.fasterxml.jackson.databind.ObjectMapper().readTree(contextJson); }
-        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException("Invalid catalog context",e); }
+    public String contextDigest(String contextJson) {
+        return D1PublicationDigests.contextDigest(context(contextJson));
+    }
+
+    private static JsonNode context(String contextJson) {
+        try {return new com.fasterxml.jackson.databind.ObjectMapper().readTree(contextJson);}
+        catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException("Invalid catalog context",e);}
+    }
+
+    @Override
+    public String diagnostic(AuthoringDraft.Snapshot draft,String contextJson,
+                             List<D1Editorial.ItemReviews> items,
+                             com.laoban.learning.domain.D1MediaEvidence.Result media) {
+        JsonNode trusted=context(contextJson);
         String context=D1PublicationDigests.contextDigest(trusted);
-        ObjectNode definitions = JSON.objectNode().put("schemaVersion", 2);
-        definitions.set("dependency", dependency(draft));
-        for (var collection : D1Authoring.Collection.values())
-            definitions.putArray(collection.name());
-        for (var item : items)
-            ((com.fasterxml.jackson.databind.node.ArrayNode)
-                            definitions.get(item.collection().name()))
-                    .add(body(item));
-        ObjectNode digestPayload = JSON.objectNode().put("purpose", "LEARNING_DRAFT_V2_CANDIDATE");
-        digestPayload.set("definitions", definitions);
-        digestPayload.put("contextDigest", context);
-        ObjectNode report =
-                JSON.objectNode()
-                        .put("valid", false)
-                        .put("contentDigest", D1CanonicalJson.digest(digestPayload))
-                        .put("draftVersion", draft.version())
-                        .put("contextDigest", context);
-        report.set("dependency", dependency(draft));
-        report.putNull("validationReportDigest").putNull("reviewSetDigest").putNull("rightsDigest");
-        report.putObject("policyVersions")
-                .put("normalization", "UNRESOLVED")
-                .put("quiz", "UNRESOLVED")
-                .put("generator", "UNRESOLVED")
-                .put("scheduler", "UNRESOLVED");
-        var issues = new D1Closure.Issues();
-        // Keep structural/semantic failures visible even while release authority is incomplete.
+        ObjectNode definitions=JSON.objectNode().put("schemaVersion",2);
+        definitions.set("dependency",dependency(draft));
+        for(var collection:D1Authoring.Collection.values()) definitions.putArray(collection.name());
+
+        var issues=new D1Closure.Issues();
+        // Build the exact reviewed graph without accepting any client review references.
+        var receipts=new java.util.TreeMap<String,String>();
+        boolean complete=!items.isEmpty();
+        for(var entry:items){
+            var item=entry.item();
+            ObjectNode row=(ObjectNode)body(item);
+            var views=entry.views();
+            int expected=1+(item.collection()==D1Authoring.Collection.templates?row.path("bundles").size():0);
+            if(views.size()!=expected)throw new IllegalStateException("Incomplete server review projection");
+            for(int i=0;i<views.size();i++){
+                var view=views.get(i);
+                boolean approved="APPROVED".equals(view.state())&&view.reviewId()!=null&&view.reviewDigest()!=null;
+                if(!approved){
+                    complete=false;
+                    issues.add("REVIEW_"+view.state(),view.subject().kind()+":"+view.subject().parentId(),
+                            "Current approved editorial evidence is required for exact subject");
+                    continue;
+                }
+                if(receipts.putIfAbsent(view.reviewId().toString(),view.reviewDigest())!=null){
+                    complete=false;
+                    issues.add("DUPLICATE_REVIEW_ID",view.reviewId().toString(),"Review ID reused across subjects");
+                    continue;
+                }
+                ObjectNode subject=i==views.size()-1?row:(ObjectNode)row.path("bundles").get(i);
+                subject.putObject("review").put("reviewId",view.reviewId().toString())
+                        .put("reviewDigest",view.reviewDigest());
+            }
+            ((com.fasterxml.jackson.databind.node.ArrayNode)definitions.get(item.collection().name())).add(row);
+        }
         D1Closure.validate(definitions,trusted,issues);
+        String reviewSetDigest=null;
+        if(complete){
+            ObjectNode payload=JSON.objectNode().put("purpose","LEARNING_REVIEW_SET_V2_CANDIDATE");
+            var refs=payload.putArray("receipts");
+            receipts.forEach((id,digest)->refs.addObject().put("reviewId",id).put("reviewDigest",digest));
+            reviewSetDigest=D1CanonicalJson.digest(payload);
+        }
+        if(!complete){
+            // Preserve the prior diagnostic contract for incomplete graphs: no partial review set
+            // is treated as a reviewed release digest.
+            for(var collection:D1Authoring.Collection.values()){
+                for(JsonNode item:definitions.path(collection.name())){
+                    ((ObjectNode)item).remove("review");
+                    if(collection==D1Authoring.Collection.templates)
+                        for(JsonNode bundle:item.path("bundles"))((ObjectNode)bundle).remove("review");
+                }
+            }
+        }
+        ObjectNode digestPayload=JSON.objectNode().put("purpose","LEARNING_DRAFT_V2_CANDIDATE");
+        digestPayload.set("definitions",definitions);
+        digestPayload.put("contextDigest",context);
+        ObjectNode report=JSON.objectNode().put("valid",false)
+                .put("contentDigest",D1CanonicalJson.digest(digestPayload))
+                .put("draftVersion",draft.version()).put("contextDigest",context);
+        report.set("dependency",dependency(draft));
+        report.putNull("validationReportDigest").putNull("rightsDigest");
+        if(reviewSetDigest==null)report.putNull("reviewSetDigest");
+        else report.put("reviewSetDigest",reviewSetDigest);
+        report.putObject("policyVersions").put("normalization","UNRESOLVED")
+                .put("quiz","UNRESOLVED").put("generator","UNRESOLVED").put("scheduler","UNRESOLVED");
         issues.add("AUTHOR_MATERIALIZATION_UNRESOLVED","definitions",
                 "Author bodies are not yet reconciled with authoritative Sprint 1 definitions.");
-        issues.add("AUDIO_ATTESTATION_UNRESOLVED","context",
-                "Trusted reading attestation producer is not available.");
-        issues.add("PUBLICATION_AUTHORITY_UNRESOLVED","rights",
-                "Formal rights and validation approval are not established.");
+        issues.add("AUDIO_ATTESTATION_UNRESOLVED","context","Trusted reading attestation producer is not available.");
+        issues.add("PUBLICATION_AUTHORITY_UNRESOLVED","rights","Formal rights and validation approval are not established.");
+        for(var issue:media.issues()){
+            issues.add(issue.code(),issue.assetId()==null?"catalog":issue.assetId().toString(),
+                    "Physical media or current catalog rights check failed");
+        }
+        issues.additional(media.totalIssues()-media.issues().size());
         issues.attach(report);
-        schemas.require("ValidationV2", report);
+        schemas.require("ValidationV2",report);
         return D1CanonicalJson.canonical(report);
     }
 
