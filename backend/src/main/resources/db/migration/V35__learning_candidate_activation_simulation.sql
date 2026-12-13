@@ -38,10 +38,11 @@ CREATE TRIGGER learning_candidate_activation_immutable BEFORE UPDATE OR DELETE O
     FOR EACH ROW EXECUTE FUNCTION reject_content_revision_mutation();
 
 CREATE FUNCTION guard_learning_candidate_seal() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE current_version bigint;
-DECLARE report_row learning_candidate_reports%ROWTYPE;
-DECLARE editor_row learning_candidate_decisions%ROWTYPE;
-DECLARE rights_row learning_candidate_decisions%ROWTYPE;
+DECLARE
+    current_version bigint;
+    report_row learning_candidate_reports%ROWTYPE;
+    editor_row learning_candidate_decisions%ROWTYPE;
+    rights_row learning_candidate_decisions%ROWTYPE;
 BEGIN
     SELECT row_version INTO current_version FROM learning_authoring_drafts
         WHERE id=NEW.draft_id AND closed_at IS NULL FOR UPDATE;

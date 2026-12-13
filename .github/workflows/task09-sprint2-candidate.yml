@@ -1,0 +1,53 @@
+name: Task 09 Sprint 2 candidate verification
+on:
+  push:
+    branches: ['feature/task09-sprint2-authoring-publication']
+  pull_request:
+    branches: ['feature/task09-sprint1-learning-definitions']
+permissions:
+  contents: read
+concurrency:
+  group: sprint2-candidate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Ensure FFmpeg for existing media tests
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Full backend verify (unchanged test configuration)
+        working-directory: backend
+        run: mvn -B verify
+      - name: Publish test XML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sprint2-backend-junit
+          path: |
+            backend/target/surefire-reports/TEST-*.xml
+            backend/target/failsafe-reports/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 14
+  java-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Existing AOSP formatting gate
+        env:
+          FORMAT_BASE: '84aacd3531969dbcc7ed7a78e883114a03620100'
+        run: bash scripts/check-java-format.sh
