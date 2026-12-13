@@ -43,19 +43,28 @@ public class LearningAuthoringDraftServiceImpl implements LearningAuthoringDraft
     public Mutation create(Actor actor, Create command) {
         authorize(actor);
         require(command != null, "INVALID_CREATE", "Create command is required");
-        require(repository.lockCatalog(command.dependency()), "CATALOG_PIN_STALE",
+        require(
+                repository.lockCatalog(command.dependency()),
+                "CATALOG_PIN_STALE",
                 "Managed active catalog seal is not current");
         String digest = command.requestDigest();
         UUID resource = command.dependency().levelId();
         var prior = repository.receipt(actor.userId(), "CREATE", resource, command.requestId());
         if (prior.isPresent()) return replay(prior.get(), digest);
-        require(!repository.openDraftExists(resource), "OPEN_DRAFT_EXISTS",
+        require(
+                !repository.openDraftExists(resource),
+                "OPEN_DRAFT_EXISTS",
                 "Only one open draft per level is allowed");
         UUID draftId = UUID.randomUUID();
         repository.insertDraft(draftId, UUID.randomUUID(), actor.userId(), command);
-        repository.record(actor.userId(), "CREATE", resource, command.requestId(),
+        repository.record(
+                actor.userId(),
+                "CREATE",
+                resource,
+                command.requestId(),
                 new Receipt(draftId, 1, digest));
-        repository.audit(actor.userId(), draftId, "LEARNING_DRAFT_CREATE", null, 1, command.reason());
+        repository.audit(
+                actor.userId(), draftId, "LEARNING_DRAFT_CREATE", null, 1, command.reason());
         return new Mutation(draftId, 1, false);
     }
 
@@ -67,31 +76,53 @@ public class LearningAuthoringDraftServiceImpl implements LearningAuthoringDraft
         var prior = repository.receipt(actor.userId(), "APPLY", draft.id(), command.requestId());
         if (prior.isPresent()) return replay(prior.get(), digest);
         require(!draft.closed(), "DRAFT_CLOSED", "Draft is closed");
-        require(draft.version() == command.expectedVersion(), "STALE_DRAFT_VERSION",
+        require(
+                draft.version() == command.expectedVersion(),
+                "STALE_DRAFT_VERSION",
                 "Draft changed since it was read");
         for (Change change : command.changes()) {
             Optional<Ref> current = repository.boundCard(draft.id(), change.wordId());
-            require(Objects.equals(current.orElse(null), change.expectedCard()),
-                    "STALE_WORD_BINDING", "Expected exact word/card binding does not match");
+            require(
+                    Objects.equals(current.orElse(null), change.expectedCard()),
+                    "STALE_WORD_BINDING",
+                    "Expected exact word/card binding does not match");
             if (change.operation() != Operation.ADD) {
                 repository.removeWord(draft.id(), change.wordId());
             }
             if (change.operation() != Operation.REMOVE) {
-                require(repository.insertWord(draft.id(), draft.dependency().releaseId(),
-                                change.wordId(), change.selection().card()),
-                        "INVALID_CARD_PIN", "Card must belong to an exact catalog member");
+                require(
+                        repository.insertWord(
+                                draft.id(),
+                                draft.dependency().releaseId(),
+                                change.wordId(),
+                                change.selection().card()),
+                        "INVALID_CARD_PIN",
+                        "Card must belong to an exact catalog member");
                 for (var quiz : change.selection().quizzes()) {
-                    require(repository.insertQuiz(draft.id(), change.wordId(), quiz),
-                            "INVALID_TEMPLATE_PIN", "Template must match exact target revision and kind");
+                    require(
+                            repository.insertQuiz(draft.id(), change.wordId(), quiz),
+                            "INVALID_TEMPLATE_PIN",
+                            "Template must match exact target revision and kind");
                 }
             }
         }
-        require(repository.advance(draft.id(), command.expectedVersion()),
-                "STALE_DRAFT_VERSION", "CAS failed");
+        require(
+                repository.advance(draft.id(), command.expectedVersion()),
+                "STALE_DRAFT_VERSION",
+                "CAS failed");
         long result = command.expectedVersion() + 1;
-        repository.record(actor.userId(), "APPLY", draft.id(), command.requestId(),
+        repository.record(
+                actor.userId(),
+                "APPLY",
+                draft.id(),
+                command.requestId(),
                 new Receipt(draft.id(), result, digest));
-        repository.audit(actor.userId(), draft.id(), "LEARNING_DRAFT_APPLY", draft.version(), result,
+        repository.audit(
+                actor.userId(),
+                draft.id(),
+                "LEARNING_DRAFT_APPLY",
+                draft.version(),
+                result,
                 "Internal candidate atomic definition selection");
         return new Mutation(draft.id(), result, false);
     }
@@ -102,11 +133,14 @@ public class LearningAuthoringDraftServiceImpl implements LearningAuthoringDraft
     }
 
     @Override
-    public List<WordBinding> list(Actor actor, UUID draftId, long expectedVersion, UUID afterWord,
-                                  int limit) {
+    public List<WordBinding> list(
+            Actor actor, UUID draftId, long expectedVersion, UUID afterWord, int limit) {
         require(limit >= 1 && limit <= 100, "INVALID_PAGE", "Page limit must be between 1 and 100");
         Snapshot draft = lock(actor, draftId);
-        require(draft.version() == expectedVersion, "STALE_DRAFT_VERSION", "Read a fresh draft page");
+        require(
+                draft.version() == expectedVersion,
+                "STALE_DRAFT_VERSION",
+                "Read a fresh draft page");
         return List.copyOf(repository.list(draft.id(), afterWord, limit));
     }
 
@@ -114,31 +148,51 @@ public class LearningAuthoringDraftServiceImpl implements LearningAuthoringDraft
     public Diagnostic diagnose(Actor actor, UUID draftId, long expectedVersion) {
         Snapshot draft = lock(actor, draftId);
         require(draft.version() == expectedVersion, "STALE_DRAFT_VERSION", "Read a fresh draft");
-        return new Diagnostic(draft.id(), draft.version(),
+        return new Diagnostic(
+                draft.id(),
+                draft.version(),
                 repository.coverage(draft.id(), draft.dependency().releaseId()));
     }
 
     private void authorize(Actor actor) {
-        require(actor != null && repository.lockActiveAdmin(actor), "ADMIN_REQUIRED",
+        require(
+                actor != null && repository.lockActiveAdmin(actor),
+                "ADMIN_REQUIRED",
                 "Current active admin and live access session required");
     }
 
     private Snapshot lock(Actor actor, UUID id) {
         authorize(actor);
         require(id != null, "DRAFT_REQUIRED", "Draft ID required");
-        Snapshot initial = repository.find(id, false)
-                .orElseThrow(() -> new LearningValidationException("DRAFT_NOT_FOUND", "Draft not found"));
-        require(repository.lockCatalog(initial.dependency()), "CATALOG_PIN_STALE",
+        Snapshot initial =
+                repository
+                        .find(id, false)
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "DRAFT_NOT_FOUND", "Draft not found"));
+        require(
+                repository.lockCatalog(initial.dependency()),
+                "CATALOG_PIN_STALE",
                 "Managed active catalog seal is not current");
-        Snapshot locked = repository.find(id, true)
-                .orElseThrow(() -> new LearningValidationException("DRAFT_NOT_FOUND", "Draft not found"));
-        require(locked.dependency().equals(initial.dependency()), "CATALOG_PIN_STALE",
+        Snapshot locked =
+                repository
+                        .find(id, true)
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "DRAFT_NOT_FOUND", "Draft not found"));
+        require(
+                locked.dependency().equals(initial.dependency()),
+                "CATALOG_PIN_STALE",
                 "Draft dependency changed");
         return locked;
     }
 
     private Mutation replay(Receipt receipt, String digest) {
-        require(receipt.payloadDigest().equals(digest), "IDEMPOTENCY_CONFLICT",
+        require(
+                receipt.payloadDigest().equals(digest),
+                "IDEMPOTENCY_CONFLICT",
                 "Request ID already used for a different payload");
         return new Mutation(receipt.draftId(), receipt.version(), true);
     }

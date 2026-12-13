@@ -13,31 +13,46 @@ public final class CandidateEvidence {
     private CandidateEvidence() {}
 
     public enum Duty {
-        EDITORIAL, RIGHTS, REHEARSAL
+        EDITORIAL,
+        RIGHTS,
+        REHEARSAL
     }
 
     public enum Action {
-        PUBLISH_CHECK, ROLLBACK_CHECK
+        PUBLISH_CHECK,
+        ROLLBACK_CHECK
     }
 
     public record Pin(String kind, String key, String value) {
         public Pin {
-            require(kind != null && key != null && value != null,
-                    "INVALID_PIN", "Evidence pin cannot contain null");
+            require(
+                    kind != null && key != null && value != null,
+                    "INVALID_PIN",
+                    "Evidence pin cannot contain null");
         }
     }
 
-    public record Counts(long catalogWords, long boundWords, long completeQuizzes,
-                         long missingAudio, long missingStroke, long ineligibleAssets,
-                         boolean catalogRightsCurrent) {
+    public record Counts(
+            long catalogWords,
+            long boundWords,
+            long completeQuizzes,
+            long missingAudio,
+            long missingStroke,
+            long ineligibleAssets,
+            boolean catalogRightsCurrent) {
         public boolean databaseChecksPass() {
-            return catalogWords > 0 && catalogWords == boundWords && boundWords == completeQuizzes
-                    && missingAudio == 0 && missingStroke == 0 && ineligibleAssets == 0
+            return catalogWords > 0
+                    && catalogWords == boundWords
+                    && boundWords == completeQuizzes
+                    && missingAudio == 0
+                    && missingStroke == 0
+                    && ineligibleAssets == 0
                     && catalogRightsCurrent;
         }
     }
 
-    public record Snapshot(UUID draftId, long version, String contentPin, String rightsPin, Counts counts) {
+    public record Snapshot(
+            UUID draftId, long version, String contentPin, String rightsPin, Counts counts) {
         public boolean databaseChecksPass() {
             return counts.databaseChecksPass();
         }
@@ -45,8 +60,8 @@ public final class CandidateEvidence {
 
     public record Report(UUID id, Snapshot snapshot, UUID actorId) {}
 
-    public record Decision(UUID id, UUID reportId, Duty duty, UUID actorId,
-                           boolean approved, UUID previousId) {}
+    public record Decision(
+            UUID id, UUID reportId, Duty duty, UUID actorId, boolean approved, UUID previousId) {}
 
     public record Receipt(String operation, String payloadPin, UUID resultId) {}
 
@@ -61,57 +76,103 @@ public final class CandidateEvidence {
         public Validate {
             checkCommand(draftId, requestId, version);
         }
+
         public String payloadPin() {
             return digest("VALIDATE", draftId, version);
         }
     }
 
-    public record Review(UUID draftId, UUID requestId, long version, UUID reportId, Duty duty,
-                         UUID expectedPreviousId, boolean approved, String evidenceRef) {
+    public record Review(
+            UUID draftId,
+            UUID requestId,
+            long version,
+            UUID reportId,
+            Duty duty,
+            UUID expectedPreviousId,
+            boolean approved,
+            String evidenceRef) {
         public Review {
             checkCommand(draftId, requestId, version);
-            require(reportId != null && (duty == Duty.EDITORIAL || duty == Duty.RIGHTS),
-                    "INVALID_REVIEW", "An exact report and review duty are required");
-            require(evidenceRef != null && !evidenceRef.isBlank() && evidenceRef.length() <= 500
+            require(
+                    reportId != null && (duty == Duty.EDITORIAL || duty == Duty.RIGHTS),
+                    "INVALID_REVIEW",
+                    "An exact report and review duty are required");
+            require(
+                    evidenceRef != null
+                            && !evidenceRef.isBlank()
+                            && evidenceRef.length() <= 500
                             && Normalizer.isNormalized(evidenceRef, Normalizer.Form.NFC)
                             && evidenceRef.codePoints().noneMatch(Character::isISOControl),
-                    "INVALID_EVIDENCE", "Bounded NFC evidence reference required");
+                    "INVALID_EVIDENCE",
+                    "Bounded NFC evidence reference required");
         }
+
         public String payloadPin() {
-            return digest(duty, draftId, version, reportId, expectedPreviousId, approved, evidenceRef);
+            return digest(
+                    duty, draftId, version, reportId, expectedPreviousId, approved, evidenceRef);
         }
     }
 
-    public record Rehearse(UUID draftId, UUID requestId, long version, UUID reportId,
-                           UUID editorialId, UUID rightsId, Action action) {
+    public record Rehearse(
+            UUID draftId,
+            UUID requestId,
+            long version,
+            UUID reportId,
+            UUID editorialId,
+            UUID rightsId,
+            Action action) {
         public Rehearse {
             checkCommand(draftId, requestId, version);
-            require(reportId != null && editorialId != null && rightsId != null && action != null,
-                    "INVALID_REHEARSAL", "Exact report, decisions and rehearsal action required");
+            require(
+                    reportId != null && editorialId != null && rightsId != null && action != null,
+                    "INVALID_REHEARSAL",
+                    "Exact report, decisions and rehearsal action required");
         }
+
         public String payloadPin() {
             return digest(action, draftId, version, reportId, editorialId, rightsId);
         }
     }
 
     public enum ActivationAction {
-        SIMULATE_PUBLISH, SIMULATE_ROLLBACK
+        SIMULATE_PUBLISH,
+        SIMULATE_ROLLBACK
     }
 
-    public record Activation(UUID draftId, UUID requestId, long version, UUID reportId,
-                             UUID editorialId, UUID rightsId, ActivationAction action,
-                             UUID expectedActiveDraftId, long expectedSequence) {
+    public record Activation(
+            UUID draftId,
+            UUID requestId,
+            long version,
+            UUID reportId,
+            UUID editorialId,
+            UUID rightsId,
+            ActivationAction action,
+            UUID expectedActiveDraftId,
+            long expectedSequence) {
         public Activation {
             checkCommand(draftId, requestId, version);
-            require(reportId != null && editorialId != null && rightsId != null && action != null
-                            && expectedSequence >= 0 && expectedSequence < AuthoringDraft.MAX_VERSION
+            require(
+                    reportId != null
+                            && editorialId != null
+                            && rightsId != null
+                            && action != null
+                            && expectedSequence >= 0
+                            && expectedSequence < AuthoringDraft.MAX_VERSION
                             && ((expectedSequence == 0) == (expectedActiveDraftId == null)),
-                    "INVALID_ACTIVATION", "Exact evidence and active pointer CAS required");
+                    "INVALID_ACTIVATION",
+                    "Exact evidence and active pointer CAS required");
         }
 
         public String payloadPin() {
-            return digest(action, draftId, version, reportId, editorialId, rightsId,
-                    expectedActiveDraftId, expectedSequence);
+            return digest(
+                    action,
+                    draftId,
+                    version,
+                    reportId,
+                    editorialId,
+                    rightsId,
+                    expectedActiveDraftId,
+                    expectedSequence);
         }
     }
 
@@ -124,20 +185,32 @@ public final class CandidateEvidence {
     public record Seal(UUID draftId, UUID reportId, UUID editorialId, UUID rightsId) {}
 
     public static long nextActivation(Activation command, Active active, boolean sealed) {
-        require(java.util.Objects.equals(command.expectedActiveDraftId(), active.draftId())
+        require(
+                java.util.Objects.equals(command.expectedActiveDraftId(), active.draftId())
                         && command.expectedSequence() == active.sequence(),
-                "STALE_ACTIVE_POINTER", "Candidate activation pointer changed");
-        require(!command.draftId().equals(active.draftId()), "ALREADY_ACTIVE", "Candidate already active");
-        require(command.action() == ActivationAction.SIMULATE_PUBLISH ? !sealed
+                "STALE_ACTIVE_POINTER",
+                "Candidate activation pointer changed");
+        require(
+                !command.draftId().equals(active.draftId()),
+                "ALREADY_ACTIVE",
+                "Candidate already active");
+        require(
+                command.action() == ActivationAction.SIMULATE_PUBLISH
+                        ? !sealed
                         : sealed && active.sequence() > 0,
-                "INVALID_ACTIVATION_STATE", "Publish requires an open draft; rollback requires sealed history");
+                "INVALID_ACTIVATION_STATE",
+                "Publish requires an open draft; rollback requires sealed history");
         return active.sequence() + 1;
     }
 
     private static void checkCommand(UUID draftId, UUID requestId, long version) {
-        require(draftId != null && requestId != null && version > 0
+        require(
+                draftId != null
+                        && requestId != null
+                        && version > 0
                         && version <= AuthoringDraft.MAX_VERSION,
-                "INVALID_COMMAND", "Exact draft version and request ID required");
+                "INVALID_COMMAND",
+                "Exact draft version and request ID required");
     }
 
     public static String digest(Object... values) {
@@ -151,9 +224,10 @@ public final class CandidateEvidence {
     }
 
     public static String pins(String scope, AuthoringDraft.Snapshot draft, List<Pin> rows) {
-        var sorted = rows.stream()
-                .sorted(Comparator.comparing(Pin::kind).thenComparing(Pin::key))
-                .toList();
+        var sorted =
+                rows.stream()
+                        .sorted(Comparator.comparing(Pin::kind).thenComparing(Pin::key))
+                        .toList();
         var parts = new ArrayList<String>();
         parts.add("learning-candidate-pins-v1");
         parts.add(scope);
@@ -164,8 +238,12 @@ public final class CandidateEvidence {
         parts.add(Integer.toString(sorted.size()));
         Pin previous = null;
         for (Pin pin : sorted) {
-            require(previous == null || !previous.kind().equals(pin.kind()) || !previous.key().equals(pin.key()),
-                    "DUPLICATE_EVIDENCE_PIN", "Duplicate evidence pin key");
+            require(
+                    previous == null
+                            || !previous.kind().equals(pin.kind())
+                            || !previous.key().equals(pin.key()),
+                    "DUPLICATE_EVIDENCE_PIN",
+                    "Duplicate evidence pin key");
             parts.add(pin.kind());
             parts.add(pin.key());
             parts.add(pin.value());
@@ -175,18 +253,28 @@ public final class CandidateEvidence {
     }
 
     public static void requireCurrent(Report report, Snapshot current) {
-        require(report.snapshot().equals(current), "STALE_EVIDENCE",
+        require(
+                report.snapshot().equals(current),
+                "STALE_EVIDENCE",
                 "Draft content, version or current rights changed");
     }
 
     public static void requireApprovals(Report report, Decision editorial, Decision rights) {
-        require(report.snapshot().databaseChecksPass(), "VALIDATION_INCOMPLETE",
+        require(
+                report.snapshot().databaseChecksPass(),
+                "VALIDATION_INCOMPLETE",
                 "Database closure or rights check failed");
-        require(editorial != null && rights != null
-                        && editorial.reportId().equals(report.id()) && rights.reportId().equals(report.id())
-                        && editorial.duty() == Duty.EDITORIAL && rights.duty() == Duty.RIGHTS
-                        && editorial.approved() && rights.approved()
+        require(
+                editorial != null
+                        && rights != null
+                        && editorial.reportId().equals(report.id())
+                        && rights.reportId().equals(report.id())
+                        && editorial.duty() == Duty.EDITORIAL
+                        && rights.duty() == Duty.RIGHTS
+                        && editorial.approved()
+                        && rights.approved()
                         && !editorial.actorId().equals(rights.actorId()),
-                "APPROVALS_REQUIRED", "Distinct editorial and rights approvals for exact report required");
+                "APPROVALS_REQUIRED",
+                "Distinct editorial and rights approvals for exact report required");
     }
 }

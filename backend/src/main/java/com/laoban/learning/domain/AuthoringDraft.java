@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Internal candidate commands for selecting existing immutable definitions.
- * Not a replacement for D1 AuthorCommand or the canonical V2 wire digest.
+ * Internal candidate commands for selecting existing immutable definitions. Not a replacement for
+ * D1 AuthorCommand or the canonical V2 wire digest.
  */
 public final class AuthoringDraft {
     public static final long MAX_VERSION = 9_007_199_254_740_991L;
@@ -18,34 +18,53 @@ public final class AuthoringDraft {
 
     public record Actor(UUID userId, UUID sessionId, UUID accessTokenId) {
         public Actor {
-            require(userId != null && sessionId != null && accessTokenId != null,
-                    "ACTOR_REQUIRED", "Authenticated actor, session and access token are required");
+            require(
+                    userId != null && sessionId != null && accessTokenId != null,
+                    "ACTOR_REQUIRED",
+                    "Authenticated actor, session and access token are required");
         }
     }
 
     public record CatalogPin(UUID levelId, UUID releaseId, String contentDigest) {
         public CatalogPin {
-            require(levelId != null && releaseId != null && contentDigest != null
+            require(
+                    levelId != null
+                            && releaseId != null
+                            && contentDigest != null
                             && contentDigest.matches("[0-9a-f]{64}"),
-                    "INVALID_CATALOG_PIN", "Exact catalog seal is required");
+                    "INVALID_CATALOG_PIN",
+                    "Exact catalog seal is required");
         }
     }
 
     public record Create(UUID requestId, CatalogPin dependency, String versionCode, String reason) {
         public Create {
-            require(requestId != null && dependency != null && versionCode != null
+            require(
+                    requestId != null
+                            && dependency != null
+                            && versionCode != null
                             && versionCode.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,79}"),
-                    "INVALID_CREATE", "Request, catalog pin and bounded version code are required");
-            require(reason != null && !reason.isBlank() && reason.length() <= 500
+                    "INVALID_CREATE",
+                    "Request, catalog pin and bounded version code are required");
+            require(
+                    reason != null
+                            && !reason.isBlank()
+                            && reason.length() <= 500
                             && Normalizer.isNormalized(reason, Normalizer.Form.NFC)
                             && reason.codePoints().noneMatch(Character::isISOControl),
-                    "INVALID_REASON", "A nonblank NFC audit reason of at most 500 characters is required");
+                    "INVALID_REASON",
+                    "A nonblank NFC audit reason of at most 500 characters is required");
         }
 
         public String requestDigest() {
-            return CanonicalDigest.sha256Hex(List.of("authoring-internal-create-v1",
-                    dependency.levelId().toString(), dependency.releaseId().toString(),
-                    dependency.contentDigest(), versionCode, reason));
+            return CanonicalDigest.sha256Hex(
+                    List.of(
+                            "authoring-internal-create-v1",
+                            dependency.levelId().toString(),
+                            dependency.releaseId().toString(),
+                            dependency.contentDigest(),
+                            versionCode,
+                            reason));
         }
     }
 
@@ -55,25 +74,39 @@ public final class AuthoringDraft {
         }
     }
 
-    public enum Operation { ADD, REPLACE, REMOVE }
+    public enum Operation {
+        ADD,
+        REPLACE,
+        REMOVE
+    }
 
     public enum QuizKind {
-        HANZI_TO_MEANING, MEANING_TO_HANZI, HANZI_TO_PINYIN, AUDIO_TO_HANZI
+        HANZI_TO_MEANING,
+        MEANING_TO_HANZI,
+        HANZI_TO_PINYIN,
+        AUDIO_TO_HANZI
     }
 
     public record QuizPin(QuizKind kind, Ref template) {
         public QuizPin {
-            require(kind != null && template != null, "INVALID_QUIZ_PIN", "Kind and template required");
+            require(
+                    kind != null && template != null,
+                    "INVALID_QUIZ_PIN",
+                    "Kind and template required");
         }
     }
 
     public record Selection(Ref card, List<QuizPin> quizzes) {
         public Selection {
-            require(card != null && quizzes != null && quizzes.size() <= 4,
-                    "INVALID_SELECTION", "Card and at most four quiz pins required");
+            require(
+                    card != null && quizzes != null && quizzes.size() <= 4,
+                    "INVALID_SELECTION",
+                    "Card and at most four quiz pins required");
             var kinds = new HashSet<QuizKind>();
             for (QuizPin quiz : quizzes) {
-                require(quiz != null && kinds.add(quiz.kind()), "DUPLICATE_QUIZ",
+                require(
+                        quiz != null && kinds.add(quiz.kind()),
+                        "DUPLICATE_QUIZ",
                         "At most one template per quiz kind");
             }
             quizzes = List.copyOf(quizzes);
@@ -82,24 +115,38 @@ public final class AuthoringDraft {
 
     public record Change(UUID wordId, Operation operation, Ref expectedCard, Selection selection) {
         public Change {
-            require(wordId != null && operation != null, "INVALID_CHANGE", "Word and operation required");
-            require(switch (operation) {
-                case ADD -> expectedCard == null && selection != null;
-                case REPLACE -> expectedCard != null && selection != null;
-                case REMOVE -> expectedCard != null && selection == null;
-            }, "INVALID_CHANGE_SHAPE", "Add, replace and remove require exact respective pins");
+            require(
+                    wordId != null && operation != null,
+                    "INVALID_CHANGE",
+                    "Word and operation required");
+            require(
+                    switch (operation) {
+                        case ADD -> expectedCard == null && selection != null;
+                        case REPLACE -> expectedCard != null && selection != null;
+                        case REMOVE -> expectedCard != null && selection == null;
+                    },
+                    "INVALID_CHANGE_SHAPE",
+                    "Add, replace and remove require exact respective pins");
         }
     }
 
     public record Apply(UUID draftId, UUID requestId, long expectedVersion, List<Change> changes) {
         public Apply {
-            require(draftId != null && requestId != null && expectedVersion > 0
-                            && expectedVersion < MAX_VERSION && changes != null
-                            && !changes.isEmpty() && changes.size() <= MAX_CHANGES,
-                    "INVALID_APPLY", "A bounded nonempty batch and exact version are required");
+            require(
+                    draftId != null
+                            && requestId != null
+                            && expectedVersion > 0
+                            && expectedVersion < MAX_VERSION
+                            && changes != null
+                            && !changes.isEmpty()
+                            && changes.size() <= MAX_CHANGES,
+                    "INVALID_APPLY",
+                    "A bounded nonempty batch and exact version are required");
             var words = new HashSet<UUID>();
             for (Change change : changes) {
-                require(change != null && words.add(change.wordId()), "DUPLICATE_WORD",
+                require(
+                        change != null && words.add(change.wordId()),
+                        "DUPLICATE_WORD",
                         "A batch may modify each word at most once");
             }
             changes = List.copyOf(changes);
@@ -141,16 +188,26 @@ public final class AuthoringDraft {
         }
     }
 
-    public record Snapshot(UUID id, UUID reservedReleaseId, CatalogPin dependency,
-                           String versionCode, long version, boolean closed) {}
+    public record Snapshot(
+            UUID id,
+            UUID reservedReleaseId,
+            CatalogPin dependency,
+            String versionCode,
+            long version,
+            boolean closed) {}
+
     public record Receipt(UUID draftId, long version, String payloadDigest) {}
+
     public record Mutation(UUID draftId, long version, boolean replayed) {}
+
     public record WordBinding(UUID wordId, int wordRevision, Ref target, Ref card) {}
 
     /** Structural coverage only: never a valid publication receipt. */
     public record Coverage(long catalogWords, long boundWords, long wordsWithFourQuizzes) {
         public boolean structurallyComplete() {
-            return catalogWords > 0 && catalogWords == boundWords && boundWords == wordsWithFourQuizzes;
+            return catalogWords > 0
+                    && catalogWords == boundWords
+                    && boundWords == wordsWithFourQuizzes;
         }
     }
 

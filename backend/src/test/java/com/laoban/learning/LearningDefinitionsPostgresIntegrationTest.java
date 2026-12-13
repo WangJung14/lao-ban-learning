@@ -77,9 +77,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Isolated PostgreSQL 17 integration & hardening test for Sprint 1 (V30 -> V31 -> V32).
- * Verifies all 15 Sprint 1 ACs plus S1-TL-01, S1-TL-02, S1-TL-03, authoritative bytes/stroke
- * verification, snapshot vs live eligibility separation, and direct SQL FK/trigger negatives.
+ * Isolated PostgreSQL 17 integration & hardening test for Sprint 1 (V30 -> V31 -> V32). Verifies
+ * all 15 Sprint 1 ACs plus S1-TL-01, S1-TL-02, S1-TL-03, authoritative bytes/stroke verification,
+ * snapshot vs live eligibility separation, and direct SQL FK/trigger negatives.
  */
 @Testcontainers
 class LearningDefinitionsPostgresIntegrationTest {
@@ -148,13 +148,19 @@ class LearningDefinitionsPostgresIntegrationTest {
                 new DriverManagerDataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
 
         // 1. Migrate to V30 baseline, seed synthetic catalog + media + links, then upgrade to V32.
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("30").load().migrate();
+        Flyway.configure()
+                .dataSource(ds)
+                .locations("classpath:db/migration")
+                .target("30")
+                .load()
+                .migrate();
 
         JdbcTemplate jdbc = new JdbcTemplate(ds);
         TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
         StagedMediaPaths staged = seedSyntheticCatalogAndMedia(jdbc, tx, mediaRoot);
 
-        Flyway upgrade = Flyway.configure().dataSource(ds).locations("classpath:db/migration").load();
+        Flyway upgrade =
+                Flyway.configure().dataSource(ds).locations("classpath:db/migration").load();
         upgrade.migrate();
         upgrade.validate();
         assertThat(upgrade.info().current().getVersion().getVersion()).isEqualTo("35");
@@ -247,8 +253,8 @@ class LearningDefinitionsPostgresIntegrationTest {
         assertThatThrownBy(
                         () ->
                                 jdbc.update(
-                                        "UPDATE learning_target_revisions SET sense_gloss_vi = 'tamper'"
-                                                + " WHERE target_id = ? AND revision_no = 1",
+                                        "UPDATE learning_target_revisions SET sense_gloss_vi ="
+                                            + " 'tamper' WHERE target_id = ? AND revision_no = 1",
                                         targetA1.targetId()))
                 .isInstanceOf(DataAccessException.class);
 
@@ -325,16 +331,16 @@ class LearningDefinitionsPostgresIntegrationTest {
                         () ->
                                 jdbc.update(
                                         """
-                                        INSERT INTO learning_rubric_revisions(
-                                            rubric_id, revision_no, target_id, target_revision_no,
-                                            word_id, word_revision_no, question_kind,
-                                            normalization_version, accepted_answers, options_bundle,
-                                            audio_asset_id, audio_media_type, semantic_digest, created_by
-                                        )
-                                        VALUES (?, 1, ?, 1, ?, 1, 'AUDIO_TO_HANZI',
-                                                'PINYIN_CORE_V1', '["爸爸"]'::jsonb, '["爸爸","妈妈"]'::jsonb,
-                                                ?, 'AUDIO', ?, ?)
-                                        """,
+INSERT INTO learning_rubric_revisions(
+    rubric_id, revision_no, target_id, target_revision_no,
+    word_id, word_revision_no, question_kind,
+    normalization_version, accepted_answers, options_bundle,
+    audio_asset_id, audio_media_type, semantic_digest, created_by
+)
+VALUES (?, 1, ?, 1, ?, 1, 'AUDIO_TO_HANZI',
+        'PINYIN_CORE_V1', '["爸爸"]'::jsonb, '["爸爸","妈妈"]'::jsonb,
+        ?, 'AUDIO', ?, ?)
+""",
                                         rogueRubricId,
                                         targetA1.targetId(),
                                         WORD_A_ID,
@@ -372,14 +378,14 @@ class LearningDefinitionsPostgresIntegrationTest {
                         () ->
                                 jdbc.update(
                                         """
-                                        INSERT INTO learning_quiz_templates(
-                                            template_id, revision_no, mode, question_kind,
-                                            generator_version, rubric_id, rubric_revision_no,
-                                            stimulus_contract, distractor_policy, semantic_digest, created_by
-                                        )
-                                        VALUES (?, 1, 'M1_PRACTICE', 'HANZI_TO_MEANING',
-                                                'gen-m1-v1', ?, 1, '{}'::jsonb, '{}'::jsonb, ?, ?)
-                                        """,
+INSERT INTO learning_quiz_templates(
+    template_id, revision_no, mode, question_kind,
+    generator_version, rubric_id, rubric_revision_no,
+    stimulus_contract, distractor_policy, semantic_digest, created_by
+)
+VALUES (?, 1, 'M1_PRACTICE', 'HANZI_TO_MEANING',
+        'gen-m1-v1', ?, 1, '{}'::jsonb, '{}'::jsonb, ?, ?)
+""",
                                         UUID.randomUUID(),
                                         audioRubricA1.rubricId(),
                                         "b".repeat(64),
@@ -441,11 +447,11 @@ class LearningDefinitionsPostgresIntegrationTest {
                         () ->
                                 jdbc.update(
                                         """
-                                        INSERT INTO learning_card_definitions(
-                                            id, target_id, target_is_primary, direction_code, created_by
-                                        )
-                                        VALUES (?, ?, true, 'RECOGNIZE_MEANING', ?)
-                                        """,
+INSERT INTO learning_card_definitions(
+    id, target_id, target_is_primary, direction_code, created_by
+)
+VALUES (?, ?, true, 'RECOGNIZE_MEANING', ?)
+""",
                                         UUID.randomUUID(),
                                         targetASecondary.targetId(),
                                         ADMIN_ID))
@@ -480,19 +486,20 @@ class LearningDefinitionsPostgresIntegrationTest {
                                 1,
                                 ADMIN_ID));
 
-        // S1-TL-02 Direct SQL negative: card_version with wrong target_revision_no for rubric fails FK!
+        // S1-TL-02 Direct SQL negative: card_version with wrong target_revision_no for rubric fails
+        // FK!
         assertThatThrownBy(
                         () ->
                                 jdbc.update(
                                         """
-                                        INSERT INTO learning_card_versions(
-                                            card_id, semantic_version, target_id, target_revision_no,
-                                            rubric_id, rubric_revision_no, rubric_question_kind,
-                                            review_policy_id, review_policy_revision_no,
-                                            semantic_digest, created_by
-                                        )
-                                        VALUES (?, 99, ?, 2, ?, 1, 'HANZI_TO_MEANING', ?, 1, ?, ?)
-                                        """,
+INSERT INTO learning_card_versions(
+    card_id, semantic_version, target_id, target_revision_no,
+    rubric_id, rubric_revision_no, rubric_question_kind,
+    review_policy_id, review_policy_revision_no,
+    semantic_digest, created_by
+)
+VALUES (?, 99, ?, 2, ?, 1, 'HANZI_TO_MEANING', ?, 1, ?, ?)
+""",
                                         cardA1.cardId(),
                                         targetA1.targetId(),
                                         recognitionA1.rubricId(),
@@ -545,7 +552,8 @@ class LearningDefinitionsPostgresIntegrationTest {
         assertThat(editorialReuse.outcome())
                 .isEqualTo(CompatibilityOutcome.COMPATIBLE_EDITORIAL_REUSE);
 
-        // S1-TL-02: Incompatible new semantic version with forged priorTargetRevisionNo=1 (should be 2!) REJECTED
+        // S1-TL-02: Incompatible new semantic version with forged priorTargetRevisionNo=1 (should
+        // be 2!) REJECTED
         RubricRevisionView recognitionA3 =
                 rubricService.addRubricRevision(
                         new AddRubricRevisionCommand(
@@ -593,20 +601,21 @@ class LearningDefinitionsPostgresIntegrationTest {
                                 ADMIN_ID));
         assertThat(cardA2.semanticVersion()).isEqualTo(2);
 
-        // S1-TL-02 Direct SQL negative: forged old_target_revision_no on compatibility_decisions blocked by trigger!
+        // S1-TL-02 Direct SQL negative: forged old_target_revision_no on compatibility_decisions
+        // blocked by trigger!
         assertThatThrownBy(
                         () ->
                                 jdbc.update(
                                         """
-                                        INSERT INTO learning_compatibility_decisions(
-                                            id, old_card_id, old_semantic_version,
-                                            new_card_id, new_semantic_version,
-                                            target_id, old_target_revision_no, new_target_revision_no,
-                                            outcome, evidence_ref, actor_id
-                                        )
-                                        VALUES (?, ?, 1, ?, 1, ?, 1, 3,
-                                                'COMPATIBLE_EDITORIAL_REUSE', 'sql/forged', ?)
-                                        """,
+INSERT INTO learning_compatibility_decisions(
+    id, old_card_id, old_semantic_version,
+    new_card_id, new_semantic_version,
+    target_id, old_target_revision_no, new_target_revision_no,
+    outcome, evidence_ref, actor_id
+)
+VALUES (?, ?, 1, ?, 1, ?, 1, 3,
+        'COMPATIBLE_EDITORIAL_REUSE', 'sql/forged', ?)
+""",
                                         UUID.randomUUID(),
                                         cardA1.cardId(),
                                         cardA1.cardId(),
@@ -626,11 +635,20 @@ class LearningDefinitionsPostgresIntegrationTest {
                                                 1,
                                                 List.of(
                                                         new OccurrenceInput(
-                                                                0, CHAR_BA_ID, 1, STROKE_SUPP_CLEARED),
+                                                                0,
+                                                                CHAR_BA_ID,
+                                                                1,
+                                                                STROKE_SUPP_CLEARED),
                                                         new OccurrenceInput(
-                                                                1, CHAR_SUPP_ID, 1, STROKE_SUPP_CLEARED),
+                                                                1,
+                                                                CHAR_SUPP_ID,
+                                                                1,
+                                                                STROKE_SUPP_CLEARED),
                                                         new OccurrenceInput(
-                                                                2, CHAR_BA_ID, 1, STROKE_BA_CLEARED)),
+                                                                2,
+                                                                CHAR_BA_ID,
+                                                                1,
+                                                                STROKE_BA_CLEARED)),
                                                 ADMIN_ID)))
                 .isInstanceOf(LearningValidationException.class)
                 .hasMessageContaining("character_revision_media");
@@ -643,7 +661,8 @@ class LearningDefinitionsPostgresIntegrationTest {
                                 1,
                                 List.of(
                                         new OccurrenceInput(0, CHAR_BA_ID, 1, STROKE_BA_CLEARED),
-                                        new OccurrenceInput(1, CHAR_SUPP_ID, 1, STROKE_SUPP_CLEARED),
+                                        new OccurrenceInput(
+                                                1, CHAR_SUPP_ID, 1, STROKE_SUPP_CLEARED),
                                         new OccurrenceInput(2, CHAR_BA_ID, 1, null)),
                                 ADMIN_ID));
         assertThat(occsA).hasSize(3);
@@ -669,18 +688,19 @@ class LearningDefinitionsPostgresIntegrationTest {
         assertThat(occsB.get(0).snapshotEligibilityStatus())
                 .isEqualTo(StrokeEligibilityStatus.BLOCKED_COUNT_MISMATCH);
 
-        // S1-TL-01 Direct SQL negative: inserting occurrence with wrong word_character_links fails FK
+        // S1-TL-01 Direct SQL negative: inserting occurrence with wrong word_character_links fails
+        // FK
         assertThatThrownBy(
                         () ->
                                 jdbc.update(
                                         """
-                                        INSERT INTO learning_character_occurrences(
-                                            word_id, word_revision_no, codepoint_position,
-                                            character_id, character_revision_no,
-                                            eligibility_status, blocking_reason, created_by
-                                        )
-                                        VALUES (?, 1, 9, ?, 1, 'BLOCKED_MISSING_STROKE', 'sql-test', ?)
-                                        """,
+INSERT INTO learning_character_occurrences(
+    word_id, word_revision_no, codepoint_position,
+    character_id, character_revision_no,
+    eligibility_status, blocking_reason, created_by
+)
+VALUES (?, 1, 9, ?, 1, 'BLOCKED_MISSING_STROKE', 'sql-test', ?)
+""",
                                         WORD_A_ID,
                                         CHAR_BA_ID,
                                         ADMIN_ID))
@@ -741,7 +761,8 @@ class LearningDefinitionsPostgresIntegrationTest {
         assertThat(restrictedSameHash.liveEligibilityStatus())
                 .isEqualTo(AudioEligibilityStatus.UNAVAILABLE_REVOKED);
 
-        // Valid LEXICAL audio link with real verified bytes (using AUDIO_A_REVOCABLE so we can revoke live!)
+        // Valid LEXICAL audio link with real verified bytes (using AUDIO_A_REVOCABLE so we can
+        // revoke live!)
         AudioLinkView revocableLink =
                 audioService.linkTargetAudio(
                         new LinkTargetAudioCommand(
@@ -817,14 +838,16 @@ class LearningDefinitionsPostgresIntegrationTest {
                 "{\"strokes\":[\"s1\",\"s2\",\"s3\",\"s4\",\"s5\",\"s6\",\"s7\",\"s8\"]}"
                         .getBytes(StandardCharsets.UTF_8);
         byte[] strokeSuppBytes = "{\"strokes\":[\"s1\"]}".getBytes(StandardCharsets.UTF_8);
-        // Declared stroke_count for 妈 is 6, but payload has only 3 strokes -> BLOCKED_COUNT_MISMATCH!
+        // Declared stroke_count for 妈 is 6, but payload has only 3 strokes ->
+        // BLOCKED_COUNT_MISMATCH!
         byte[] strokeMaBadCountBytes =
                 "{\"strokes\":[\"s1\",\"s2\",\"s3\"]}".getBytes(StandardCharsets.UTF_8);
 
         String audioASha = writeMediaFile(mediaRoot, "audio", "mp3", audioABytes).sha256();
         String audioBSha = writeMediaFile(mediaRoot, "audio", "mp3", audioBBytes).sha256();
         StagedFile strokeBa = writeMediaFile(mediaRoot, "strokes", "json", strokeBaBytes);
-        String strokeSuppSha = writeMediaFile(mediaRoot, "strokes", "json", strokeSuppBytes).sha256();
+        String strokeSuppSha =
+                writeMediaFile(mediaRoot, "strokes", "json", strokeSuppBytes).sha256();
         String strokeMaBadSha =
                 writeMediaFile(mediaRoot, "strokes", "json", strokeMaBadCountBytes).sha256();
 
@@ -853,23 +876,24 @@ class LearningDefinitionsPostgresIntegrationTest {
                 strokeMaBadSha,
                 strokeMaBadCountBytes.length);
 
-        // Insert media_assets respecting V17 guard_media_asset() lifecycle (PENDING first, then UPDATE)
+        // Insert media_assets respecting V17 guard_media_asset() lifecycle (PENDING first, then
+        // UPDATE)
         jdbc.update(
                 """
-                INSERT INTO media_assets(
-                    id, object_id, media_type, source_type, provider,
-                    source_reference, license_reference, status,
-                    review_status, rights_status, created_by, created_at
-                )
-                VALUES
-                    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://a1', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
-                    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://a2', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
-                    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://b1', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
-                    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://a3', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
-                    (?, ?, 'STROKE_DATA', 'MANUAL', 'synthetic', 'synth://s1', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
-                    (?, ?, 'STROKE_DATA', 'MANUAL', 'synthetic', 'synth://s2', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
-                    (?, ?, 'STROKE_DATA', 'MANUAL', 'synthetic', 'synth://s3', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?)
-                """,
+INSERT INTO media_assets(
+    id, object_id, media_type, source_type, provider,
+    source_reference, license_reference, status,
+    review_status, rights_status, created_by, created_at
+)
+VALUES
+    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://a1', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
+    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://a2', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
+    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://b1', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
+    (?, ?, 'AUDIO', 'NATIVE', 'synthetic', 'synth://a3', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
+    (?, ?, 'STROKE_DATA', 'MANUAL', 'synthetic', 'synth://s1', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
+    (?, ?, 'STROKE_DATA', 'MANUAL', 'synthetic', 'synth://s2', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?),
+    (?, ?, 'STROKE_DATA', 'MANUAL', 'synthetic', 'synth://s3', 'CC0-synth', 'READY', 'PENDING_REVIEW', 'PENDING', ?, ?)
+""",
                 AUDIO_A_CLEARED,
                 AUDIO_OBJ_A,
                 ADMIN_ID,
@@ -899,14 +923,15 @@ class LearningDefinitionsPostgresIntegrationTest {
                 ADMIN_ID,
                 now);
 
-        // Approve and clear all assets initially so V17 word_revision_media/character_revision_media triggers allow linking
+        // Approve and clear all assets initially so V17
+        // word_revision_media/character_revision_media triggers allow linking
         jdbc.update(
                 """
-                UPDATE media_assets
-                SET review_status = 'APPROVED', reviewed_by = ?, reviewed_at = ?, review_reason = 'synth ok',
-                    rights_status = 'CLEARED', rights_by = ?, rights_at = ?, rights_reason = 'synth cleared'
-                WHERE id IN (?, ?, ?, ?, ?, ?, ?)
-                """,
+UPDATE media_assets
+SET review_status = 'APPROVED', reviewed_by = ?, reviewed_at = ?, review_reason = 'synth ok',
+    rights_status = 'CLEARED', rights_by = ?, rights_at = ?, rights_reason = 'synth cleared'
+WHERE id IN (?, ?, ?, ?, ?, ?, ?)
+""",
                 ADMIN_ID,
                 now,
                 ADMIN_ID,
@@ -919,7 +944,8 @@ class LearningDefinitionsPostgresIntegrationTest {
                 STROKE_SUPP_CLEARED,
                 STROKE_MA_BAD_COUNT);
 
-        // Insert characters, character_revisions, and character_revision_media inside ONE transaction (V17 assembly_xid!)
+        // Insert characters, character_revisions, and character_revision_media inside ONE
+        // transaction (V17 assembly_xid!)
         String suppChar = "\uD840\uDC00";
         tx.executeWithoutResult(
                 status -> {
@@ -931,14 +957,14 @@ class LearningDefinitionsPostgresIntegrationTest {
                             suppChar);
                     jdbc.update(
                             """
-                            INSERT INTO character_revisions(
-                                character_id, revision_no, readings, stroke_count, meaning_vi, created_by
-                            )
-                            VALUES
-                                (?, 1, '[{"pinyin":"bà","meaningVi":"bố"}]'::jsonb, 8, 'bố', ?),
-                                (?, 1, '[{"pinyin":"mā","meaningVi":"mẹ"}]'::jsonb, 6, 'mẹ', ?),
-                                (?, 1, '[{"pinyin":"yī","meaningVi":"supp"}]'::jsonb, 1, 'supp', ?)
-                            """,
+INSERT INTO character_revisions(
+    character_id, revision_no, readings, stroke_count, meaning_vi, created_by
+)
+VALUES
+    (?, 1, '[{"pinyin":"bà","meaningVi":"bố"}]'::jsonb, 8, 'bố', ?),
+    (?, 1, '[{"pinyin":"mā","meaningVi":"mẹ"}]'::jsonb, 6, 'mẹ', ?),
+    (?, 1, '[{"pinyin":"yī","meaningVi":"supp"}]'::jsonb, 1, 'supp', ?)
+""",
                             CHAR_BA_ID,
                             ADMIN_ID,
                             CHAR_MA_ID,
@@ -966,7 +992,8 @@ class LearningDefinitionsPostgresIntegrationTest {
                             STROKE_MA_BAD_COUNT);
                 });
 
-        // Insert words, word_revisions, word_character_links, and word_revision_media inside ONE transaction!
+        // Insert words, word_revisions, word_character_links, and word_revision_media inside ONE
+        // transaction!
         tx.executeWithoutResult(
                 status -> {
                     jdbc.update("INSERT INTO words(id) VALUES (?), (?)", WORD_A_ID, WORD_B_ID);
@@ -987,15 +1014,15 @@ class LearningDefinitionsPostgresIntegrationTest {
                             ADMIN_ID);
                     jdbc.update(
                             """
-                            INSERT INTO word_character_links(
-                                word_id, revision_no, position, character_id, character_revision_no, reading
-                            )
-                            VALUES (?, 1, 0, ?, 1, 'bà'),
-                                   (?, 1, 1, ?, 1, 'yī'),
-                                   (?, 1, 2, ?, 1, 'ba'),
-                                   (?, 1, 0, ?, 1, 'mā'),
-                                   (?, 1, 1, ?, 1, 'ma')
-                            """,
+INSERT INTO word_character_links(
+    word_id, revision_no, position, character_id, character_revision_no, reading
+)
+VALUES (?, 1, 0, ?, 1, 'bà'),
+       (?, 1, 1, ?, 1, 'yī'),
+       (?, 1, 2, ?, 1, 'ba'),
+       (?, 1, 0, ?, 1, 'mā'),
+       (?, 1, 1, ?, 1, 'ma')
+""",
                             WORD_A_ID,
                             CHAR_BA_ID,
                             WORD_A_ID,
@@ -1008,15 +1035,15 @@ class LearningDefinitionsPostgresIntegrationTest {
                             CHAR_MA_ID);
                     jdbc.update(
                             """
-                            INSERT INTO word_revision_media(
-                                id, word_id, revision_no, asset_id, media_type, reading, locale, is_default
-                            )
-                            VALUES
-                                (?, ?, 1, ?, 'AUDIO', 'bà ba', 'zh-CN', true),
-                                (?, ?, 1, ?, 'AUDIO', 'bà ba', 'zh-CN', false),
-                                (?, ?, 1, ?, 'AUDIO', 'bà ba', 'zh-CN', false),
-                                (?, ?, 1, ?, 'AUDIO', 'mā ma', 'zh-CN', true)
-                            """,
+INSERT INTO word_revision_media(
+    id, word_id, revision_no, asset_id, media_type, reading, locale, is_default
+)
+VALUES
+    (?, ?, 1, ?, 'AUDIO', 'bà ba', 'zh-CN', true),
+    (?, ?, 1, ?, 'AUDIO', 'bà ba', 'zh-CN', false),
+    (?, ?, 1, ?, 'AUDIO', 'bà ba', 'zh-CN', false),
+    (?, ?, 1, ?, 'AUDIO', 'mā ma', 'zh-CN', true)
+""",
                             UUID.randomUUID(),
                             WORD_A_ID,
                             AUDIO_A_CLEARED,
@@ -1031,7 +1058,8 @@ class LearningDefinitionsPostgresIntegrationTest {
                             AUDIO_B_CLEARED);
                 });
 
-        // Now revoke AUDIO_A_SAME_HASH_RESTRICTED to RESTRICTED (leaving AUDIO_A_CLEARED with same hash CLEARED!)
+        // Now revoke AUDIO_A_SAME_HASH_RESTRICTED to RESTRICTED (leaving AUDIO_A_CLEARED with same
+        // hash CLEARED!)
         jdbc.update(
                 """
                 UPDATE media_assets
