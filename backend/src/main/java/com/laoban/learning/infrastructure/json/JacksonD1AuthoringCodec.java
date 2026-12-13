@@ -14,12 +14,16 @@ import com.laoban.learning.domain.D1Authoring.Ref;
 import com.laoban.learning.domain.LearningValidationException;
 
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.UUID;
 
 @Component
+@Profile("test")
+@ConditionalOnProperty(name="learning.authoring.d1.enabled",havingValue="true")
 public class JacksonD1AuthoringCodec implements D1AuthoringCodec {
     private final D1AuthoringSchemas schemas=new D1AuthoringSchemas();
 
@@ -48,6 +52,7 @@ public class JacksonD1AuthoringCodec implements D1AuthoringCodec {
             Item value=null;
             if(c.has("value")){
                 var body=c.get("value");
+                rejectUnsupportedStorageText(body);
                 var reference=ref(collection,body.get(collection==Collection.compatibility?"card":"ref"));
                 value=new Item(collection,reference,D1CanonicalJson.canonical(body),D1CanonicalJson.digest(body));
             }
@@ -91,6 +96,19 @@ public class JacksonD1AuthoringCodec implements D1AuthoringCodec {
         row.put("bodyDigest",D1CanonicalJson.digest(body));
         row.put("state","PENDING");
         row.putNull("currentReview");
+    }
+
+    private static void rejectUnsupportedStorageText(JsonNode node){
+        if(node.isTextual()&&node.asText().indexOf(0)>=0)
+            throw new LearningValidationException("INVALID_CONTENT","NUL cannot be persisted in PostgreSQL JSONB");
+        if(node.isObject()){
+            var fields=node.fields();
+            while(fields.hasNext()){
+                var field=fields.next();
+                if(field.getKey().indexOf(0)>=0)throw new LearningValidationException("INVALID_CONTENT","NUL key");
+                rejectUnsupportedStorageText(field.getValue());
+            }
+        }else if(node.isArray())for(JsonNode child:node)rejectUnsupportedStorageText(child);
     }
 
     private static Ref ref(Collection collection,JsonNode n){

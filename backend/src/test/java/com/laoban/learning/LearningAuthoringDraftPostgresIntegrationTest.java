@@ -46,7 +46,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
 
     private static final String HASH = "a".repeat(64);
 
-    private record Fixture(
+    record Fixture(
             Actor actor, CatalogPin pin, UUID wordA, UUID wordB, Ref cardA, Ref cardB) {}
 
     @Test
@@ -279,7 +279,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         }
     }
 
-    private static Fixture seed(JdbcTemplate jdbc) {
+    static Fixture seed(JdbcTemplate jdbc) {
         UUID actor = UUID.randomUUID(), session = UUID.randomUUID(), token = UUID.randomUUID();
         UUID curriculum = UUID.randomUUID(), level = UUID.randomUUID(), release = UUID.randomUUID();
         UUID wordA = UUID.randomUUID(), wordB = UUID.randomUUID();
