@@ -34,7 +34,7 @@ public class JdbcD1EditorialRepository implements D1EditorialRepository {
     }
 
     @Override
-    public String contextDigest(AuthoringDraft.Snapshot draft) {
+    public String contextJson(AuthoringDraft.Snapshot draft) {
         tx();
         // Deterministic authoritative catalog projection. No invented audio attestations.
         String context =
@@ -73,9 +73,19 @@ SELECT jsonb_build_object(
                 "PAYLOAD_TOO_LARGE",
                 "Catalog context exceeds bound");
         try {
-            return D1PublicationDigests.contextDigest(mapper.readTree(context));
+            return D1CanonicalJson.canonical(mapper.readTree(context));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("Invalid catalog context", e);
+        }
+    }
+
+    @Override
+    public String contextDigest(AuthoringDraft.Snapshot draft) {
+        String context=contextJson(draft);
+        try {
+            return D1PublicationDigests.contextDigest(mapper.readTree(context));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("Invalid catalog context",e);
         }
     }
 

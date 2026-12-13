@@ -338,7 +338,7 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                         && request.expectedActive() == null,
                 "STALE_DRAFT_VERSION",
                 "Validation version stale or active release not supported");
-        String context = editorial.contextDigest(draft);
+        String context = editorial.contextJson(draft);
         String report = editorialCodec.diagnostic(draft, context, editorial.allItems(draftId));
         UUID id = UUID.randomUUID();
         editorial.diagnostic(id, draftId, draft.version(), actor.userId(), report);

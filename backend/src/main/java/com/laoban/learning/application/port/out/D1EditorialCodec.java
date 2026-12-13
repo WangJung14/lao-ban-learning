@@ -24,5 +24,5 @@ public interface D1EditorialCodec {
             UUID reviewer,
             String decision);
 
-    String diagnostic(Snapshot draft, String context, List<Item> items);
+    String diagnostic(Snapshot draft, String contextJson, List<Item> items);
 }

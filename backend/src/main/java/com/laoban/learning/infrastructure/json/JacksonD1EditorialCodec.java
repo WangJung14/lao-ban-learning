@@ -168,7 +168,11 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
 
     @Override
     public String diagnostic(
-            AuthoringDraft.Snapshot draft, String context, List<D1Authoring.Item> items) {
+            AuthoringDraft.Snapshot draft, String contextJson, List<D1Authoring.Item> items) {
+        JsonNode trusted;
+        try { trusted = new com.fasterxml.jackson.databind.ObjectMapper().readTree(contextJson); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException("Invalid catalog context",e); }
+        String context=D1PublicationDigests.contextDigest(trusted);
         ObjectNode definitions = JSON.objectNode().put("schemaVersion", 2);
         definitions.set("dependency", dependency(draft));
         for (var collection : D1Authoring.Collection.values())
@@ -193,25 +197,16 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
                 .put("quiz", "UNRESOLVED")
                 .put("generator", "UNRESOLVED")
                 .put("scheduler", "UNRESOLVED");
-        var issues = report.putArray("issues");
-        issues.addObject()
-                .put("code", "AUTHOR_MATERIALIZATION_UNRESOLVED")
-                .put("reference", "definitions")
-                .put(
-                        "message",
-                        "Author bodies are not yet reconciled with authoritative Sprint 1"
-                                + " definitions.");
-        issues.addObject()
-                .put("code", "AUDIO_ATTESTATION_UNRESOLVED")
-                .put("reference", "context")
-                .put("message", "Trusted reading attestation producer is not available.");
-        issues.addObject()
-                .put("code", "PUBLICATION_AUTHORITY_UNRESOLVED")
-                .put("reference", "rights")
-                .put(
-                        "message",
-                        "Formal rights, closure and validation approval are not established.");
-        report.put("totalIssues", issues.size()).put("truncated", false);
+        var issues = new D1Closure.Issues();
+        // Keep structural/semantic failures visible even while release authority is incomplete.
+        D1Closure.validate(definitions,trusted,issues);
+        issues.add("AUTHOR_MATERIALIZATION_UNRESOLVED","definitions",
+                "Author bodies are not yet reconciled with authoritative Sprint 1 definitions.");
+        issues.add("AUDIO_ATTESTATION_UNRESOLVED","context",
+                "Trusted reading attestation producer is not available.");
+        issues.add("PUBLICATION_AUTHORITY_UNRESOLVED","rights",
+                "Formal rights and validation approval are not established.");
+        issues.attach(report);
         schemas.require("ValidationV2", report);
         return D1CanonicalJson.canonical(report);
     }

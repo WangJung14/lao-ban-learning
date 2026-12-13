@@ -12,6 +12,8 @@ import java.util.UUID;
 public interface D1EditorialRepository {
     String contextDigest(Snapshot draft);
 
+    String contextJson(Snapshot draft);
+
     Optional<Item> item(UUID draft, Collection collection, UUID id);
 
     List<Item> allItems(UUID draft);
