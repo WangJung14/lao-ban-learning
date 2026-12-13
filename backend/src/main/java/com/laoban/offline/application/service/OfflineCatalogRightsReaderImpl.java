@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,7 +26,7 @@ public class OfflineCatalogRightsReaderImpl implements OfflineCatalogRightsReade
             UUID levelId,
             String contentDigest,
             UUID textDecisionId,
-            int assetCount) {
+            List<AssetPin> assets) {
         if (textDecisionId == null) return Optional.empty();
         return repository
                 .policy(releaseId)
@@ -35,7 +36,19 @@ public class OfflineCatalogRightsReaderImpl implements OfflineCatalogRightsReade
                                         && levelId.equals(policy.release().level())
                                         && contentDigest.equals(policy.release().digest())
                                         && textDecisionId.equals(policy.release().textDecision())
-                                        && assetCount == policy.assets().size())
+                                        && assets.equals(
+                                                policy.assets().stream()
+                                                        .map(
+                                                                a ->
+                                                                        new AssetPin(
+                                                                                a.id(),
+                                                                                a.rowVersion(),
+                                                                                a.format(),
+                                                                                a.sha256(),
+                                                                                a.size(),
+                                                                                a.decision(),
+                                                                                a.allowed()))
+                                                        .toList()))
                 .map(OfflinePackageRepository.Policy::rightsDigest);
     }
 }

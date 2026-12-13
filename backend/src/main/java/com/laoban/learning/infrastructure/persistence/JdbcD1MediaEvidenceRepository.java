@@ -99,7 +99,18 @@ SELECT count(*) FROM release_character_revisions c WHERE c.release_id=? AND NOT 
                                 draft.dependency().levelId(),
                                 draft.dependency().contentDigest(),
                                 text,
-                                assets.size())
+                                assets.stream()
+                                        .map(
+                                                a ->
+                                                        new OfflineCatalogRightsReader.AssetPin(
+                                                                a.id(),
+                                                                a.rowVersion(),
+                                                                a.format(),
+                                                                a.sha256(),
+                                                                a.sizeBytes(),
+                                                                a.offlineDecisionId(),
+                                                                a.allowed()))
+                                        .toList())
                         .orElse(null);
         return new D1MediaEvidence.Snapshot(
                 draft.id(),
