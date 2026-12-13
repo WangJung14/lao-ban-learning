@@ -117,6 +117,33 @@ class D1ClosureTest {
         assertThat(diagnostics(missingQuiz).path("issues").toString()).contains("QUIZ_COVERAGE");
     }
 
+    private void repinPolicy(ObjectNode policy) {
+        policy.put("configDigest", D1CanonicalJson.digest(policy.path("config")));
+        policy.put("weightsDigest", D1CanonicalJson.digest(policy.path("config").path("weights")));
+    }
+
+    @Test
+    void schedulerMappingUsesExistingDomainLimitsEvenWithMatchingDigests() throws Exception {
+        var source = fixture();
+        var policy = (ObjectNode) source.path("input").path("policies").get(0);
+        var mapped = D1PolicyMapping.toDomain(policy);
+        assertThat(mapped.learningStepsMinutes()).containsExactly(1, 10);
+        assertThat(mapped.relearningStepsMinutes()).containsExactly(10);
+        assertThat(mapped.weights()).hasSize(21);
+        assertThat(mapped.dayBoundaryConvention()).isEqualTo("UTC_CALENDAR_DAY");
+
+        var config = (ObjectNode) policy.path("config");
+        config.putArray("learningSteps").add("1441m");
+        repinPolicy(policy);
+        assertThat(diagnostics(source).path("issues").toString()).contains("POLICY_CONFIG");
+
+        config.putArray("learningSteps").add("1m");
+        ((com.fasterxml.jackson.databind.node.ArrayNode) config.path("weights")).set(
+                0, json.getNodeFactory().textNode("1001"));
+        repinPolicy(policy);
+        assertThat(diagnostics(source).path("issues").toString()).contains("POLICY_CONFIG");
+    }
+
     @Test
     void reportCapPreservesTotalAndTruncation() {
         var issues = new D1Closure.Issues();

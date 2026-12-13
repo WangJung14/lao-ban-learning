@@ -376,18 +376,9 @@ final class D1Closure {
                         ref(p),
                         "Policy or weights digest differs from actual config");
             try {
-                if (new java.math.BigDecimal(string(config, "requestRetention"))
-                                        .compareTo(new java.math.BigDecimal("0.90"))
-                                != 0
-                        || new java.math.BigDecimal(config.path("weights").get(20).asText())
-                                        .signum()
-                                <= 0)
-                    issues.add(
-                            "POLICY_CONFIG",
-                            ref(p),
-                            "Retention or decay weight violates existing policy");
-            } catch (RuntimeException e) {
-                issues.add("POLICY_CONFIG", ref(p), "Invalid numeric policy configuration");
+                D1PolicyMapping.toDomain(p);
+            } catch (LearningValidationException e) {
+                issues.add("POLICY_CONFIG", ref(p), "Scheduler policy violates Sprint 1 rules");
             }
         }
         for (JsonNode x : c.path("compatibility")) {
