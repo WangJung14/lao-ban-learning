@@ -132,7 +132,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM learning_authoring_receipts WHERE"
-                                    + " request_id=?",
+                                        + " request_id=?",
                                 Long.class,
                                 invalid.requestId()))
                 .isZero();
@@ -198,8 +198,8 @@ class LearningAuthoringDraftPostgresIntegrationTest {
                         () ->
                                 jdbc.update(
                                         "UPDATE learning_authoring_drafts SET"
-                                            + " closed_at=now(),row_version=row_version+1 WHERE"
-                                            + " id=?",
+                                                + " closed_at=now(),row_version=row_version+1 WHERE"
+                                                + " id=?",
                                         draft))
                 .isInstanceOf(DataAccessException.class);
         var evidenceService =
@@ -243,14 +243,14 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM learning_candidate_decisions WHERE"
-                                    + " draft_id=?",
+                                        + " draft_id=?",
                                 Long.class,
                                 draft))
                 .isZero();
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM learning_candidate_activation_events WHERE"
-                                    + " draft_id=?",
+                                        + " draft_id=?",
                                 Long.class,
                                 draft))
                 .isZero();
@@ -303,12 +303,12 @@ VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')
                 curriculum);
         jdbc.update(
                 "INSERT INTO levels(id,curriculum_id,name,description,sort_order) VALUES"
-                    + " (?,?,'Synthetic','',0)",
+                        + " (?,?,'Synthetic','',0)",
                 level,
                 curriculum);
         jdbc.update(
                 "INSERT INTO catalog_releases(id,level_id,version,status) VALUES"
-                    + " (?,?,'fixture-1','DRAFT')",
+                        + " (?,?,'fixture-1','DRAFT')",
                 release,
                 level);
         jdbc.update(
@@ -390,7 +390,7 @@ VALUES (?,?,?,'CLEARED',false,'synthetic fixture','synthetic test only',?)
                 word);
         jdbc.update(
                 "INSERT INTO learning_targets(id,word_id,target_code,created_by) VALUES"
-                    + " (?,?,'primary',?)",
+                        + " (?,?,'primary',?)",
                 target,
                 word,
                 actor);
