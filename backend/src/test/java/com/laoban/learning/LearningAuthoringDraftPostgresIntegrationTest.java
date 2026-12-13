@@ -46,8 +46,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
 
     private static final String HASH = "a".repeat(64);
 
-    record Fixture(
-            Actor actor, CatalogPin pin, UUID wordA, UUID wordB, Ref cardA, Ref cardB) {}
+    record Fixture(Actor actor, CatalogPin pin, UUID wordA, UUID wordB, Ref cardA, Ref cardB) {}
 
     @Test
     void upgradeAndAtomicApplyReplayConcurrencyAndAuthorization() throws Exception {

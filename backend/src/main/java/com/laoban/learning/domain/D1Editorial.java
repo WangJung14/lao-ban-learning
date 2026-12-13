@@ -5,30 +5,60 @@ import java.util.UUID;
 public final class D1Editorial {
     private D1Editorial() {}
 
-    public record Subject(String kind,String canonicalSubject,String key,String bodyDigest,
-                          UUID parentId,long parentRevision,boolean approvalAllowed) {}
+    public record Subject(
+            String kind,
+            String canonicalSubject,
+            String key,
+            String bodyDigest,
+            UUID parentId,
+            long parentRevision,
+            boolean approvalAllowed) {}
 
-    public record ReviewCommand(UUID requestId,long version,AuthoringDraft.CatalogPin dependency,
-                                String contextDigest,String kind,String canonicalSubject,String subjectKey,
-                                UUID parentId,long parentRevision,String bodyDigest,String decision,
-                                String evidenceRef,String requestDigest) {}
+    public record ReviewCommand(
+            UUID requestId,
+            long version,
+            AuthoringDraft.CatalogPin dependency,
+            String contextDigest,
+            String kind,
+            String canonicalSubject,
+            String subjectKey,
+            UUID parentId,
+            long parentRevision,
+            String bodyDigest,
+            String decision,
+            String evidenceRef,
+            String requestDigest) {}
 
-    public record ValidateCommand(UUID requestId,long version,UUID expectedActive,String requestDigest) {}
+    public record ValidateCommand(
+            UUID requestId, long version, UUID expectedActive, String requestDigest) {}
 
-    public record Review(UUID id,UUID draftId,long version,String subjectKey,String subjectJson,
-                         String bodyDigest,String contextDigest,UUID reviewerId,String decision,
-                         String reviewDigest,boolean reviewerCurrent) {
-        public boolean current(Subject subject,long draftVersion,String context) {
-            return reviewerCurrent&&version==draftVersion&&contextDigest.equals(context)
-                    &&bodyDigest.equals(subject.bodyDigest())&&subjectKey.equals(subject.key());
+    public record Review(
+            UUID id,
+            UUID draftId,
+            long version,
+            String subjectKey,
+            String subjectJson,
+            String bodyDigest,
+            String contextDigest,
+            UUID reviewerId,
+            String decision,
+            String reviewDigest,
+            boolean reviewerCurrent) {
+        public boolean current(Subject subject, long draftVersion, String context) {
+            return reviewerCurrent
+                    && version == draftVersion
+                    && contextDigest.equals(context)
+                    && bodyDigest.equals(subject.bodyDigest())
+                    && subjectKey.equals(subject.key());
         }
     }
 
-    public record View(Subject subject,String state,UUID reviewId,String reviewDigest) {}
+    public record View(Subject subject, String state, UUID reviewId, String reviewDigest) {}
 
-    public record Receipt(UUID reviewId,String reviewDigest,long draftVersion,String result) {
-        public static Receipt from(Review review){
-            return new Receipt(review.id(),review.reviewDigest(),review.version(),review.decision());
+    public record Receipt(UUID reviewId, String reviewDigest, long draftVersion, String result) {
+        public static Receipt from(Review review) {
+            return new Receipt(
+                    review.id(), review.reviewDigest(), review.version(), review.decision());
         }
     }
 }

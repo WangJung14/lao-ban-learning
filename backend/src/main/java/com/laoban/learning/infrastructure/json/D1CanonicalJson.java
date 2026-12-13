@@ -21,34 +21,41 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 
 public final class D1CanonicalJson {
-    private static final JsonFactory FACTORY = JsonFactory.builder()
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .streamReadConstraints(StreamReadConstraints.builder()
-                    .maxNestingDepth(33).maxNumberLength(17)
-                    .maxStringLength(D1Authoring.MAX_REQUEST_BYTES).build())
-            .build();
+    private static final JsonFactory FACTORY =
+            JsonFactory.builder()
+                    .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                    .streamReadConstraints(
+                            StreamReadConstraints.builder()
+                                    .maxNestingDepth(33)
+                                    .maxNumberLength(17)
+                                    .maxStringLength(D1Authoring.MAX_REQUEST_BYTES)
+                                    .build())
+                    .build();
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
     private D1CanonicalJson() {}
 
     public static JsonNode parse(byte[] raw) {
-        return parseBounded(raw,D1Authoring.MAX_REQUEST_BYTES);
+        return parseBounded(raw, D1Authoring.MAX_REQUEST_BYTES);
     }
 
     /** PostgreSQL jsonb text can add whitespace; still enforce a bounded strict re-read. */
     public static JsonNode parseStored(byte[] raw) {
-        return parseBounded(raw,1024*1024);
+        return parseBounded(raw, 1024 * 1024);
     }
 
-    private static JsonNode parseBounded(byte[] raw,int maxBytes) {
+    private static JsonNode parseBounded(byte[] raw, int maxBytes) {
         if (raw == null || raw.length > maxBytes) {
             throw invalid("PAYLOAD_TOO_LARGE");
         }
         try {
-            String source = StandardCharsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(raw)).toString();
+            String source =
+                    StandardCharsets.UTF_8
+                            .newDecoder()
+                            .onMalformedInput(CodingErrorAction.REPORT)
+                            .onUnmappableCharacter(CodingErrorAction.REPORT)
+                            .decode(ByteBuffer.wrap(raw))
+                            .toString();
             try (JsonParser parser = FACTORY.createParser(source)) {
                 if (parser.nextToken() == null) throw invalid("INVALID_REQUEST");
                 JsonNode result = read(parser, 0);
@@ -67,11 +74,12 @@ public final class D1CanonicalJson {
             case START_OBJECT -> {
                 var object = NODES.objectNode();
                 while (parser.nextToken() != JsonToken.END_OBJECT) {
-                    if (parser.currentToken() != JsonToken.FIELD_NAME) throw invalid("INVALID_REQUEST");
+                    if (parser.currentToken() != JsonToken.FIELD_NAME)
+                        throw invalid("INVALID_REQUEST");
                     String key = parser.currentName();
                     checkText(key);
                     if (parser.nextToken() == null) throw invalid("INVALID_REQUEST");
-                    object.set(key,read(parser,depth+1));
+                    object.set(key, read(parser, depth + 1));
                 }
                 yield object;
             }
@@ -79,7 +87,7 @@ public final class D1CanonicalJson {
                 var array = NODES.arrayNode();
                 while (parser.nextToken() != JsonToken.END_ARRAY) {
                     if (parser.currentToken() == null) throw invalid("INVALID_REQUEST");
-                    array.add(read(parser,depth+1));
+                    array.add(read(parser, depth + 1));
                 }
                 yield array;
             }
@@ -103,11 +111,11 @@ public final class D1CanonicalJson {
     }
 
     private static void checkText(String text) {
-        if (!Normalizer.isNormalized(text,Normalizer.Form.NFC)) throw invalid("INVALID_REQUEST");
-        for (int i=0;i<text.length();i++) {
-            char c=text.charAt(i);
+        if (!Normalizer.isNormalized(text, Normalizer.Form.NFC)) throw invalid("INVALID_REQUEST");
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
             if (Character.isHighSurrogate(c)) {
-                if (++i>=text.length() || !Character.isLowSurrogate(text.charAt(i)))
+                if (++i >= text.length() || !Character.isLowSurrogate(text.charAt(i)))
                     throw invalid("INVALID_REQUEST");
             } else if (Character.isLowSurrogate(c)) throw invalid("INVALID_REQUEST");
         }
@@ -115,47 +123,48 @@ public final class D1CanonicalJson {
 
     /** JS JSON.stringify escaping and UTF-16 key ordering, not PostgreSQL jsonb text order. */
     public static String canonical(JsonNode value) {
-        StringBuilder out=new StringBuilder();
-        append(value,out,0);
+        StringBuilder out = new StringBuilder();
+        append(value, out, 0);
         return out.toString();
     }
 
-    private static void append(JsonNode v,StringBuilder out,int depth) {
-        if (depth>32 || v==null) throw invalid("INVALID_REQUEST");
+    private static void append(JsonNode v, StringBuilder out, int depth) {
+        if (depth > 32 || v == null) throw invalid("INVALID_REQUEST");
         if (v.isObject()) {
-            var keys=new ArrayList<String>();
+            var keys = new ArrayList<String>();
             v.fieldNames().forEachRemaining(keys::add);
             keys.sort(String::compareTo);
             out.append('{');
-            for(int i=0;i<keys.size();i++){
-                if(i>0)out.append(',');
-                String key=keys.get(i);
-                quote(key,out);
+            for (int i = 0; i < keys.size(); i++) {
+                if (i > 0) out.append(',');
+                String key = keys.get(i);
+                quote(key, out);
                 out.append(':');
-                append(v.get(key),out,depth+1);
+                append(v.get(key), out, depth + 1);
             }
             out.append('}');
-        } else if(v.isArray()){
+        } else if (v.isArray()) {
             out.append('[');
-            for(int i=0;i<v.size();i++){
-                if(i>0)out.append(',');
-                append(v.get(i),out,depth+1);
+            for (int i = 0; i < v.size(); i++) {
+                if (i > 0) out.append(',');
+                append(v.get(i), out, depth + 1);
             }
             out.append(']');
-        } else if(v.isTextual())quote(v.textValue(),out);
-        else if(v.isBoolean()||v.isNull())out.append(v.toString());
-        else if(v.isIntegralNumber()&&v.canConvertToLong()
-                &&v.longValue()>=-D1Authoring.MAX_REVISION&&v.longValue()<=D1Authoring.MAX_REVISION)
-            out.append(v.longValue());
+        } else if (v.isTextual()) quote(v.textValue(), out);
+        else if (v.isBoolean() || v.isNull()) out.append(v.toString());
+        else if (v.isIntegralNumber()
+                && v.canConvertToLong()
+                && v.longValue() >= -D1Authoring.MAX_REVISION
+                && v.longValue() <= D1Authoring.MAX_REVISION) out.append(v.longValue());
         else throw invalid("INVALID_REQUEST");
     }
 
-    private static void quote(String text,StringBuilder out){
+    private static void quote(String text, StringBuilder out) {
         checkText(text);
         out.append('"');
-        for(int i=0;i<text.length();i++){
-            char c=text.charAt(i);
-            switch(c){
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
                 case '"' -> out.append("\\\"");
                 case '\\' -> out.append("\\\\");
                 case '\b' -> out.append("\\b");
@@ -164,7 +173,7 @@ public final class D1CanonicalJson {
                 case '\r' -> out.append("\\r");
                 case '\t' -> out.append("\\t");
                 default -> {
-                    if(c<32)out.append("\\u00").append(HexFormat.of().toHexDigits((byte)c));
+                    if (c < 32) out.append("\\u00").append(HexFormat.of().toHexDigits((byte) c));
                     else out.append(c);
                 }
             }
@@ -172,14 +181,18 @@ public final class D1CanonicalJson {
         out.append('"');
     }
 
-    public static String digest(JsonNode node){
-        try{
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(canonical(node).getBytes(StandardCharsets.UTF_8)));
-        }catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    public static String digest(JsonNode node) {
+        try {
+            return HexFormat.of()
+                    .formatHex(
+                            MessageDigest.getInstance("SHA-256")
+                                    .digest(canonical(node).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
-    private static LearningValidationException invalid(String code){
-        return new LearningValidationException(code,"Invalid or oversized D1 JSON");
+    private static LearningValidationException invalid(String code) {
+        return new LearningValidationException(code, "Invalid or oversized D1 JSON");
     }
 }

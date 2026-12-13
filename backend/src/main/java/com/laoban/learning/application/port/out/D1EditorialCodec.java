@@ -9,10 +9,20 @@ import java.util.UUID;
 
 public interface D1EditorialCodec {
     D1Editorial.ReviewCommand review(byte[] raw);
+
     D1Editorial.ValidateCommand validate(byte[] raw);
+
     List<D1Editorial.Subject> subjects(Item item);
-    D1Editorial.Subject templateSubject(Item item,List<D1Editorial.View> bundles);
-    String reviewDigest(Snapshot draft,String context,D1Editorial.Subject subject,UUID reviewId,
-                        UUID reviewer,String decision);
-    String diagnostic(Snapshot draft,String context,List<Item> items);
+
+    D1Editorial.Subject templateSubject(Item item, List<D1Editorial.View> bundles);
+
+    String reviewDigest(
+            Snapshot draft,
+            String context,
+            D1Editorial.Subject subject,
+            UUID reviewId,
+            UUID reviewer,
+            String decision);
+
+    String diagnostic(Snapshot draft, String context, List<Item> items);
 }

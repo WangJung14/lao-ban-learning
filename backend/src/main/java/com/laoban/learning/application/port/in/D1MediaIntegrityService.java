@@ -6,5 +6,5 @@ import com.laoban.learning.domain.D1MediaEvidence.Result;
 import java.util.UUID;
 
 public interface D1MediaIntegrityService {
-    Result check(Actor actor,UUID draftId,long expectedVersion);
+    Result check(Actor actor, UUID draftId, long expectedVersion);
 }

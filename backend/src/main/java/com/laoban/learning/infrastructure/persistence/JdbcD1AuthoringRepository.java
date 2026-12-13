@@ -17,66 +17,116 @@ import java.util.UUID;
 public class JdbcD1AuthoringRepository implements D1AuthoringRepository {
     private final JdbcTemplate jdbc;
 
-    public JdbcD1AuthoringRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}
+    public JdbcD1AuthoringRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
-    private static void tx(){
-        if(!TransactionSynchronizationManager.isActualTransactionActive())
+    private static void tx() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("D1 authoring requires transaction");
     }
 
     @Override
-    public boolean isD1(UUID draft){
-        tx();return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM learning_d1_authoring_drafts WHERE draft_id=?)",Boolean.class,draft));
+    public boolean isD1(UUID draft) {
+        tx();
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM learning_d1_authoring_drafts WHERE"
+                            + " draft_id=?)",
+                        Boolean.class,
+                        draft));
     }
 
     @Override
-    public void register(UUID draft){
-        tx();jdbc.update("INSERT INTO learning_d1_authoring_drafts(draft_id) VALUES (?)",draft);
+    public void register(UUID draft) {
+        tx();
+        jdbc.update("INSERT INTO learning_d1_authoring_drafts(draft_id) VALUES (?)", draft);
     }
 
     @Override
-    public Optional<Ref> current(UUID draft,Collection collection,UUID item){
-        tx();return jdbc.query("""
-                SELECT item_id,revision FROM learning_d1_author_items
-                WHERE draft_id=? AND collection=? AND item_id=? AND active
-                """,(r,i)->new Ref(r.getObject("item_id",UUID.class),r.getLong("revision")),
-                draft,collection.name(),item).stream().findFirst();
+    public Optional<Ref> current(UUID draft, Collection collection, UUID item) {
+        tx();
+        return jdbc
+                .query(
+                        """
+                        SELECT item_id,revision FROM learning_d1_author_items
+                        WHERE draft_id=? AND collection=? AND item_id=? AND active
+                        """,
+                        (r, i) ->
+                                new Ref(r.getObject("item_id", UUID.class), r.getLong("revision")),
+                        draft,
+                        collection.name(),
+                        item)
+                .stream()
+                .findFirst();
     }
 
     @Override
-    public long highestRevision(UUID draft,Collection collection,UUID item){
-        tx();return jdbc.queryForObject("""
+    public long highestRevision(UUID draft, Collection collection, UUID item) {
+        tx();
+        return jdbc.queryForObject(
+                """
                 SELECT coalesce(max(revision),0) FROM learning_d1_author_items
                 WHERE draft_id=? AND collection=? AND item_id=?
-                """,Long.class,draft,collection.name(),item);
+                """,
+                Long.class,
+                draft,
+                collection.name(),
+                item);
     }
 
     @Override
-    public boolean deactivate(UUID draft,Collection collection,Ref expected){
-        tx();return jdbc.update("""
-                UPDATE learning_d1_author_items SET active=false
-                WHERE draft_id=? AND collection=? AND item_id=? AND revision=? AND active
-                """,draft,collection.name(),expected.id(),expected.revision())==1;
+    public boolean deactivate(UUID draft, Collection collection, Ref expected) {
+        tx();
+        return jdbc.update(
+                        """
+                        UPDATE learning_d1_author_items SET active=false
+                        WHERE draft_id=? AND collection=? AND item_id=? AND revision=? AND active
+                        """,
+                        draft,
+                        collection.name(),
+                        expected.id(),
+                        expected.revision())
+                == 1;
     }
 
     @Override
-    public void insert(UUID draft,UUID actor,Item item){
-        tx();jdbc.update("""
-                INSERT INTO learning_d1_author_items(draft_id,collection,item_id,revision,body,body_digest,created_by)
-                VALUES (?,?,?,?,CAST(? AS jsonb),?,?)
-                """,draft,item.collection().name(),item.ref().id(),item.ref().revision(),
-                item.canonicalBody(),item.bodyDigest(),actor);
+    public void insert(UUID draft, UUID actor, Item item) {
+        tx();
+        jdbc.update(
+                """
+INSERT INTO learning_d1_author_items(draft_id,collection,item_id,revision,body,body_digest,created_by)
+VALUES (?,?,?,?,CAST(? AS jsonb),?,?)
+""",
+                draft,
+                item.collection().name(),
+                item.ref().id(),
+                item.ref().revision(),
+                item.canonicalBody(),
+                item.bodyDigest(),
+                actor);
     }
 
     @Override
-    public List<Item> list(UUID draft,Collection collection,UUID after,int limit){
-        tx();return jdbc.query("""
+    public List<Item> list(UUID draft, Collection collection, UUID after, int limit) {
+        tx();
+        return jdbc.query(
+                """
                 SELECT item_id,revision,body::text,body_digest FROM learning_d1_author_items
                 WHERE draft_id=? AND collection=? AND active
                     AND (CAST(? AS uuid) IS NULL OR item_id>CAST(? AS uuid))
                 ORDER BY item_id LIMIT ?
-                """,(r,i)->new Item(collection,new Ref(r.getObject("item_id",UUID.class),r.getLong("revision")),
-                r.getString("body"),r.getString("body_digest")),draft,collection.name(),after,after,limit);
+                """,
+                (r, i) ->
+                        new Item(
+                                collection,
+                                new Ref(r.getObject("item_id", UUID.class), r.getLong("revision")),
+                                r.getString("body"),
+                                r.getString("body_digest")),
+                draft,
+                collection.name(),
+                after,
+                after,
+                limit);
     }
 }
