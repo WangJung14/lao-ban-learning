@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Only the four implemented D1 authoring routes; no review/publish/rights routes. */
+/** Test-only D1 draft authoring, editorial review and invalid diagnostics; no publication/rights routes. */
 @RestController
 @RequestMapping("/api/v2/admin/learning")
 @Profile("test")

@@ -150,7 +150,7 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
     }
 
     private static JsonNode body(D1Authoring.Item item){
-        JsonNode body=D1CanonicalJson.parse(item.canonicalBody().getBytes(StandardCharsets.UTF_8));
+        JsonNode body=D1CanonicalJson.parseStored(item.canonicalBody().getBytes(StandardCharsets.UTF_8));
         if(!D1CanonicalJson.digest(body).equals(item.bodyDigest()))
             throw new LearningValidationException("INVALID_CONTENT","Persisted item digest mismatch");
         return body;

@@ -32,7 +32,16 @@ public final class D1CanonicalJson {
     private D1CanonicalJson() {}
 
     public static JsonNode parse(byte[] raw) {
-        if (raw == null || raw.length > D1Authoring.MAX_REQUEST_BYTES) {
+        return parseBounded(raw,D1Authoring.MAX_REQUEST_BYTES);
+    }
+
+    /** PostgreSQL jsonb text can add whitespace; still enforce a bounded strict re-read. */
+    public static JsonNode parseStored(byte[] raw) {
+        return parseBounded(raw,1024*1024);
+    }
+
+    private static JsonNode parseBounded(byte[] raw,int maxBytes) {
+        if (raw == null || raw.length > maxBytes) {
             throw invalid("PAYLOAD_TOO_LARGE");
         }
         try {

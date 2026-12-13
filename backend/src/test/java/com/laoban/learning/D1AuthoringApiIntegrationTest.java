@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.laoban.identity.application.port.out.AccessTokenIssuer;
 import com.laoban.identity.domain.Role;
+import com.laoban.learning.application.port.in.D1MediaIntegrityService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +55,7 @@ class D1AuthoringApiIntegrationTest {
     @Autowired DataSource source;
     @Autowired ObjectMapper json;
     @Autowired AccessTokenIssuer tokens;
+    @Autowired D1MediaIntegrityService mediaIntegrity;
 
     @Test
     void signedAdminCanAuthorExactRevisionsButNotPublish()throws Exception{
@@ -130,6 +132,85 @@ class D1AuthoringApiIntegrationTest {
                 Long.class,UUID.fromString(draft))).isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_d1_author_items WHERE draft_id=?",
                 Long.class,UUID.fromString(draft))).isEqualTo(1L);
+
+        // Server-derived incomplete context and invalid report; no report or rights digest.
+        ObjectNode validate=json.createObjectNode();
+        validate.put("expectedDraftVersion",2).putNull("expectedActiveReleaseId")
+                .put("requestId",UUID.randomUUID().toString());
+        var invalidReport=mvc.perform(post(draftPath+"/validate").header("Authorization",bearer)
+                        .contentType("application/json").content(validate.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.validationReportDigest").isEmpty())
+                .andExpect(jsonPath("$.rightsDigest").isEmpty()).andReturn().getResponse();
+        var report=json.readTree(invalidReport.getContentAsString());
+        String context=report.path("contextDigest").asText();
+        assertThat(context).hasSize(64);
+        var replayReport=mvc.perform(post(draftPath+"/validate").header("Authorization",bearer)
+                        .contentType("application/json").content(validate.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(json.readTree(replayReport.getContentAsString())).isEqualTo(report);
+
+        // No assets or offline text clearance in this fixture: real diagnostic fails closed.
+        var media=mediaIntegrity.check(actor,UUID.fromString(draft),2);
+        assertThat(media.mediaChecksPass()).isFalse();
+        assertThat(media.distributionAuthorized()).isFalse();
+        assertThat(media.issues()).anyMatch(issue->issue.code().equals("DEFAULT_AUDIO_MISSING"));
+
+        UUID reviewer=UUID.randomUUID(),reviewerSession=UUID.randomUUID(),reviewerToken=UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO identity_users(id,email,username,full_name,password_hash,role,status,email_verified_at)
+                VALUES (?,'d1-reviewer@example.test','d1_reviewer','Synthetic reviewer','synthetic-hash',
+                    'ADMIN','ACTIVE',now())
+                """,reviewer);
+        jdbc.update("""
+                INSERT INTO identity_sessions(id,user_id,access_token_id,created_at,access_expires_at,refresh_expires_at)
+                VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')
+                """,reviewerSession,reviewer,reviewerToken);
+        jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL'),(?,'EDITORIAL')",
+                reviewer,actor.userId());
+        String reviewBearer="Bearer "+tokens.issue(reviewer,Role.ADMIN,reviewerSession,reviewerToken,
+                now,now.plusSeconds(600));
+        var page=mvc.perform(get(draftPath+"/definitions").header("Authorization",bearer)
+                        .param("collection","targets").param("expectedDraftVersion","2"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var subject=json.readTree(page.getContentAsString()).path("items").get(0).path("reviewSubjects").get(0);
+        ObjectNode review=json.createObjectNode();
+        review.put("requestId",UUID.randomUUID().toString()).put("expectedDraftVersion",2);
+        review.set("dependency",dependency);review.put("contextDigest",context);
+        review.set("item",subject.path("item"));review.put("bodyDigest",subject.path("bodyDigest").asText());
+        review.put("result","APPROVED").put("evidenceRef","Synthetic editorial check");
+        mvc.perform(post(draftPath+"/reviews").header("Authorization",bearer)
+                        .contentType("application/json").content(review.toString())).andExpect(status().isForbidden());
+        var approval=mvc.perform(post(draftPath+"/reviews").header("Authorization",reviewBearer)
+                        .contentType("application/json").content(review.toString()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.result").value("APPROVED"))
+                .andReturn().getResponse();
+        String approvalId=json.readTree(approval.getContentAsString()).path("reviewId").asText();
+        mvc.perform(post(draftPath+"/reviews").header("Authorization",reviewBearer)
+                        .contentType("application/json").content(review.toString()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.reviewId").value(approvalId));
+        mvc.perform(get(draftPath+"/definitions").header("Authorization",bearer)
+                        .param("collection","targets").param("expectedDraftVersion","2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].reviewSubjects[0].state").value("APPROVED"));
+        jdbc.update("DELETE FROM learning_candidate_duties WHERE actor_id=? AND duty='EDITORIAL'",reviewer);
+        mvc.perform(get(draftPath+"/definitions").header("Authorization",bearer)
+                        .param("collection","targets").param("expectedDraftVersion","2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].reviewSubjects[0].state").value("STALE"));
+        jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL')",reviewer);
+
+        // Update same item to new exact revision; prior review cannot carry over.
+        ((com.fasterxml.jackson.databind.node.ArrayNode)request.get("commands")).remove(1);
+        request.put("requestId",UUID.randomUUID().toString());
+        mvc.perform(post(applyPath).header("Authorization",bearer).contentType("application/json")
+                        .content(request.toString())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rowVersion").value(3));
+        mvc.perform(get(draftPath+"/definitions").header("Authorization",bearer)
+                        .param("collection","targets").param("expectedDraftVersion","3"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].value.ref.revision").value(2))
+                .andExpect(jsonPath("$.items[0].reviewSubjects[0].state").value("PENDING"));
+        review.put("requestId",UUID.randomUUID().toString());
+        mvc.perform(post(draftPath+"/reviews").header("Authorization",reviewBearer)
+                        .contentType("application/json").content(review.toString())).andExpect(status().isConflict());
 
         // No D1 publication route is enabled by this feature flag.
         mvc.perform(post(draftPath+"/publish").header("Authorization",bearer)

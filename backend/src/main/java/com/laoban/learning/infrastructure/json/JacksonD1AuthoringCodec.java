@@ -69,7 +69,7 @@ public class JacksonD1AuthoringCodec implements D1AuthoringCodec {
         if(page.nextCursor()==null)result.putNull("nextCursor");else result.put("nextCursor",page.nextCursor());
         var items=result.putArray("items");
         for(Item item:page.items()){
-            JsonNode body=D1CanonicalJson.parse(item.canonicalBody().getBytes(StandardCharsets.UTF_8));
+            JsonNode body=D1CanonicalJson.parseStored(item.canonicalBody().getBytes(StandardCharsets.UTF_8));
             if(!item.bodyDigest().equals(D1CanonicalJson.digest(body)))
                 throw new LearningValidationException("INVALID_CONTENT","Persisted body digest mismatch");
             var row=items.addObject();

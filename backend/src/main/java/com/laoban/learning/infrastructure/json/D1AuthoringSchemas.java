@@ -106,8 +106,11 @@ final class D1AuthoringSchemas {
             String text=v.textValue();int length=text.codePointCount(0,text.length());
             if(s.has("minLength")&&length<s.get("minLength").asInt()
                     ||s.has("maxLength")&&length>s.get("maxLength").asInt())return false;
-            if(s.has("pattern")&&!Pattern.compile(s.get("pattern").asText(),Pattern.UNICODE_CHARACTER_CLASS)
-                    .matcher(text).find())return false;
+            if(s.has("pattern")){
+                String regex=s.get("pattern").asText();
+                var matcher=Pattern.compile(regex,Pattern.UNICODE_CHARACTER_CLASS).matcher(text);
+                if(!(regex.startsWith("^")&&regex.endsWith("$")?matcher.matches():matcher.find()))return false;
+            }
         }
         if(v.isIntegralNumber()){
             long n=v.longValue();
