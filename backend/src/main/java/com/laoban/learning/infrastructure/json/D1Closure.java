@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.laoban.learning.domain.PinyinNormalizer;
 import com.laoban.learning.domain.LearningValidationException;
 import com.laoban.learning.domain.QuizRubricDomainRules;
 
@@ -46,7 +45,9 @@ final class D1Closure {
     private static String pin(JsonNode n) { return id(n) + ":" + n.path(n.has("semanticVersion") ? "semanticVersion" : "revision").asLong(); }
     private static String ref(JsonNode n) { return pin(n.path("ref")); }
     private static String string(JsonNode n, String field) { return n.path(field).asText(); }
-    private static boolean eq(JsonNode a, JsonNode b) { return key(a).equals(key(b)); }
+    private static boolean eq(JsonNode a, JsonNode b) {
+        return a != null && b != null && !a.isMissingNode() && !b.isMissingNode() && key(a).equals(key(b));
+    }
 
     private static Map<String, JsonNode> index(JsonNode rows, Issues issues, String collection) {
         Map<String, JsonNode> result = new HashMap<>();
@@ -90,7 +91,8 @@ final class D1Closure {
             if (priorGlyph != null && !priorGlyph.equals(hanzi) || priorChar != null && !priorChar.equals(ch))
                 issues.add("CHARACTER_PIN",ch,"Character identity and glyph conflict");
         }
-        for (var entry : words.entrySet()) {
+        for (String wordKey : words.keySet().stream().sorted().toList()) {
+            var entry = Map.entry(wordKey,words.get(wordKey));
             int length = string(entry.getValue(),"hanzi").codePointCount(0,string(entry.getValue(),"hanzi").length());
             if (occurrences.getOrDefault(entry.getKey(),Map.of()).size() != length)
                 issues.add("CONTEXT_CLOSURE",entry.getKey(),"Catalog occurrence coverage incomplete");
@@ -147,7 +149,8 @@ final class D1Closure {
             for (JsonNode answer : r.path("accepted")) {
                 if (!answerKind.equals(string(answer,"kind")) || !accepted.add(key(answer)))
                     issues.add("ANSWER_KIND_OR_DUPLICATE",p,"Accepted answer has wrong kind or duplicate");
-                if (!"PINYIN".equals(string(answer,"kind"))) safe(string(answer,"value"),p,issues);
+                if ("PINYIN".equals(string(answer,"kind"))) syllables(answer.path("syllables"),p,issues);
+                else safe(string(answer,"value"),p,issues);
             }
             JsonNode word = words.get(pin(target.path("word")));
             if (word != null) {
@@ -226,6 +229,7 @@ final class D1Closure {
                     if (!o.path("target").isNull() && !targets.containsKey(pin(o.path("target"))))
                         issues.add("OPTION_TARGET",bp,"Option target pin missing");
                     safe(string(o,"display"),bp,issues);
+                    if ("PINYIN".equals(string(a,"kind"))) syllables(a.path("syllables"),bp,issues);
                 }
                 if (correct != 1) issues.add("OPTION_CORRECT_COUNT",bp,"Exactly one correct option required");
             }
@@ -275,33 +279,24 @@ final class D1Closure {
         int[] chars = string(word,"hanzi").codePoints().toArray();
         JsonNode syllables = r.path("syllables");
         String raw = string(r,"displayPinyin");
-        boolean attached = syllables.get(syllables.size()-1).path("erhua").asBoolean();
         try {
-            String display = raw;
-            if (attached) {
-                if (chars.length < 2 || chars[chars.length-1] != '儿' || !raw.matches("(?iu).+r")
-                        || raw.matches("(?iu).*[ '’]r$")) throw new IllegalArgumentException("erhua");
-                // The final-profile candidate strips only terminal attached r.
-                display = raw.substring(0,raw.length()-1);
-            }
-            var normalized = PinyinNormalizer.normalize(display,PinyinNormalizer.NotationMode.MARKED);
-            boolean good = normalized.size()==syllables.size() && normalized.size()+(attached?1:0)==chars.length;
-            for (int i=0;good && i<normalized.size();i++) {
-                var s=normalized.get(i);
+            var normalized = D1ReadingProfile.contextual(string(word,"hanzi"),raw);
+            boolean good = normalized.size()==syllables.size();
+            for(int i=0;good&&i<normalized.size();i++){
+                var expected=normalized.get(i);
                 JsonNode author=syllables.get(i);
-                good = s.base().equals(string(author,"base")) && s.tone()==author.path("tone").asInt()
-                        && author.path("erhua").asBoolean()==(attached&&i==normalized.size()-1)
-                        && !(author.path("erhua").asBoolean() && "er".equals(s.base()));
+                good=expected.base().equals(string(author,"base"))&&expected.tone()==author.path("tone").asInt()
+                        &&expected.erhua()==author.path("erhua").asBoolean();
                 JsonNode align=r.path("alignment").path(i);
                 JsonNode positions=align.path("positions");
-                boolean last=attached&&i==normalized.size()-1;
-                good &= align.path("syllableIndex").asInt(-1)==i && positions.size()==(last?2:1)
-                        && positions.path(0).asInt(-1)==i && (!last||positions.path(1).asInt(-1)==i+1);
+                good &= align.path("syllableIndex").asInt(-1)==i
+                        &&positions.size()==(expected.erhua()?2:1)&&positions.path(0).asInt(-1)==i
+                        &&(!expected.erhua()||positions.path(1).asInt(-1)==i+1);
             }
             good &= r.path("alignment").size()==normalized.size();
-            if (!good) issues.add("READING_ALIGNMENT",p,"Display Pinyin, syllables or codepoint alignment differs");
-        } catch (LearningValidationException | IllegalArgumentException e) {
-            issues.add("READING_PROFILE",p,"Display reading cannot be normalized by the current backend");
+            if(!good)issues.add("READING_ALIGNMENT",p,"Display Pinyin, syllables or codepoint alignment differs");
+        }catch(LearningValidationException e){
+            issues.add("READING_PROFILE",p,"Display reading violates the pinned D1 profile");
         }
         Set<Integer> seen=new HashSet<>();
         for(JsonNode o:r.path("occurrences")){
@@ -310,6 +305,15 @@ final class D1Closure {
                 issues.add("OCCURRENCE_PIN",p,"Reading occurrence differs from exact catalog occurrence");
         }
         if(seen.size()!=chars.length)issues.add("OCCURRENCE_CLOSURE",p,"Reading does not cover all Hanzi codepoints");
+    }
+
+    private static void syllables(JsonNode values,String reference,Issues issues){
+        for(int i=0;i<values.size();i++){
+            JsonNode syllable=values.get(i);
+            if(!D1ReadingProfile.legal(string(syllable,"base"))
+                    ||syllable.path("erhua").asBoolean()&&(i!=values.size()-1||"er".equals(string(syllable,"base"))))
+                issues.add("ANSWER_PROFILE",reference,"Invalid syllable or non-terminal erhua");
+        }
     }
 
     private static void safe(String text,String reference,Issues issues){

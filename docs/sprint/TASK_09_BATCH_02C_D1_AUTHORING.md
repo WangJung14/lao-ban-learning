@@ -19,3 +19,5 @@ D1AuthoringApiIntegrationTest exercises initial create, exact revision update, h
 
 ## Continued semantic validation
 D1Closure checks exact catalog word/occurrence identity, lexical reading cardinality and current backend Pinyin normalization/alignment, target/rubric/template/card/policy references, accepted answers and option collisions, one correct answer, all four quiz kinds, canonical policy digests and compatibility anchors. Context is read once from the persisted catalog projection; diagnostics retain at most 100 issues and count all. It is not yet the full D1 final-profile parity: the existing PINYIN_CORE_V1 inventory/segmentation differs from D1, trusted audio attestations remain absent, and materialization/rights/publication still require implementation. No release grant. V1–V37 unchanged.
+
+D1ReadingProfile now ports marked segmentation and the terminal attached-r rule against the exact CF03 pinned inventory. It is separate from legacy PINYIN_CORE_V1. Added the 13 reference contextual cases and three segmentation checks; new Java parity tests are awaiting CI. No linguistic sign-off inferred.
