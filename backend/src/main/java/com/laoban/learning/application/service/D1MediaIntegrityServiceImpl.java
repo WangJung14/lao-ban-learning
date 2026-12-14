@@ -59,7 +59,8 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
         return checkState(actor, draftId, version, true);
     }
 
-    private D1MediaEvidence.Result checkState(Actor actor, UUID draftId, long version, boolean historical) {
+    private D1MediaEvidence.Result checkState(
+            Actor actor, UUID draftId, long version, boolean historical) {
         var before = capture(actor, draftId, version, historical);
         // Explicit transaction boundary: no database connection/row lock is held during file I/O.
         if (TransactionSynchronizationManager.isActualTransactionActive())
@@ -117,7 +118,8 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
                 draftId, version, checked, bytes, total, issues, total > issues.size(), after);
     }
 
-    private D1MediaEvidence.Snapshot capture(Actor actor, UUID draftId, long version, boolean historical) {
+    private D1MediaEvidence.Snapshot capture(
+            Actor actor, UUID draftId, long version, boolean historical) {
         return tx.execute(
                 status -> {
                     require(

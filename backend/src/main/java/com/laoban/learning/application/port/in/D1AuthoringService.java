@@ -32,7 +32,9 @@ public interface D1AuthoringService {
             com.laoban.learning.domain.D1CandidateValidation.Review command);
 
     com.laoban.learning.domain.D1CandidatePublication.Event activateCandidate(
-            Actor actor, UUID draftId, com.laoban.learning.domain.D1CandidatePublication.Command command);
+            Actor actor,
+            UUID draftId,
+            com.laoban.learning.domain.D1CandidatePublication.Command command);
 
     String list(
             Actor actor, UUID draftId, String collection, long version, int limit, String cursor);

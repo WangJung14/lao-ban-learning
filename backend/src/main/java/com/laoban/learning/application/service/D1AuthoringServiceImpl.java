@@ -387,23 +387,49 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                 "STALE_DRAFT_VERSION",
                 "Draft version changed");
         if (draft.closed()) {
-            var release = publication.release(draft.reservedReleaseId()).orElseThrow(
-                    () -> new LearningValidationException("RIGHTS_STALE", "Sealed candidate missing"));
+            var release =
+                    publication
+                            .release(draft.reservedReleaseId())
+                            .orElseThrow(
+                                    () ->
+                                            new LearningValidationException(
+                                                    "RIGHTS_STALE", "Sealed candidate missing"));
             var report = validation.report(draftId, release.reportId()).orElseThrow();
             var original = editorial.rights(draftId, report.rightsId()).orElseThrow();
             var latest = editorial.latestRights(draftId).orElseThrow();
-            require("RESTRICTED".equals(request.status()) && !request.offlineAllowed()
+            require(
+                    "RESTRICTED".equals(request.status())
+                            && !request.offlineAllowed()
                             && original.pins().contentDigest().equals(request.contentDigest())
                             && latest.id().equals(request.expectedDecisionId()),
-                    "RIGHTS_STALE", "Sealed candidate permits restriction only");
-            var restriction = new D1Editorial.RightsDecision(UUID.randomUUID(), draftId,
-                    draft.version(), draft.reservedReleaseId(), original.pins(), request.status(),
-                    false, actor.userId(), latest.id(), true);
+                    "RIGHTS_STALE",
+                    "Sealed candidate permits restriction only");
+            var restriction =
+                    new D1Editorial.RightsDecision(
+                            UUID.randomUUID(),
+                            draftId,
+                            draft.version(),
+                            draft.reservedReleaseId(),
+                            original.pins(),
+                            request.status(),
+                            false,
+                            actor.userId(),
+                            latest.id(),
+                            true);
             editorial.insertRights(restriction, request.evidenceRef());
-            evidence.record(actor.userId(), draftId, request.requestId(),
-                    new CandidateEvidence.Receipt("D1_RIGHTS", request.requestDigest(), restriction.id()));
-            drafts.audit(actor.userId(), draftId, "LEARNING_D1_DRAFT_RIGHTS",
-                    draft.version(), draft.version(), "Sealed candidate restricted");
+            evidence.record(
+                    actor.userId(),
+                    draftId,
+                    request.requestId(),
+                    new CandidateEvidence.Receipt(
+                            "D1_RIGHTS", request.requestDigest(), restriction.id()));
+            drafts.audit(
+                    actor.userId(),
+                    draftId,
+                    "LEARNING_D1_DRAFT_RIGHTS",
+                    draft.version(),
+                    draft.version(),
+                    "Sealed candidate restricted");
             return D1Editorial.RightsReceipt.from(restriction);
         }
         String contextJson = editorial.contextJson(draft);
@@ -764,75 +790,140 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     public D1CandidatePublication.Event activateCandidate(
             Actor actor, UUID draftId, D1CandidatePublication.Command command) {
         require(command != null, "INVALID_REQUEST", "Candidate activation request required");
-        String operation = command.action() == D1CandidatePublication.Action.PUBLISH
-                ? "D1_CANDIDATE_PUBLISH" : "D1_CANDIDATE_ROLLBACK";
+        String operation =
+                command.action() == D1CandidatePublication.Action.PUBLISH
+                        ? "D1_CANDIDATE_PUBLISH"
+                        : "D1_CANDIDATE_ROLLBACK";
         String pin = command.pin(draftId);
-        var replay = tx.execute(status -> {
-            authorize(actor);
-            require(evidence.lockDuty(actor.userId(), CandidateEvidence.Duty.REHEARSAL),
-                    "FORBIDDEN", "Candidate publication duty required");
-            var prior = validationReceipt(actor, draftId, command.requestId(), operation, pin);
-            return prior == null ? null : publication.event(prior).orElseThrow();
-        });
+        var replay =
+                tx.execute(
+                        status -> {
+                            authorize(actor);
+                            require(
+                                    evidence.lockDuty(
+                                            actor.userId(), CandidateEvidence.Duty.REHEARSAL),
+                                    "FORBIDDEN",
+                                    "Candidate publication duty required");
+                            var prior =
+                                    validationReceipt(
+                                            actor, draftId, command.requestId(), operation, pin);
+                            return prior == null ? null : publication.event(prior).orElseThrow();
+                        });
         if (replay != null) return replay;
         boolean historical = command.action() == D1CandidatePublication.Action.ROLLBACK;
-        var verified = historical
-                ? media.checkHistorical(actor, draftId, command.version())
-                : media.check(actor, draftId, command.version());
-        return tx.execute(status -> {
-            var draft = lock(actor, draftId);
-            require(evidence.lockDuty(actor.userId(), CandidateEvidence.Duty.REHEARSAL),
-                    "FORBIDDEN", "Candidate publication duty required");
-            var prior = validationReceipt(actor, draftId, command.requestId(), operation, pin);
-            if (prior != null) return publication.event(prior).orElseThrow();
-            var active = publication.active(draft.dependency().levelId());
-            var sealed = publication.release(draft.reservedReleaseId());
-            long sequence = D1CandidatePublication.next(command, active, draft.reservedReleaseId(),
-                    sealed.isPresent());
-            require(draft.closed() == historical && draft.version() == command.version(),
-                    "STALE_DRAFT_VERSION", "Candidate draft state changed");
-            var report = validation.latest(draftId).orElseThrow(
-                    () -> new LearningValidationException("VALIDATION_STALE", "Candidate report missing"));
-            var decision = validation.latestDecision(report.id()).orElseThrow(
-                    () -> new LearningValidationException("VALIDATION_STALE", "Candidate approval missing"));
-            require(report.id().equals(command.reportId())
-                            && report.payload().digest().equals(command.reportDigest())
-                            && decision.id().equals(command.decisionId())
-                            && decision.result() == D1CandidateValidation.Result.APPROVED
-                            && command.approvalDigest().equals(decision.approvalDigest())
-                            && command.approvalDigest().equals(
-                                    validationCodec.approve(report, decision.id(), decision.reviewerId()))
-                            && !decision.reviewerId().equals(actor.userId())
-                            && evidence.lockDuty(decision.reviewerId(), CandidateEvidence.Duty.REHEARSAL),
-                    "VALIDATION_STALE", "Exact current independent candidate approval required");
-            var current = candidateReport(draft, actor, command.version(), verified, historical);
-            require(report.version() == command.version()
-                            && report.materializationId().equals(current.materializationId())
-                            && report.rightsId().equals(current.rightsId())
-                            && report.payload().equals(current.payload()),
-                    "VALIDATION_STALE", "Candidate report pins changed");
-            if (historical) {
-                var release = sealed.orElseThrow();
-                require(release.draftId().equals(draftId)
-                                && release.reportId().equals(report.id())
-                                && release.decisionId().equals(decision.id()),
-                        "VALIDATION_STALE", "Sealed historical evidence changed");
-            } else {
-                publication.insertRelease(new D1CandidatePublication.Release(
-                        draft.reservedReleaseId(), draftId, draft.dependency().levelId(),
-                        report.id(), decision.id(), actor.userId()));
-                require(evidence.closeDraft(draftId, draft.version()), "STALE_DRAFT_VERSION",
-                        "Candidate draft could not close");
-            }
-            var event = new D1CandidatePublication.Event(UUID.randomUUID(), draft.dependency().levelId(),
-                    draft.reservedReleaseId(), active.releaseId(), sequence, command.action(), actor.userId());
-            publication.insertEvent(event);
-            evidence.record(actor.userId(), draftId, command.requestId(),
-                    new CandidateEvidence.Receipt(operation, pin, event.id()));
-            drafts.audit(actor.userId(), draftId, "LEARNING_D1_CANDIDATE_" + command.action(),
-                    draft.version(), draft.version(), "Experimental activation; distribution disabled");
-            return event;
-        });
+        var verified =
+                historical
+                        ? media.checkHistorical(actor, draftId, command.version())
+                        : media.check(actor, draftId, command.version());
+        return tx.execute(
+                status -> {
+                    var draft = lock(actor, draftId);
+                    require(
+                            evidence.lockDuty(actor.userId(), CandidateEvidence.Duty.REHEARSAL),
+                            "FORBIDDEN",
+                            "Candidate publication duty required");
+                    var prior =
+                            validationReceipt(actor, draftId, command.requestId(), operation, pin);
+                    if (prior != null) return publication.event(prior).orElseThrow();
+                    var active = publication.active(draft.dependency().levelId());
+                    var sealed = publication.release(draft.reservedReleaseId());
+                    long sequence =
+                            D1CandidatePublication.next(
+                                    command, active, draft.reservedReleaseId(), sealed.isPresent());
+                    require(
+                            draft.closed() == historical && draft.version() == command.version(),
+                            "STALE_DRAFT_VERSION",
+                            "Candidate draft state changed");
+                    var report =
+                            validation
+                                    .latest(draftId)
+                                    .orElseThrow(
+                                            () ->
+                                                    new LearningValidationException(
+                                                            "VALIDATION_STALE",
+                                                            "Candidate report missing"));
+                    var decision =
+                            validation
+                                    .latestDecision(report.id())
+                                    .orElseThrow(
+                                            () ->
+                                                    new LearningValidationException(
+                                                            "VALIDATION_STALE",
+                                                            "Candidate approval missing"));
+                    require(
+                            report.id().equals(command.reportId())
+                                    && report.payload().digest().equals(command.reportDigest())
+                                    && decision.id().equals(command.decisionId())
+                                    && decision.result() == D1CandidateValidation.Result.APPROVED
+                                    && command.approvalDigest().equals(decision.approvalDigest())
+                                    && command.approvalDigest()
+                                            .equals(
+                                                    validationCodec.approve(
+                                                            report,
+                                                            decision.id(),
+                                                            decision.reviewerId()))
+                                    && !decision.reviewerId().equals(actor.userId())
+                                    && evidence.lockDuty(
+                                            decision.reviewerId(),
+                                            CandidateEvidence.Duty.REHEARSAL),
+                            "VALIDATION_STALE",
+                            "Exact current independent candidate approval required");
+                    var current =
+                            candidateReport(draft, actor, command.version(), verified, historical);
+                    require(
+                            report.version() == command.version()
+                                    && report.materializationId()
+                                            .equals(current.materializationId())
+                                    && report.rightsId().equals(current.rightsId())
+                                    && report.payload().equals(current.payload()),
+                            "VALIDATION_STALE",
+                            "Candidate report pins changed");
+                    if (historical) {
+                        var release = sealed.orElseThrow();
+                        require(
+                                release.draftId().equals(draftId)
+                                        && release.reportId().equals(report.id())
+                                        && release.decisionId().equals(decision.id()),
+                                "VALIDATION_STALE",
+                                "Sealed historical evidence changed");
+                    } else {
+                        publication.insertRelease(
+                                new D1CandidatePublication.Release(
+                                        draft.reservedReleaseId(),
+                                        draftId,
+                                        draft.dependency().levelId(),
+                                        report.id(),
+                                        decision.id(),
+                                        actor.userId()));
+                        require(
+                                evidence.closeDraft(draftId, draft.version()),
+                                "STALE_DRAFT_VERSION",
+                                "Candidate draft could not close");
+                    }
+                    var event =
+                            new D1CandidatePublication.Event(
+                                    UUID.randomUUID(),
+                                    draft.dependency().levelId(),
+                                    draft.reservedReleaseId(),
+                                    active.releaseId(),
+                                    sequence,
+                                    command.action(),
+                                    actor.userId());
+                    publication.insertEvent(event);
+                    evidence.record(
+                            actor.userId(),
+                            draftId,
+                            command.requestId(),
+                            new CandidateEvidence.Receipt(operation, pin, event.id()));
+                    drafts.audit(
+                            actor.userId(),
+                            draftId,
+                            "LEARNING_D1_CANDIDATE_" + command.action(),
+                            draft.version(),
+                            draft.version(),
+                            "Experimental activation; distribution disabled");
+                    return event;
+                });
     }
 
     private UUID validationReceipt(
@@ -852,7 +943,11 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     }
 
     private D1CandidateValidation.Report candidateReport(
-            Snapshot draft, Actor actor, long version, D1MediaEvidence.Result verified, boolean historical) {
+            Snapshot draft,
+            Actor actor,
+            long version,
+            D1MediaEvidence.Result verified,
+            boolean historical) {
         require(
                 draft.closed() == historical && draft.version() == version,
                 "STALE_DRAFT_VERSION",

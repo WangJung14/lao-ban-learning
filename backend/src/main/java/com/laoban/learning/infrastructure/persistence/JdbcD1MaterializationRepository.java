@@ -37,13 +37,18 @@ LOCK TABLE learning_targets,learning_rubrics,learning_quiz_templates,
 """);
         var pins = plan.pins();
         if (draft.closed()) {
-            var existing = jdbc.query(
-                    """
+            var existing =
+                    jdbc.query(
+                            """
 SELECT m.id FROM learning_d1_materializations m JOIN learning_d1_materialization_seals s ON s.materialization_id=m.id
 WHERE m.draft_id=? AND m.draft_version=? AND m.content_digest=? AND m.context_digest=? AND m.review_set_digest=?
 """,
-                    (r, i) -> r.getObject(1, UUID.class),
-                    draft.id(), draft.version(), pins.contentDigest(), pins.contextDigest(), pins.reviewSetDigest());
+                            (r, i) -> r.getObject(1, UUID.class),
+                            draft.id(),
+                            draft.version(),
+                            pins.contentDigest(),
+                            pins.contextDigest(),
+                            pins.reviewSetDigest());
             require(existing.size() == 1, "VALIDATION_STALE", "Historical materialization missing");
             UUID previous = existing.getFirst();
             rejectLegacyCollisions(previous);

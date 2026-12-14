@@ -331,7 +331,7 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
         assertThat(count(jdbc, "learning_targets")).isEqualTo(1);
     }
 
-    private static void candidateActor(JdbcTemplate jdbc, UUID actor, String suffix, String duty) {
+    static void candidateActor(JdbcTemplate jdbc, UUID actor, String suffix, String duty) {
         jdbc.update(
                 """
 INSERT INTO identity_users(id,email,username,full_name,password_hash,role,status,email_verified_at)
@@ -344,21 +344,21 @@ VALUES (?,?,?,'Synthetic candidate actor','synthetic-hash','ADMIN','ACTIVE',now(
                 "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,?)", actor, duty);
     }
 
-    private static ObjectNode pin(ObjectMapper mapper, UUID id) {
+    static ObjectNode pin(ObjectMapper mapper, UUID id) {
         return mapper.createObjectNode().put("id", id.toString()).put("revision", 1);
     }
 
-    private static Plan plan(ObjectNode graph, String prefix) {
+    static Plan plan(ObjectNode graph, String prefix) {
         return new Plan(
                 new DraftPins(prefix.repeat(64), CONTEXT, REVIEW),
                 D1CanonicalJson.canonical(graph));
     }
 
-    private static long count(JdbcTemplate jdbc, String table) {
+    static long count(JdbcTemplate jdbc, String table) {
         return jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class);
     }
 
-    private static void review(
+    static void review(
             JdbcTemplate jdbc, UUID draft, UUID reviewer, ObjectNode row, ObjectNode subject) {
         UUID id = UUID.randomUUID();
         row.remove("review");

@@ -29,26 +29,36 @@ public class JdbcD1CandidatePublicationRepository implements D1CandidatePublicat
     @Override
     public Active active(UUID levelId) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT release_id,activation_sequence FROM learning_d1_candidate_activations WHERE level_id=?
 ORDER BY activation_sequence DESC LIMIT 1
 """,
-                        (r, i) -> new Active(r.getObject(1, UUID.class), r.getLong(2)), levelId)
-                .stream().findFirst().orElse(new Active(null, 0));
+                        (r, i) -> new Active(r.getObject(1, UUID.class), r.getLong(2)),
+                        levelId)
+                .stream()
+                .findFirst()
+                .orElse(new Active(null, 0));
     }
 
     @Override
     public Optional<Release> release(UUID id) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         "SELECT * FROM learning_d1_candidate_releases WHERE id=?",
-                        (r, i) -> new Release(
-                                r.getObject("id", UUID.class), r.getObject("draft_id", UUID.class),
-                                r.getObject("level_id", UUID.class), r.getObject("report_id", UUID.class),
-                                r.getObject("decision_id", UUID.class), r.getObject("actor_id", UUID.class)),
+                        (r, i) ->
+                                new Release(
+                                        r.getObject("id", UUID.class),
+                                                r.getObject("draft_id", UUID.class),
+                                        r.getObject("level_id", UUID.class),
+                                                r.getObject("report_id", UUID.class),
+                                        r.getObject("decision_id", UUID.class),
+                                                r.getObject("actor_id", UUID.class)),
                         id)
-                .stream().findFirst();
+                .stream()
+                .findFirst();
     }
 
     @Override
@@ -59,7 +69,12 @@ ORDER BY activation_sequence DESC LIMIT 1
 INSERT INTO learning_d1_candidate_releases(id,draft_id,level_id,report_id,decision_id,actor_id)
 VALUES (?,?,?,?,?,?)
 """,
-                r.id(), r.draftId(), r.levelId(), r.reportId(), r.decisionId(), r.actorId());
+                r.id(),
+                r.draftId(),
+                r.levelId(),
+                r.reportId(),
+                r.decisionId(),
+                r.actorId());
     }
 
     @Override
@@ -71,22 +86,32 @@ INSERT INTO learning_d1_candidate_activations
 (id,level_id,release_id,previous_release_id,activation_sequence,action,actor_id)
 VALUES (?,?,?,?,?,?,?)
 """,
-                e.id(), e.levelId(), e.releaseId(), e.previousReleaseId(), e.sequence(),
-                e.action().name(), e.actorId());
+                e.id(),
+                e.levelId(),
+                e.releaseId(),
+                e.previousReleaseId(),
+                e.sequence(),
+                e.action().name(),
+                e.actorId());
     }
 
     @Override
     public Optional<Event> event(UUID id) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         "SELECT * FROM learning_d1_candidate_activations WHERE id=?",
-                        (r, i) -> new Event(
-                                r.getObject("id", UUID.class), r.getObject("level_id", UUID.class),
-                                r.getObject("release_id", UUID.class),
-                                r.getObject("previous_release_id", UUID.class),
-                                r.getLong("activation_sequence"), Action.valueOf(r.getString("action")),
-                                r.getObject("actor_id", UUID.class)),
+                        (r, i) ->
+                                new Event(
+                                        r.getObject("id", UUID.class),
+                                        r.getObject("level_id", UUID.class),
+                                        r.getObject("release_id", UUID.class),
+                                        r.getObject("previous_release_id", UUID.class),
+                                        r.getLong("activation_sequence"),
+                                        Action.valueOf(r.getString("action")),
+                                        r.getObject("actor_id", UUID.class)),
                         id)
-                .stream().findFirst();
+                .stream()
+                .findFirst();
     }
 }

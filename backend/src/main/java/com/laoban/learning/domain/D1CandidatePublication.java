@@ -43,8 +43,16 @@ public final class D1CandidatePublication {
 
         public String pin(UUID draft) {
             return CandidateEvidence.digest(
-                    "D1_CANDIDATE_ACTIVATION", draft, version, reportId, reportDigest,
-                    decisionId, approvalDigest, expectedActiveReleaseId, expectedSequence, action);
+                    "D1_CANDIDATE_ACTIVATION",
+                    draft,
+                    version,
+                    reportId,
+                    reportDigest,
+                    decisionId,
+                    approvalDigest,
+                    expectedActiveReleaseId,
+                    expectedSequence,
+                    action);
         }
     }
 
@@ -58,8 +66,13 @@ public final class D1CandidatePublication {
             UUID id, UUID draftId, UUID levelId, UUID reportId, UUID decisionId, UUID actorId) {}
 
     public record Event(
-            UUID id, UUID levelId, UUID releaseId, UUID previousReleaseId,
-            long sequence, Action action, UUID actorId) {
+            UUID id,
+            UUID levelId,
+            UUID releaseId,
+            UUID previousReleaseId,
+            long sequence,
+            Action action,
+            UUID actorId) {
         public boolean distributionAuthorized() {
             return false;
         }
