@@ -101,7 +101,7 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
                             "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES"
                                     + " (?,'EDITORIAL')",
                             reviewer);
-                    for (var row : new ObjectNode[] {targetRow, readingRow, rubricRow, templateRow})
+                    for (var row : new ObjectNode[] {targetRow, readingRow, rubricRow})
                         review(jdbc, draft, reviewer, row, (ObjectNode) row.path("ref"));
                     for (var bundle : bundles) {
                         var subject = mapper.createObjectNode();
@@ -109,6 +109,7 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
                         subject.set("bundle", bundle.path("ref"));
                         review(jdbc, draft, reviewer, (ObjectNode) bundle, subject);
                     }
+                    review(jdbc, draft, reviewer, templateRow, (ObjectNode) templateRow.path("ref"));
                 });
         var snapshot = tx.execute(status -> drafts.find(draft, false).orElseThrow());
         var good = plan(graph, "a");
@@ -128,6 +129,11 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
                 .isInstanceOf(DataAccessException.class);
 
         readingRow.set("target", pin(mapper, UUID.randomUUID()));
+        var altered = plan(graph, "b");
+        assertThatThrownBy(() -> tx.execute(status -> repository.write(snapshot, actor, altered)))
+                .isInstanceOf(LearningValidationException.class);
+        tx.executeWithoutResult(
+                status -> review(jdbc, draft, reviewer, readingRow, (ObjectNode) readingRow.path("ref")));
         var broken = plan(graph, "b");
         assertThatThrownBy(() -> tx.execute(status -> repository.write(snapshot, actor, broken)))
                 .isInstanceOf(DataAccessException.class);
@@ -136,6 +142,11 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
         assertThat(count(jdbc, "learning_d1_materialized_edges")).isEqualTo(10);
         readingRow.set("target", pin(mapper, target));
         targetRow.set("word", pin(mapper, fixture.wordB()));
+        tx.executeWithoutResult(
+                status -> {
+                    review(jdbc, draft, reviewer, readingRow, (ObjectNode) readingRow.path("ref"));
+                    review(jdbc, draft, reviewer, targetRow, (ObjectNode) targetRow.path("ref"));
+                });
         var collision = plan(graph, "e");
         assertThatThrownBy(() -> tx.execute(status -> repository.write(snapshot, actor, collision)))
                 .isInstanceOf(LearningValidationException.class);
@@ -160,6 +171,7 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
     private static void review(
             JdbcTemplate jdbc, UUID draft, UUID reviewer, ObjectNode row, ObjectNode subject) {
         UUID id = UUID.randomUUID();
+        row.remove("review");
         jdbc.update(
                 """
 INSERT INTO learning_d1_item_reviews(id,draft_id,draft_version,subject_key,subject,body_digest,

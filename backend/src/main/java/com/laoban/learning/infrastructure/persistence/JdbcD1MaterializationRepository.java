@@ -2,15 +2,18 @@ package com.laoban.learning.infrastructure.persistence;
 
 import static com.laoban.learning.domain.AuthoringDraft.require;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.laoban.learning.application.port.out.D1MaterializationRepository;
 import com.laoban.learning.domain.AuthoringDraft.Snapshot;
 import com.laoban.learning.domain.D1Materialization.Plan;
 import com.laoban.learning.domain.D1Materialization.Receipt;
+import com.laoban.learning.infrastructure.json.D1CanonicalJson;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @Repository
@@ -82,6 +85,7 @@ SELECT ?,kind,(ref->>'id')::uuid,coalesce(ref->>'revision',ref->>'semanticVersio
                         plan.definitions(),
                         id);
         require(members > 0, "INVALID_CONTENT", "Empty materialization");
+        verifyReviewedBodies(id);
         Boolean collision =
                 jdbc.queryForObject(
                         """
@@ -125,6 +129,23 @@ SELECT i.materialization_id,i.collection,i.item_id,i.revision,'option_target','t
  WHERE i.collection='bundles' AND jsonb_typeof(o->'target')='object'
 """,
                 id);
+        Boolean wrongParent =
+                jdbc.queryForObject(
+                        """
+SELECT EXISTS(SELECT 1 FROM learning_d1_materialized_edges e
+ JOIN learning_d1_materialized_items i ON i.materialization_id=e.materialization_id
+ AND i.collection=e.from_collection AND i.item_id=e.from_id AND i.revision=e.from_revision
+ JOIN learning_d1_item_reviews r ON r.id=i.review_id
+ WHERE e.materialization_id=? AND e.relation='template'
+ AND (r.subject->'template'->>'id' IS DISTINCT FROM e.to_id::text
+ OR r.subject->'template'->>'revision' IS DISTINCT FROM e.to_revision::text))
+""",
+                        Boolean.class,
+                        id);
+        require(
+                !Boolean.TRUE.equals(wrongParent),
+                "REVIEW_STALE",
+                "Bundle review belongs to another template");
         var receipt = counts(id);
         jdbc.update(
                 """
@@ -135,6 +156,31 @@ VALUES (?,?,?)
                 receipt.members(),
                 receipt.edges());
         return receipt;
+    }
+
+    private void verifyReviewedBodies(UUID id) {
+        var reviewIds = new java.util.HashSet<UUID>();
+        jdbc.query(
+                """
+SELECT i.body::text AS body,i.review_id,r.body_digest
+FROM learning_d1_materialized_items i
+JOIN learning_d1_item_reviews r ON r.id=i.review_id
+WHERE i.materialization_id=?
+""",
+                rs -> {
+                    var body =
+                            (ObjectNode)
+                                    D1CanonicalJson.parseStored(
+                                            rs.getString("body").getBytes(StandardCharsets.UTF_8));
+                    body.remove("review");
+                    require(
+                            reviewIds.add(rs.getObject("review_id", UUID.class))
+                                    && D1CanonicalJson.digest(body)
+                                            .equals(rs.getString("body_digest")),
+                            "REVIEW_STALE",
+                            "Materialized content differs from approved body");
+                },
+                id);
     }
 
     private Receipt counts(UUID id) {
