@@ -93,6 +93,18 @@ BEGIN
  OR EXISTS(SELECT 1 FROM learning_d1_materialized_items i JOIN learning_d1_item_reviews r ON r.id=i.review_id
   WHERE i.materialization_id=report.materialization_id AND r.reviewer_id=NEW.reviewer_id)
  THEN RAISE EXCEPTION 'Independent candidate validation reviewer required'; END IF;
+ IF EXISTS(SELECT 1 FROM learning_d1_materialized_items i
+ JOIN learning_d1_item_reviews r ON r.id=i.review_id
+ WHERE i.materialization_id=report.materialization_id AND
+ (r.id IS DISTINCT FROM (SELECT x.id FROM learning_d1_item_reviews x WHERE x.draft_id=r.draft_id
+    AND x.subject_key=r.subject_key ORDER BY x.sequence DESC LIMIT 1)
+  OR NOT EXISTS(SELECT 1 FROM identity_users u JOIN learning_candidate_duties d ON d.actor_id=u.id
+    WHERE u.id=r.reviewer_id AND u.role='ADMIN' AND u.status='ACTIVE' AND d.duty='EDITORIAL')))
+ THEN RAISE EXCEPTION 'Candidate item review stale'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM learning_d1_draft_rights r JOIN identity_users u ON u.id=r.actor_id
+ JOIN learning_candidate_duties d ON d.actor_id=u.id AND d.duty='RIGHTS'
+ WHERE r.id=report.rights_id AND r.status='CLEARED' AND r.offline_allowed AND u.role='ADMIN' AND u.status='ACTIVE')
+ THEN RAISE EXCEPTION 'Candidate rights actor stale'; END IF;
  IF report.rights_id IS DISTINCT FROM (SELECT r.id FROM learning_d1_draft_rights r
  WHERE r.draft_id=NEW.draft_id ORDER BY sequence DESC LIMIT 1)
  THEN RAISE EXCEPTION 'Candidate rights stale'; END IF;

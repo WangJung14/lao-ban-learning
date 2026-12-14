@@ -34,7 +34,9 @@ public class JdbcD1CandidateValidationRepository implements D1CandidateValidatio
     @Override
     public void insert(Report r) {
         tx();
-        var payload = D1CanonicalJson.parseStored(r.payload().canonicalJson().getBytes(StandardCharsets.UTF_8));
+        var payload =
+                D1CanonicalJson.parseStored(
+                        r.payload().canonicalJson().getBytes(StandardCharsets.UTF_8));
         if (!D1CanonicalJson.digest(payload).equals(r.payload().digest()))
             throw new IllegalArgumentException("Candidate report digest mismatch");
         jdbc.update(
@@ -151,7 +153,10 @@ ORDER BY sequence DESC LIMIT 1
                                 D1PublicationDigests.approvalPayload(
                                         report.payload().digest(),
                                         new D1PublicationDigests.Approval(
-                                                d.id(), d.reviewerId(), "APPROVED", true,
+                                                d.id(),
+                                                d.reviewerId(),
+                                                "APPROVED",
+                                                true,
                                                 report.payload().digest()),
                                         report.actorId()))
                         : null;

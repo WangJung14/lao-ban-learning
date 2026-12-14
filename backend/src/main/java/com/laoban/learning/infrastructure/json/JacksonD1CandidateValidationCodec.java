@@ -49,7 +49,16 @@ public class JacksonD1CandidateValidationCodec implements D1CandidateValidationC
                         && media.draftId().equals(draft.id())
                         && media.version() == draft.version()
                         && media.snapshot().dependency().equals(draft.dependency())
-                        && media.snapshot().catalogRightsDigest() != null,
+                        && media.snapshot().catalogRightsDigest() != null
+                        && media.snapshot().textDecisionId() != null
+                        && media.snapshot().missingWordAudio() == 0
+                        && media.snapshot().missingCharacterStroke() == 0
+                        && !media.snapshot().assets().isEmpty()
+                        && media.checkedAssets() == media.snapshot().assets().size()
+                        && media.checkedBytes() == media.snapshot().assets().stream()
+                                .mapToLong(D1MediaEvidence.Asset::sizeBytes).sum()
+                        && media.snapshot().assets().stream()
+                                .allMatch(a -> a.allowed() && a.offlineDecisionId() != null),
                 "STALE_EVIDENCE",
                 "Verified exact catalog media and rights required");
         JsonNode definitions;
