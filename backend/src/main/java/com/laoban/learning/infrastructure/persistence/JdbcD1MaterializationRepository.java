@@ -35,8 +35,22 @@ public class JdbcD1MaterializationRepository implements D1MaterializationReposit
 LOCK TABLE learning_targets,learning_rubrics,learning_quiz_templates,
  learning_card_definitions,learning_review_policies IN SHARE ROW EXCLUSIVE MODE
 """);
-        UUID id = UUID.randomUUID();
         var pins = plan.pins();
+        if (draft.closed()) {
+            var existing = jdbc.query(
+                    """
+SELECT m.id FROM learning_d1_materializations m JOIN learning_d1_materialization_seals s ON s.materialization_id=m.id
+WHERE m.draft_id=? AND m.draft_version=? AND m.content_digest=? AND m.context_digest=? AND m.review_set_digest=?
+""",
+                    (r, i) -> r.getObject(1, UUID.class),
+                    draft.id(), draft.version(), pins.contentDigest(), pins.contextDigest(), pins.reviewSetDigest());
+            require(existing.size() == 1, "VALIDATION_STALE", "Historical materialization missing");
+            UUID previous = existing.getFirst();
+            rejectLegacyCollisions(previous);
+            verifyReviewedBodies(previous);
+            return counts(previous);
+        }
+        UUID id = UUID.randomUUID();
         int inserted =
                 jdbc.update(
                         """

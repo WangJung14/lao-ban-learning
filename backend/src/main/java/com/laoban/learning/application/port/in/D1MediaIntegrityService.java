@@ -7,4 +7,6 @@ import java.util.UUID;
 
 public interface D1MediaIntegrityService {
     Result check(Actor actor, UUID draftId, long expectedVersion);
+
+    Result checkHistorical(Actor actor, UUID draftId, long expectedVersion);
 }

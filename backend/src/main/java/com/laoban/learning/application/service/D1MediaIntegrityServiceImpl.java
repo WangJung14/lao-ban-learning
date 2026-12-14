@@ -50,7 +50,17 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public D1MediaEvidence.Result check(Actor actor, UUID draftId, long version) {
-        var before = capture(actor, draftId, version);
+        return checkState(actor, draftId, version, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public D1MediaEvidence.Result checkHistorical(Actor actor, UUID draftId, long version) {
+        return checkState(actor, draftId, version, true);
+    }
+
+    private D1MediaEvidence.Result checkState(Actor actor, UUID draftId, long version, boolean historical) {
+        var before = capture(actor, draftId, version, historical);
         // Explicit transaction boundary: no database connection/row lock is held during file I/O.
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Media byte verification cannot run in a transaction");
@@ -98,7 +108,7 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
                         asset.id());
             }
         }
-        var after = capture(actor, draftId, version);
+        var after = capture(actor, draftId, version, historical);
         require(
                 before.equals(after),
                 "STALE_EVIDENCE",
@@ -107,7 +117,7 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
                 draftId, version, checked, bytes, total, issues, total > issues.size(), after);
     }
 
-    private D1MediaEvidence.Snapshot capture(Actor actor, UUID draftId, long version) {
+    private D1MediaEvidence.Snapshot capture(Actor actor, UUID draftId, long version, boolean historical) {
         return tx.execute(
                 status -> {
                     require(
@@ -132,7 +142,7 @@ public class D1MediaIntegrityServiceImpl implements D1MediaIntegrityService {
                                                             "DRAFT_NOT_FOUND", "Draft not found"));
                     require(
                             drafts.isD1Draft(draftId)
-                                    && !draft.closed()
+                                    && draft.closed() == historical
                                     && draft.version() == version,
                             "STALE_DRAFT_VERSION",
                             "D1 draft changed");
