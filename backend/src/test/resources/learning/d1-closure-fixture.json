@@ -1,0 +1,657 @@
+{
+  "input": {
+    "schemaVersion": 2,
+    "dependency": {
+      "levelId": "00000000-0000-4000-8000-000000000001",
+      "releaseId": "00000000-0000-4000-8000-000000000002",
+      "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "targets": [
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "word": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "revision": 1
+        },
+        "targetCode": "synthetic",
+        "primaryGlossVi": "cảm ơn",
+        "usageBoundary": "fixture only"
+      }
+    ],
+    "readings": [
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "word": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "revision": 1
+        },
+        "role": "LEXICAL",
+        "context": null,
+        "syllables": [
+          {
+            "base": "xie",
+            "tone": 4,
+            "erhua": false
+          },
+          {
+            "base": "xie",
+            "tone": 0,
+            "erhua": false
+          }
+        ],
+        "displayPinyin": "xièxie",
+        "occurrences": [
+          {
+            "word": {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "revision": 1
+            },
+            "position": 0,
+            "character": {
+              "id": "00000000-0000-4000-8000-000000000070",
+              "revision": 1
+            },
+            "hanzi": "谢"
+          },
+          {
+            "word": {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "revision": 1
+            },
+            "position": 1,
+            "character": {
+              "id": "00000000-0000-4000-8000-000000000070",
+              "revision": 1
+            },
+            "hanzi": "谢"
+          }
+        ],
+        "normalizationVersion": "PINYIN_CONTEXT_V2_CANDIDATE",
+        "alignment": [
+          {
+            "syllableIndex": 0,
+            "positions": [
+              0
+            ]
+          },
+          {
+            "syllableIndex": 1,
+            "positions": [
+              1
+            ]
+          }
+        ]
+      }
+    ],
+    "rubrics": [
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "kind": "HANZI_TO_MEANING",
+        "normalizationVersion": "PINYIN_CONTEXT_V2_CANDIDATE",
+        "accepted": [
+          {
+            "kind": "MEANING",
+            "value": "cảm ơn"
+          }
+        ],
+        "semanticDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "feedback": "synthetic only"
+      },
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "kind": "MEANING_TO_HANZI",
+        "normalizationVersion": "PINYIN_CONTEXT_V2_CANDIDATE",
+        "accepted": [
+          {
+            "kind": "HANZI",
+            "value": "谢谢"
+          }
+        ],
+        "semanticDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "feedback": "synthetic only"
+      },
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "kind": "HANZI_TO_PINYIN",
+        "normalizationVersion": "PINYIN_CONTEXT_V2_CANDIDATE",
+        "accepted": [
+          {
+            "kind": "PINYIN",
+            "syllables": [
+              {
+                "base": "xie",
+                "tone": 4,
+                "erhua": false
+              },
+              {
+                "base": "xie",
+                "tone": 0,
+                "erhua": false
+              }
+            ]
+          }
+        ],
+        "semanticDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "feedback": "synthetic only"
+      },
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "kind": "AUDIO_TO_HANZI",
+        "normalizationVersion": "PINYIN_CONTEXT_V2_CANDIDATE",
+        "accepted": [
+          {
+            "kind": "HANZI",
+            "value": "谢谢"
+          }
+        ],
+        "semanticDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "feedback": "synthetic only"
+      }
+    ],
+    "templates": [
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "rubric": {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "revision": 1
+        },
+        "kind": "HANZI_TO_MEANING",
+        "cue": {
+          "kind": "TEXT",
+          "text": "谢谢",
+          "context": null
+        },
+        "bundles": [
+          {
+            "ref": {
+              "id": "00000000-0000-4000-8000-000000000030",
+              "revision": 1
+            },
+            "options": [
+              {
+                "id": "00000000-0000-4000-8000-000000000040",
+                "display": "cảm ơn",
+                "answer": {
+                  "kind": "MEANING",
+                  "value": "cảm ơn"
+                },
+                "target": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "revision": 1
+                },
+                "judgment": "CORRECT"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000041",
+                "display": "xin lỗi",
+                "answer": {
+                  "kind": "MEANING",
+                  "value": "xin lỗi"
+                },
+                "target": null,
+                "judgment": "INCORRECT_IN_CONTEXT"
+              }
+            ]
+          }
+        ],
+        "generatorVersion": "test-only"
+      },
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000021",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "rubric": {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "revision": 1
+        },
+        "kind": "MEANING_TO_HANZI",
+        "cue": {
+          "kind": "TEXT",
+          "text": "cảm ơn",
+          "context": null
+        },
+        "bundles": [
+          {
+            "ref": {
+              "id": "00000000-0000-4000-8000-000000000031",
+              "revision": 1
+            },
+            "options": [
+              {
+                "id": "00000000-0000-4000-8000-000000000042",
+                "display": "谢谢",
+                "answer": {
+                  "kind": "HANZI",
+                  "value": "谢谢"
+                },
+                "target": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "revision": 1
+                },
+                "judgment": "CORRECT"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000043",
+                "display": "再见",
+                "answer": {
+                  "kind": "HANZI",
+                  "value": "再见"
+                },
+                "target": null,
+                "judgment": "INCORRECT_IN_CONTEXT"
+              }
+            ]
+          }
+        ],
+        "generatorVersion": "test-only"
+      },
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000022",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "rubric": {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "revision": 1
+        },
+        "kind": "HANZI_TO_PINYIN",
+        "cue": {
+          "kind": "TEXT",
+          "text": "谢谢",
+          "context": null
+        },
+        "bundles": [
+          {
+            "ref": {
+              "id": "00000000-0000-4000-8000-000000000032",
+              "revision": 1
+            },
+            "options": [
+              {
+                "id": "00000000-0000-4000-8000-000000000044",
+                "display": "xièxie",
+                "answer": {
+                  "kind": "PINYIN",
+                  "syllables": [
+                    {
+                      "base": "xie",
+                      "tone": 4,
+                      "erhua": false
+                    },
+                    {
+                      "base": "xie",
+                      "tone": 0,
+                      "erhua": false
+                    }
+                  ]
+                },
+                "target": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "revision": 1
+                },
+                "judgment": "CORRECT"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000045",
+                "display": "xièxiè",
+                "answer": {
+                  "kind": "PINYIN",
+                  "syllables": [
+                    {
+                      "base": "xie",
+                      "tone": 4,
+                      "erhua": false
+                    },
+                    {
+                      "base": "xie",
+                      "tone": 4,
+                      "erhua": false
+                    }
+                  ]
+                },
+                "target": null,
+                "judgment": "INCORRECT_IN_CONTEXT"
+              }
+            ]
+          }
+        ],
+        "generatorVersion": "test-only"
+      },
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000023",
+          "revision": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "rubric": {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "revision": 1
+        },
+        "kind": "AUDIO_TO_HANZI",
+        "cue": {
+          "kind": "AUDIO",
+          "asset": {
+            "catalog": {
+              "entityType": "WORD",
+              "entityId": "00000000-0000-4000-8000-000000000003",
+              "revisionNo": 1,
+              "assetId": "00000000-0000-4000-8000-000000000061",
+              "mediaType": "AUDIO",
+              "reading": "xièxie",
+              "locale": "zh-CN",
+              "isDefault": true,
+              "position": null,
+              "altText": null,
+              "strokeVersion": null,
+              "format": "MP3",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "sizeBytes": 1,
+              "path": "media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp3"
+            },
+            "associationId": "00000000-0000-4000-8000-000000000060",
+            "assetRowVersion": 1,
+            "reading": {
+              "id": "00000000-0000-4000-8000-000000000005",
+              "revision": 1
+            },
+            "role": "LEXICAL",
+            "context": null,
+            "attestationDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "context": null
+        },
+        "bundles": [
+          {
+            "ref": {
+              "id": "00000000-0000-4000-8000-000000000033",
+              "revision": 1
+            },
+            "options": [
+              {
+                "id": "00000000-0000-4000-8000-000000000046",
+                "display": "谢谢",
+                "answer": {
+                  "kind": "HANZI",
+                  "value": "谢谢"
+                },
+                "target": {
+                  "id": "00000000-0000-4000-8000-000000000004",
+                  "revision": 1
+                },
+                "judgment": "CORRECT"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000047",
+                "display": "再见",
+                "answer": {
+                  "kind": "HANZI",
+                  "value": "再见"
+                },
+                "target": null,
+                "judgment": "INCORRECT_IN_CONTEXT"
+              }
+            ]
+          }
+        ],
+        "generatorVersion": "test-only"
+      }
+    ],
+    "cards": [
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000050",
+          "semanticVersion": 1
+        },
+        "target": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "rubric": {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "revision": 1
+        },
+        "direction": "HANZI_TO_MEANING",
+        "policy": {
+          "id": "00000000-0000-4000-8000-000000000051",
+          "revision": 1
+        },
+        "anchorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "policies": [
+      {
+        "ref": {
+          "id": "00000000-0000-4000-8000-000000000051",
+          "revision": 1
+        },
+        "policyVersion": "test-only",
+        "library": "ts-fsrs",
+        "libraryVersion": "5.4.2",
+        "model": "FSRS-6",
+        "weightsDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "configDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "config": {
+          "weights": [
+            "0.212",
+            "1.2931",
+            "2.3065",
+            "8.2956",
+            "6.4133",
+            "0.8334",
+            "3.0194",
+            "0.001",
+            "1.8722",
+            "0.1666",
+            "0.796",
+            "1.4835",
+            "0.0614",
+            "0.2629",
+            "1.6483",
+            "0.6014",
+            "1.8729",
+            "0.5425",
+            "0.0912",
+            "0.0658",
+            "0.1542"
+          ],
+          "requestRetention": "0.9",
+          "enableFuzz": false,
+          "enableShortTerm": true,
+          "learningSteps": [
+            "1m",
+            "10m"
+          ],
+          "relearningSteps": [
+            "10m"
+          ],
+          "maximumInterval": 36500
+        }
+      }
+    ],
+    "compatibility": []
+  },
+  "context": {
+    "dependency": {
+      "levelId": "00000000-0000-4000-8000-000000000001",
+      "releaseId": "00000000-0000-4000-8000-000000000002",
+      "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "words": [
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "revision": 1,
+        "hanzi": "谢谢"
+      }
+    ],
+    "assets": [
+      {
+        "entityType": "WORD",
+        "entityId": "00000000-0000-4000-8000-000000000003",
+        "revisionNo": 1,
+        "assetId": "00000000-0000-4000-8000-000000000061",
+        "mediaType": "AUDIO",
+        "reading": "xièxie",
+        "locale": "zh-CN",
+        "isDefault": true,
+        "position": null,
+        "altText": null,
+        "strokeVersion": null,
+        "format": "MP3",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sizeBytes": 1,
+        "path": "media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp3"
+      }
+    ],
+    "kinds": [
+      "HANZI_TO_MEANING",
+      "MEANING_TO_HANZI",
+      "HANZI_TO_PINYIN",
+      "AUDIO_TO_HANZI"
+    ],
+    "attestations": [
+      {
+        "catalog": {
+          "entityType": "WORD",
+          "entityId": "00000000-0000-4000-8000-000000000003",
+          "revisionNo": 1,
+          "assetId": "00000000-0000-4000-8000-000000000061",
+          "mediaType": "AUDIO",
+          "reading": "xièxie",
+          "locale": "zh-CN",
+          "isDefault": true,
+          "position": null,
+          "altText": null,
+          "strokeVersion": null,
+          "format": "MP3",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sizeBytes": 1,
+          "path": "media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp3"
+        },
+        "associationId": "00000000-0000-4000-8000-000000000060",
+        "assetRowVersion": 1,
+        "reading": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "revision": 1
+        },
+        "role": "LEXICAL",
+        "context": null,
+        "attestationDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "occurrences": [
+      {
+        "word": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "revision": 1
+        },
+        "position": 0,
+        "character": {
+          "id": "00000000-0000-4000-8000-000000000070",
+          "revision": 1
+        },
+        "hanzi": "谢"
+      },
+      {
+        "word": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "revision": 1
+        },
+        "position": 1,
+        "character": {
+          "id": "00000000-0000-4000-8000-000000000070",
+          "revision": 1
+        },
+        "hanzi": "谢"
+      }
+    ]
+  }
+}
