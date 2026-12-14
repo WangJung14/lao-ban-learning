@@ -319,6 +319,7 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
         var graph = graph(draft, trusted, items, issues);
         String context = graph.pins().contextDigest();
         D1Closure.validate(graph.definitions(), trusted, issues);
+        D1MaterializationProjection.diagnose(graph.definitions(), trusted, issues);
         ObjectNode report =
                 JSON.objectNode()
                         .put("valid", false)
