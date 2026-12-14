@@ -64,6 +64,8 @@ SELECT id FROM learning_d1_materializations WHERE draft_id=? AND draft_version=?
                             pins.contentDigest(),
                             pins.contextDigest(),
                             pins.reviewSetDigest());
+            rejectLegacyCollisions(previous);
+            verifyReviewedBodies(previous);
             return counts(previous);
         }
         int members =
@@ -86,25 +88,7 @@ SELECT ?,kind,(ref->>'id')::uuid,coalesce(ref->>'revision',ref->>'semanticVersio
                         id);
         require(members > 0, "INVALID_CONTENT", "Empty materialization");
         verifyReviewedBodies(id);
-        Boolean collision =
-                jdbc.queryForObject(
-                        """
-SELECT EXISTS(SELECT 1 FROM learning_d1_materialized_items i WHERE i.materialization_id=? AND (
- (i.collection='targets' AND EXISTS(SELECT 1 FROM learning_targets t
- WHERE t.id=i.item_id OR (t.is_primary AND t.word_id::text=i.body->'word'->>'id')))
- OR (i.collection='rubrics' AND EXISTS(SELECT 1 FROM learning_rubrics r WHERE r.id=i.item_id))
- OR (i.collection='templates' AND EXISTS(SELECT 1 FROM learning_quiz_templates t WHERE t.template_id=i.item_id))
- OR (i.collection='cards' AND EXISTS(SELECT 1 FROM learning_card_definitions c
- WHERE c.id=i.item_id OR c.target_id::text=i.body->'target'->>'id'))
- OR (i.collection='policies' AND EXISTS(SELECT 1 FROM learning_review_policies p WHERE p.policy_id=i.item_id))
-))
-""",
-                        Boolean.class,
-                        id);
-        require(
-                !Boolean.TRUE.equals(collision),
-                "MATERIALIZATION_LEGACY_CONFLICT",
-                "Existing Sprint 1 identity requires explicit reconciliation");
+        rejectLegacyCollisions(id);
         jdbc.update(
                 """
 WITH items AS (SELECT * FROM learning_d1_materialized_items WHERE materialization_id=?),
@@ -156,6 +140,28 @@ VALUES (?,?,?)
                 receipt.members(),
                 receipt.edges());
         return receipt;
+    }
+
+    private void rejectLegacyCollisions(UUID id) {
+        Boolean collision =
+                jdbc.queryForObject(
+                        """
+SELECT EXISTS(SELECT 1 FROM learning_d1_materialized_items i WHERE i.materialization_id=? AND (
+ (i.collection='targets' AND EXISTS(SELECT 1 FROM learning_targets t
+ WHERE t.id=i.item_id OR (t.word_id::text=i.body->'word'->>'id' AND (t.is_primary OR t.target_code=i.body->>'targetCode'))))
+ OR (i.collection='rubrics' AND EXISTS(SELECT 1 FROM learning_rubrics r WHERE r.id=i.item_id))
+ OR (i.collection='templates' AND EXISTS(SELECT 1 FROM learning_quiz_templates t WHERE t.template_id=i.item_id))
+ OR (i.collection='cards' AND EXISTS(SELECT 1 FROM learning_card_definitions c
+ WHERE c.id=i.item_id OR c.target_id::text=i.body->'target'->>'id'))
+ OR (i.collection='policies' AND EXISTS(SELECT 1 FROM learning_review_policies p WHERE p.policy_id=i.item_id))
+))
+""",
+                        Boolean.class,
+                        id);
+        require(
+                !Boolean.TRUE.equals(collision),
+                "MATERIALIZATION_LEGACY_CONFLICT",
+                "Existing Sprint 1 identity requires explicit reconciliation");
     }
 
     private void verifyReviewedBodies(UUID id) {

@@ -23,6 +23,12 @@ public interface D1AuthoringService {
     com.laoban.learning.domain.D1Materialization.Receipt materialize(
             Actor actor, UUID draftId, long version);
 
+    com.laoban.learning.domain.D1CandidateValidation.Report prepareCandidateValidation(
+            Actor actor, UUID draftId, long version, UUID requestId);
+
+    com.laoban.learning.domain.D1CandidateValidation.Decision reviewCandidateValidation(
+            Actor actor, UUID draftId, com.laoban.learning.domain.D1CandidateValidation.Review command);
+
     String list(
             Actor actor, UUID draftId, String collection, long version, int limit, String cursor);
 }

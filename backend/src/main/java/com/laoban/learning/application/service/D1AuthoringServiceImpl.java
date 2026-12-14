@@ -6,6 +6,8 @@ import com.laoban.learning.application.port.in.D1AuthoringService;
 import com.laoban.learning.application.port.in.D1MediaIntegrityService;
 import com.laoban.learning.application.port.out.D1AuthoringCodec;
 import com.laoban.learning.application.port.out.D1AuthoringRepository;
+import com.laoban.learning.application.port.out.D1CandidateValidationCodec;
+import com.laoban.learning.application.port.out.D1CandidateValidationRepository;
 import com.laoban.learning.application.port.out.D1EditorialCodec;
 import com.laoban.learning.application.port.out.D1EditorialRepository;
 import com.laoban.learning.application.port.out.D1MediaEvidenceRepository;
@@ -19,7 +21,9 @@ import com.laoban.learning.domain.D1Authoring;
 import com.laoban.learning.domain.D1Authoring.Collection;
 import com.laoban.learning.domain.D1Authoring.Operation;
 import com.laoban.learning.domain.D1Authoring.Summary;
+import com.laoban.learning.domain.D1CandidateValidation;
 import com.laoban.learning.domain.D1Editorial;
+import com.laoban.learning.domain.D1MediaEvidence;
 import com.laoban.learning.domain.LearningValidationException;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -49,6 +53,8 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     private final D1MediaIntegrityService media;
     private final D1MediaEvidenceRepository mediaEvidence;
     private final TransactionTemplate tx;
+    private final D1CandidateValidationRepository validation;
+    private final D1CandidateValidationCodec validationCodec;
     private final com.laoban.learning.application.port.out.D1MaterializationRepository
             materializations;
 
@@ -62,7 +68,9 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
             D1MediaIntegrityService media,
             D1MediaEvidenceRepository mediaEvidence,
             PlatformTransactionManager manager,
-            com.laoban.learning.application.port.out.D1MaterializationRepository materializations) {
+            com.laoban.learning.application.port.out.D1MaterializationRepository materializations,
+            D1CandidateValidationRepository validation,
+            D1CandidateValidationCodec validationCodec) {
         this.drafts = drafts;
         this.items = items;
         this.codec = codec;
@@ -72,6 +80,8 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
         this.media = media;
         this.mediaEvidence = mediaEvidence;
         this.materializations = materializations;
+        this.validation = validation;
+        this.validationCodec = validationCodec;
         this.tx = new TransactionTemplate(manager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -543,6 +553,130 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                     var plan = editorialCodec.materialization(draft, contextJson, graph);
                     return materializations.write(draft, actor.userId(), plan);
                 });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public D1CandidateValidation.Report prepareCandidateValidation(
+            Actor actor, UUID draftId, long version, UUID requestId) {
+        require(requestId != null && version > 0 && version <= D1Authoring.MAX_REVISION,
+                "INVALID_REQUEST", "Exact candidate report request required");
+        String pin = CandidateEvidence.digest("D1_CANDIDATE_REPORT", draftId, version);
+        var replay = tx.execute(status -> {
+            lock(actor, draftId);
+            var prior = validationReceipt(actor, draftId, requestId, "D1_CANDIDATE_REPORT", pin);
+            return prior == null ? null : validation.report(draftId, prior).orElseThrow();
+        });
+        if (replay != null) return replay;
+        var verified = media.check(actor, draftId, version);
+        return tx.execute(status -> {
+            var draft = lock(actor, draftId);
+            var prior = validationReceipt(actor, draftId, requestId, "D1_CANDIDATE_REPORT", pin);
+            if (prior != null) return validation.report(draftId, prior).orElseThrow();
+            var report = currentCandidateReport(draft, actor, version, verified);
+            validation.insert(report);
+            evidence.record(actor.userId(), draftId, requestId,
+                    new CandidateEvidence.Receipt("D1_CANDIDATE_REPORT", pin, report.id()));
+            drafts.audit(actor.userId(), draftId, "LEARNING_D1_CANDIDATE_REPORT",
+                    version, version, "Internal candidate evidence; no publication authority");
+            return report;
+        });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public D1CandidateValidation.Decision reviewCandidateValidation(
+            Actor actor, UUID draftId, D1CandidateValidation.Review command) {
+        require(command != null, "INVALID_REQUEST", "Candidate approval request required");
+        String pin = CandidateEvidence.digest("D1_CANDIDATE_APPROVAL", draftId, command.version(),
+                command.reportId(), command.reportDigest(), command.expectedPreviousId(),
+                command.result(), command.evidenceRef());
+        var replay = tx.execute(status -> {
+            lock(actor, draftId);
+            require(evidence.lockDuty(actor.userId(), CandidateEvidence.Duty.REHEARSAL),
+                    "FORBIDDEN", "Candidate validation review duty required");
+            var prior = validationReceipt(actor, draftId, command.requestId(),
+                    "D1_CANDIDATE_APPROVAL", pin);
+            return prior == null ? null : validation.decision(draftId, prior).orElseThrow();
+        });
+        if (replay != null) return replay;
+        var verified = media.check(actor, draftId, command.version());
+        return tx.execute(status -> {
+            var draft = lock(actor, draftId);
+            require(evidence.lockDuty(actor.userId(), CandidateEvidence.Duty.REHEARSAL),
+                    "FORBIDDEN", "Candidate validation review duty required");
+            var prior = validationReceipt(actor, draftId, command.requestId(),
+                    "D1_CANDIDATE_APPROVAL", pin);
+            if (prior != null) return validation.decision(draftId, prior).orElseThrow();
+            var report = validation.latest(draftId).orElseThrow(
+                    () -> new LearningValidationException("VALIDATION_STALE", "Candidate report missing"));
+            require(report.id().equals(command.reportId())
+                            && report.version() == command.version()
+                            && report.payload().digest().equals(command.reportDigest()),
+                    "VALIDATION_STALE", "Latest exact candidate report required");
+            require(!report.actorId().equals(actor.userId())
+                            && !evidence.hasEdited(actor.userId(), draftId)
+                            && !editorial.hasAuthored(draftId, actor.userId()),
+                    "FORBIDDEN", "Independent validation reviewer required");
+            var current = currentCandidateReport(draft, actor, command.version(), verified);
+            require(report.materializationId().equals(current.materializationId())
+                            && report.rightsId().equals(current.rightsId())
+                            && report.payload().equals(current.payload()),
+                    "VALIDATION_STALE", "Candidate report pins changed");
+            require(java.util.Objects.equals(
+                            validation.latestDecision(report.id()).map(D1CandidateValidation.Decision::id).orElse(null),
+                            command.expectedPreviousId()),
+                    "VALIDATION_STALE", "Candidate approval decision changed");
+            var rights = editorial.latestRights(draftId).orElseThrow();
+            require(!rights.actorId().equals(actor.userId())
+                            && editorial.latestForDraft(draftId).stream()
+                                    .noneMatch(r -> r.decision().equals("APPROVED")
+                                            && r.reviewerId().equals(actor.userId())),
+                    "FORBIDDEN", "Editorial, rights and validation reviewers must be distinct");
+            UUID id = UUID.randomUUID();
+            String digest = command.result() == D1CandidateValidation.Result.APPROVED
+                    ? validationCodec.approve(report, id, actor.userId()) : null;
+            var decision = new D1CandidateValidation.Decision(id, draftId, report.id(),
+                    actor.userId(), command.result(), digest, command.expectedPreviousId());
+            validation.insertDecision(decision, command.evidenceRef());
+            evidence.record(actor.userId(), draftId, command.requestId(),
+                    new CandidateEvidence.Receipt("D1_CANDIDATE_APPROVAL", pin, id));
+            drafts.audit(actor.userId(), draftId, "LEARNING_D1_CANDIDATE_APPROVAL",
+                    draft.version(), draft.version(), "Candidate decision; no publication authority");
+            return decision;
+        });
+    }
+
+    private UUID validationReceipt(Actor actor, UUID draftId, UUID requestId, String operation, String pin) {
+        var prior = evidence.receipt(actor.userId(), draftId, requestId);
+        if (prior.isEmpty()) return null;
+        require(prior.get().operation().equals(operation) && prior.get().payloadPin().equals(pin),
+                "IDEMPOTENCY_CONFLICT", "Changed candidate validation command");
+        return prior.get().resultId();
+    }
+
+    private D1CandidateValidation.Report currentCandidateReport(
+            Snapshot draft, Actor actor, long version, D1MediaEvidence.Result verified) {
+        require(!draft.closed() && draft.version() == version,
+                "STALE_DRAFT_VERSION", "Draft changed");
+        require(verified.mediaChecksPass() && verified.snapshot().equals(mediaEvidence.capture(draft)),
+                "STALE_EVIDENCE", "Current complete media evidence required");
+        String contextJson = editorial.contextJson(draft);
+        String context = editorialCodec.contextDigest(contextJson);
+        var latest = editorial.latestForDraft(draft.id());
+        require(latest.size() <= 40000, "PAYLOAD_TOO_LARGE", "Review graph exceeds bound");
+        var reviews = new java.util.HashMap<String, D1Editorial.Review>();
+        for (var review : latest) reviews.put(review.subjectKey(), review);
+        var graph = new java.util.ArrayList<D1Editorial.ItemReviews>();
+        for (var item : editorial.allItems(draft.id()))
+            graph.add(new D1Editorial.ItemReviews(item, views(draft, context, contextJson, item, reviews)));
+        var plan = editorialCodec.materialization(draft, contextJson, graph);
+        var rights = editorial.latestRights(draft.id()).orElseThrow(
+                () -> new LearningValidationException("RIGHTS_STALE", "Candidate rights missing"));
+        var payload = validationCodec.report(draft, plan, verified, rights);
+        var materialized = materializations.write(draft, actor.userId(), plan);
+        return new D1CandidateValidation.Report(UUID.randomUUID(), draft.id(), version,
+                materialized.id(), rights.id(), actor.userId(), payload);
     }
 
     private String diagnosticReplay(

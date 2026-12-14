@@ -163,7 +163,7 @@ class LearningDefinitionsPostgresIntegrationTest {
                 Flyway.configure().dataSource(ds).locations("classpath:db/migration").load();
         upgrade.migrate();
         upgrade.validate();
-        assertThat(upgrade.info().current().getVersion().getVersion()).isEqualTo("40");
+        assertThat(upgrade.info().current().getVersion().getVersion()).isEqualTo("41");
 
         ObjectMapper mapper = new ObjectMapper();
         LocalMediaContentVerifier verifier =
