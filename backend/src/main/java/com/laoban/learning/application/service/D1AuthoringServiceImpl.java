@@ -49,7 +49,8 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     private final D1MediaIntegrityService media;
     private final D1MediaEvidenceRepository mediaEvidence;
     private final TransactionTemplate tx;
-    private final com.laoban.learning.application.port.out.D1MaterializationRepository materializations;
+    private final com.laoban.learning.application.port.out.D1MaterializationRepository
+            materializations;
 
     public D1AuthoringServiceImpl(
             LearningAuthoringDraftRepository drafts,
@@ -513,24 +514,35 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     public com.laoban.learning.domain.D1Materialization.Receipt materialize(
             Actor actor, UUID draftId, long version) {
         var verified = media.check(actor, draftId, version);
-        return tx.execute(status -> {
-            var draft = lock(actor, draftId);
-            require(!draft.closed() && draft.version() == version,
-                    "STALE_DRAFT_VERSION", "Draft changed");
-            require(verified.mediaChecksPass() && verified.snapshot().equals(mediaEvidence.capture(draft)),
-                    "STALE_EVIDENCE", "Current complete media evidence required");
-            String contextJson = editorial.contextJson(draft);
-            String context = editorialCodec.contextDigest(contextJson);
-            var latest = editorial.latestForDraft(draftId);
-            require(latest.size() <= 40000, "PAYLOAD_TOO_LARGE", "Review graph exceeds bound");
-            var reviews = new java.util.HashMap<String, D1Editorial.Review>();
-            for (var review : latest) reviews.put(review.subjectKey(), review);
-            var graph = new java.util.ArrayList<D1Editorial.ItemReviews>();
-            for (var item : editorial.allItems(draftId))
-                graph.add(new D1Editorial.ItemReviews(item, views(draft, context, contextJson, item, reviews)));
-            var plan = editorialCodec.materialization(draft, contextJson, graph);
-            return materializations.write(draft, actor.userId(), plan);
-        });
+        return tx.execute(
+                status -> {
+                    var draft = lock(actor, draftId);
+                    require(
+                            !draft.closed() && draft.version() == version,
+                            "STALE_DRAFT_VERSION",
+                            "Draft changed");
+                    require(
+                            verified.mediaChecksPass()
+                                    && verified.snapshot().equals(mediaEvidence.capture(draft)),
+                            "STALE_EVIDENCE",
+                            "Current complete media evidence required");
+                    String contextJson = editorial.contextJson(draft);
+                    String context = editorialCodec.contextDigest(contextJson);
+                    var latest = editorial.latestForDraft(draftId);
+                    require(
+                            latest.size() <= 40000,
+                            "PAYLOAD_TOO_LARGE",
+                            "Review graph exceeds bound");
+                    var reviews = new java.util.HashMap<String, D1Editorial.Review>();
+                    for (var review : latest) reviews.put(review.subjectKey(), review);
+                    var graph = new java.util.ArrayList<D1Editorial.ItemReviews>();
+                    for (var item : editorial.allItems(draftId))
+                        graph.add(
+                                new D1Editorial.ItemReviews(
+                                        item, views(draft, context, contextJson, item, reviews)));
+                    var plan = editorialCodec.materialization(draft, contextJson, graph);
+                    return materializations.write(draft, actor.userId(), plan);
+                });
     }
 
     private String diagnosticReplay(

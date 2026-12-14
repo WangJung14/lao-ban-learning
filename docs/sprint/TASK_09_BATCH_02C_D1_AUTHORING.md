@@ -51,3 +51,5 @@ Added synthetic PostgreSQL test exercising the actual V39 ledger, separate revie
 
 ## V40 candidate database integration
 Baseline 5d593d5 Maven 260 tests (259 pass, 1 skip), including actual V39 PostgreSQL lifecycle. V40 stores an immutable reviewed D1 candidate graph with separate bundle identity and FK reference edges. Internal materialize command rechecks media and current reviewed semantic graph. Legacy collisions are rejected conservatively pending explicit reconciliation; no legacy rows are written. Candidate storage is not an authoritative release; compatibility history, V31/V32 reconciliation and real corpus signoff remain blocked. No public API or gate change.
+
+V40 candidate seal forbids post-commit appends and uses a deferred constraint trigger to reject incomplete transactions. Synthetic repository integration test covers exact reading and multiple bundle edges, replay, immutable rows, FK rollback and V31 primary-target collision rollback. This is repository-level evidence, not an end-to-end authorized full corpus materialization.

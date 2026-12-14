@@ -71,3 +71,44 @@ END;
 $$;
 CREATE TRIGGER learning_d1_materialized_item_guard BEFORE INSERT ON learning_d1_materialized_items
  FOR EACH ROW EXECUTE FUNCTION guard_learning_d1_materialized_item();
+
+-- A snapshot is complete exactly once; no members/edges can be appended after sealing.
+CREATE TABLE learning_d1_materialization_seals (
+ materialization_id uuid PRIMARY KEY REFERENCES learning_d1_materializations(id),
+ member_count integer NOT NULL CHECK(member_count>0),
+ edge_count integer NOT NULL CHECK(edge_count>=0)
+);
+CREATE TRIGGER learning_d1_materialization_seal_immutable BEFORE UPDATE OR DELETE ON learning_d1_materialization_seals
+ FOR EACH ROW EXECUTE FUNCTION reject_content_revision_mutation();
+CREATE FUNCTION guard_learning_d1_materialization_open() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ PERFORM 1 FROM learning_d1_materializations WHERE id=NEW.materialization_id FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM learning_d1_materialization_seals WHERE materialization_id=NEW.materialization_id)
+ THEN RAISE EXCEPTION 'Materialization already sealed'; END IF;
+ RETURN NEW;
+END;
+$$;
+CREATE TRIGGER learning_d1_member_open BEFORE INSERT ON learning_d1_materialized_items
+ FOR EACH ROW EXECUTE FUNCTION guard_learning_d1_materialization_open();
+CREATE TRIGGER learning_d1_edge_open BEFORE INSERT ON learning_d1_materialized_edges
+ FOR EACH ROW EXECUTE FUNCTION guard_learning_d1_materialization_open();
+CREATE FUNCTION guard_learning_d1_materialization_seal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ PERFORM 1 FROM learning_d1_materializations WHERE id=NEW.materialization_id FOR UPDATE;
+ IF NEW.member_count<>(SELECT count(*) FROM learning_d1_materialized_items WHERE materialization_id=NEW.materialization_id)
+ OR NEW.edge_count<>(SELECT count(*) FROM learning_d1_materialized_edges WHERE materialization_id=NEW.materialization_id)
+ THEN RAISE EXCEPTION 'Materialization counts differ'; END IF;
+ RETURN NEW;
+END;
+$$;
+CREATE TRIGGER learning_d1_seal_count BEFORE INSERT ON learning_d1_materialization_seals
+ FOR EACH ROW EXECUTE FUNCTION guard_learning_d1_materialization_seal();
+CREATE FUNCTION require_learning_d1_materialization_seal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM learning_d1_materialization_seals WHERE materialization_id=NEW.id)
+ THEN RAISE EXCEPTION 'Incomplete materialization cannot commit'; END IF;
+ RETURN NEW;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER learning_d1_materialization_complete AFTER INSERT ON learning_d1_materializations
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION require_learning_d1_materialization_seal();

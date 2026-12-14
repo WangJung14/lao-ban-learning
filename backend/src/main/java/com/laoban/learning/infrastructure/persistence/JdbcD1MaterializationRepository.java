@@ -41,8 +41,13 @@ INSERT INTO learning_d1_materializations(id,draft_id,draft_version,content_diges
  context_digest,review_set_digest,actor_id) VALUES (?,?,?,?,?,?,?)
 ON CONFLICT(draft_id,draft_version,content_digest,context_digest,review_set_digest) DO NOTHING
 """,
-                        id, draft.id(), draft.version(), pins.contentDigest(),
-                        pins.contextDigest(), pins.reviewSetDigest(), actor);
+                        id,
+                        draft.id(),
+                        draft.version(),
+                        pins.contentDigest(),
+                        pins.contextDigest(),
+                        pins.reviewSetDigest(),
+                        actor);
         if (inserted == 0) {
             UUID previous =
                     jdbc.queryForObject(
@@ -50,8 +55,12 @@ ON CONFLICT(draft_id,draft_version,content_digest,context_digest,review_set_dige
 SELECT id FROM learning_d1_materializations WHERE draft_id=? AND draft_version=?
  AND content_digest=? AND context_digest=? AND review_set_digest=?
 """,
-                            UUID.class, draft.id(), draft.version(), pins.contentDigest(),
-                            pins.contextDigest(), pins.reviewSetDigest());
+                            UUID.class,
+                            draft.id(),
+                            draft.version(),
+                            pins.contentDigest(),
+                            pins.contextDigest(),
+                            pins.reviewSetDigest());
             return counts(previous);
         }
         int members =
@@ -70,7 +79,8 @@ INSERT INTO learning_d1_materialized_items(materialization_id,collection,item_id
 SELECT ?,kind,(ref->>'id')::uuid,coalesce(ref->>'revision',ref->>'semanticVersion')::bigint,
  body,(body->'review'->>'reviewId')::uuid,body->'review'->>'reviewDigest' FROM refs
 """,
-                        plan.definitions(), id);
+                        plan.definitions(),
+                        id);
         require(members > 0, "INVALID_CONTENT", "Empty materialization");
         Boolean collision =
                 jdbc.queryForObject(
@@ -85,8 +95,11 @@ SELECT EXISTS(SELECT 1 FROM learning_d1_materialized_items i WHERE i.materializa
  OR (i.collection='policies' AND EXISTS(SELECT 1 FROM learning_review_policies p WHERE p.policy_id=i.item_id))
 ))
 """,
-                        Boolean.class, id);
-        require(!Boolean.TRUE.equals(collision), "MATERIALIZATION_LEGACY_CONFLICT",
+                        Boolean.class,
+                        id);
+        require(
+                !Boolean.TRUE.equals(collision),
+                "MATERIALIZATION_LEGACY_CONFLICT",
                 "Existing Sprint 1 identity requires explicit reconciliation");
         jdbc.update(
                 """
@@ -112,17 +125,30 @@ SELECT i.materialization_id,i.collection,i.item_id,i.revision,'option_target','t
  WHERE i.collection='bundles' AND jsonb_typeof(o->'target')='object'
 """,
                 id);
-        return counts(id);
+        var receipt = counts(id);
+        jdbc.update(
+                """
+INSERT INTO learning_d1_materialization_seals(materialization_id,member_count,edge_count)
+VALUES (?,?,?)
+""",
+                id,
+                receipt.members(),
+                receipt.edges());
+        return receipt;
     }
 
     private Receipt counts(UUID id) {
         return new Receipt(
                 id,
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM learning_d1_materialized_items WHERE materialization_id=?",
-                        Integer.class, id),
+                        "SELECT count(*) FROM learning_d1_materialized_items WHERE"
+                            + " materialization_id=?",
+                        Integer.class,
+                        id),
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM learning_d1_materialized_edges WHERE materialization_id=?",
-                        Integer.class, id));
+                        "SELECT count(*) FROM learning_d1_materialized_edges WHERE"
+                            + " materialization_id=?",
+                        Integer.class,
+                        id));
     }
 }

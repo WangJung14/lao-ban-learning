@@ -279,10 +279,17 @@ class LearningAuthoringDraftPostgresIntegrationTest {
     }
 
     static Fixture seed(JdbcTemplate jdbc) {
-        return seed(jdbc, null);
+        return seed(jdbc, null, true);
     }
 
     static Fixture seed(JdbcTemplate jdbc, java.util.function.BiConsumer<UUID, UUID> beforeSeal) {
+        return seed(jdbc, beforeSeal, true);
+    }
+
+    static Fixture seed(
+            JdbcTemplate jdbc,
+            java.util.function.BiConsumer<UUID, UUID> beforeSeal,
+            boolean legacyA) {
         UUID actor = UUID.randomUUID(), session = UUID.randomUUID(), token = UUID.randomUUID();
         UUID curriculum = UUID.randomUUID(), level = UUID.randomUUID(), release = UUID.randomUUID();
         UUID wordA = UUID.randomUUID(), wordB = UUID.randomUUID();
@@ -331,8 +338,8 @@ VALUES (?,?,?,'Synthetic','',0)
                 curriculum);
         Ref cardA =
                 seedWord(
-                        jdbc, actor, release, wordA, "你", beforeSeal == null ? "ni3" : "nǐ", "ban");
-        Ref cardB = seedWord(jdbc, actor, release, wordB, "好", "hao3", "tot");
+                        jdbc, actor, release, wordA, "你", beforeSeal == null ? "ni3" : "nǐ", "ban", legacyA);
+        Ref cardB = seedWord(jdbc, actor, release, wordB, "好", "hao3", "tot", true);
         if (beforeSeal != null) beforeSeal.accept(actor, wordA);
         jdbc.update(
                 """
@@ -372,7 +379,8 @@ VALUES (?,?,?,'CLEARED',false,'synthetic fixture','synthetic test only',?)
             UUID word,
             String hanzi,
             String pinyin,
-            String gloss) {
+            String gloss,
+            boolean legacy) {
         UUID target = UUID.randomUUID(), rubric = UUID.randomUUID(), card = UUID.randomUUID();
         UUID policy = UUID.randomUUID();
         jdbc.update("INSERT INTO words(id) VALUES (?)", word);
@@ -394,6 +402,7 @@ VALUES (?,?,?,'CLEARED',false,'synthetic fixture','synthetic test only',?)
                 "INSERT INTO release_words(release_id,word_id,revision_no) VALUES (?,?,1)",
                 release,
                 word);
+        if (!legacy) return null;
         jdbc.update(
                 "INSERT INTO learning_targets(id,word_id,target_code,created_by) VALUES"
                         + " (?,?,'primary',?)",
