@@ -191,9 +191,15 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
                                 "f".repeat(64),
                                 0,
                                 0,
-                                List.of(new D1MediaEvidence.Asset(
-                                        UUID.randomUUID(), 1, "MP3", "b".repeat(64), 4,
-                                        UUID.randomUUID(), true))));
+                                List.of(
+                                        new D1MediaEvidence.Asset(
+                                                UUID.randomUUID(),
+                                                1,
+                                                "MP3",
+                                                "b".repeat(64),
+                                                4,
+                                                UUID.randomUUID(),
+                                                true))));
         var payload = candidateCodec.report(snapshot, good, media, rights);
         var report =
                 new D1CandidateValidation.Report(

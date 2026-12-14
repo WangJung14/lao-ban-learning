@@ -55,8 +55,10 @@ public class JacksonD1CandidateValidationCodec implements D1CandidateValidationC
                         && media.snapshot().missingCharacterStroke() == 0
                         && !media.snapshot().assets().isEmpty()
                         && media.checkedAssets() == media.snapshot().assets().size()
-                        && media.checkedBytes() == media.snapshot().assets().stream()
-                                .mapToLong(D1MediaEvidence.Asset::sizeBytes).sum()
+                        && media.checkedBytes()
+                                == media.snapshot().assets().stream()
+                                        .mapToLong(D1MediaEvidence.Asset::sizeBytes)
+                                        .sum()
                         && media.snapshot().assets().stream()
                                 .allMatch(a -> a.allowed() && a.offlineDecisionId() != null),
                 "STALE_EVIDENCE",
