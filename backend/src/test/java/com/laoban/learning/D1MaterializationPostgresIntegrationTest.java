@@ -43,11 +43,17 @@ class D1MaterializationPostgresIntegrationTest {
         Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
-        var fixture = tx.execute(status -> LearningAuthoringDraftPostgresIntegrationTest.seed(jdbc, null, false));
+        var fixture =
+                tx.execute(
+                        status ->
+                                LearningAuthoringDraftPostgresIntegrationTest.seed(
+                                        jdbc, null, false));
         var drafts = new JdbcLearningAuthoringDraftRepository(jdbc);
         var authoring = new JdbcD1AuthoringRepository(jdbc);
         var repository = new JdbcD1MaterializationRepository(jdbc);
-        UUID actor = fixture.actor().userId(), draft = UUID.randomUUID(), reviewer = UUID.randomUUID();
+        UUID actor = fixture.actor().userId(),
+                draft = UUID.randomUUID(),
+                reviewer = UUID.randomUUID();
         var mapper = new ObjectMapper();
         var graph = mapper.createObjectNode();
         UUID target = UUID.randomUUID(), reading = UUID.randomUUID(), rubric = UUID.randomUUID();
@@ -73,35 +79,53 @@ class D1MaterializationPostgresIntegrationTest {
             bundle.set("ref", pin(mapper, UUID.randomUUID()));
             bundle.putArray("options").addObject().set("target", pin(mapper, target));
         }
-        tx.executeWithoutResult(status -> {
-            drafts.insertDraft(draft, UUID.randomUUID(), actor,
-                    new Create(UUID.randomUUID(), fixture.pin(), "materialize-fixture", "Synthetic"));
-            authoring.register(draft);
-            jdbc.update("""
+        tx.executeWithoutResult(
+                status -> {
+                    drafts.insertDraft(
+                            draft,
+                            UUID.randomUUID(),
+                            actor,
+                            new Create(
+                                    UUID.randomUUID(),
+                                    fixture.pin(),
+                                    "materialize-fixture",
+                                    "Synthetic"));
+                    authoring.register(draft);
+                    jdbc.update(
+                            """
 INSERT INTO identity_users(id,email,username,full_name,password_hash,role,status,email_verified_at)
 VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','synthetic-hash','ADMIN','ACTIVE',now())
-""", reviewer);
-            jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL')", reviewer);
-            for (var row : new ObjectNode[] {targetRow, readingRow, rubricRow, templateRow})
-                review(jdbc, draft, reviewer, row, (ObjectNode) row.path("ref"));
-            for (var bundle : bundles) {
-                var subject = mapper.createObjectNode();
-                subject.set("template", templateRow.path("ref"));
-                subject.set("bundle", bundle.path("ref"));
-                review(jdbc, draft, reviewer, (ObjectNode) bundle, subject);
-            }
-        });
+""",
+                            reviewer);
+                    jdbc.update(
+                            "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES"
+                                    + " (?,'EDITORIAL')",
+                            reviewer);
+                    for (var row : new ObjectNode[] {targetRow, readingRow, rubricRow, templateRow})
+                        review(jdbc, draft, reviewer, row, (ObjectNode) row.path("ref"));
+                    for (var bundle : bundles) {
+                        var subject = mapper.createObjectNode();
+                        subject.set("template", templateRow.path("ref"));
+                        subject.set("bundle", bundle.path("ref"));
+                        review(jdbc, draft, reviewer, (ObjectNode) bundle, subject);
+                    }
+                });
         var snapshot = tx.execute(status -> drafts.find(draft, false).orElseThrow());
         var good = plan(graph, "a");
         var receipt = tx.execute(status -> repository.write(snapshot, actor, good));
         assertThat(receipt.members()).isEqualTo(6);
         assertThat(receipt.edges()).isEqualTo(10);
-        assertThat(tx.execute(status -> repository.write(snapshot, actor, good))).isEqualTo(receipt);
+        assertThat(tx.execute(status -> repository.write(snapshot, actor, good)))
+                .isEqualTo(receipt);
         assertThat(count(jdbc, "learning_d1_materializations")).isEqualTo(1);
         assertThat(count(jdbc, "learning_d1_materialization_seals")).isEqualTo(1);
-        assertThatThrownBy(() -> jdbc.update(
-                "UPDATE learning_d1_materialized_items SET body='{}'::jsonb WHERE materialization_id=?",
-                receipt.id())).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        "UPDATE learning_d1_materialized_items SET body='{}'::jsonb"
+                                                + " WHERE materialization_id=?",
+                                        receipt.id()))
+                .isInstanceOf(DataAccessException.class);
 
         readingRow.set("target", pin(mapper, UUID.randomUUID()));
         var broken = plan(graph, "b");
@@ -124,21 +148,32 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
     }
 
     private static Plan plan(ObjectNode graph, String prefix) {
-        return new Plan(new DraftPins(prefix.repeat(64), CONTEXT, REVIEW), D1CanonicalJson.canonical(graph));
+        return new Plan(
+                new DraftPins(prefix.repeat(64), CONTEXT, REVIEW),
+                D1CanonicalJson.canonical(graph));
     }
 
     private static long count(JdbcTemplate jdbc, String table) {
         return jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class);
     }
 
-    private static void review(JdbcTemplate jdbc, UUID draft, UUID reviewer, ObjectNode row, ObjectNode subject) {
+    private static void review(
+            JdbcTemplate jdbc, UUID draft, UUID reviewer, ObjectNode row, ObjectNode subject) {
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        jdbc.update(
+                """
 INSERT INTO learning_d1_item_reviews(id,draft_id,draft_version,subject_key,subject,body_digest,
  context_digest,reviewer_id,decision,review_digest,evidence_ref)
 VALUES (?,?,1,?,?::jsonb,?,?,?,'APPROVED',?,'synthetic repository test')
-""", id, draft, D1CanonicalJson.digest(subject), D1CanonicalJson.canonical(subject),
-                D1CanonicalJson.digest(row), CONTEXT, reviewer, REVIEW);
+""",
+                id,
+                draft,
+                D1CanonicalJson.digest(subject),
+                D1CanonicalJson.canonical(subject),
+                D1CanonicalJson.digest(row),
+                CONTEXT,
+                reviewer,
+                REVIEW);
         row.putObject("review").put("reviewId", id.toString()).put("reviewDigest", REVIEW);
     }
 }

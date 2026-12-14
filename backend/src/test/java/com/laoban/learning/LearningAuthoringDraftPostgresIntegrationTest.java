@@ -338,7 +338,14 @@ VALUES (?,?,?,'Synthetic','',0)
                 curriculum);
         Ref cardA =
                 seedWord(
-                        jdbc, actor, release, wordA, "你", beforeSeal == null ? "ni3" : "nǐ", "ban", legacyA);
+                        jdbc,
+                        actor,
+                        release,
+                        wordA,
+                        "你",
+                        beforeSeal == null ? "ni3" : "nǐ",
+                        "ban",
+                        legacyA);
         Ref cardB = seedWord(jdbc, actor, release, wordB, "好", "hao3", "tot", true);
         if (beforeSeal != null) beforeSeal.accept(actor, wordA);
         jdbc.update(
