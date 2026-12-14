@@ -115,8 +115,8 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
         var receipt = tx.execute(status -> repository.write(snapshot, actor, good));
         assertThat(receipt.members()).isEqualTo(6);
         assertThat(receipt.edges()).isEqualTo(10);
-        assertThat(tx.execute(status -> repository.write(snapshot, actor, good)))
-                .isEqualTo(receipt);
+        var replay = tx.execute(status -> repository.write(snapshot, actor, good));
+        assertThat(replay).isEqualTo(receipt);
         assertThat(count(jdbc, "learning_d1_materializations")).isEqualTo(1);
         assertThat(count(jdbc, "learning_d1_materialization_seals")).isEqualTo(1);
         assertThatThrownBy(

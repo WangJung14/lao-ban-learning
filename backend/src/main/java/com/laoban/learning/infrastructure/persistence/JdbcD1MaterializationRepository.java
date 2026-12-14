@@ -142,12 +142,12 @@ VALUES (?,?,?)
                 id,
                 jdbc.queryForObject(
                         "SELECT count(*) FROM learning_d1_materialized_items WHERE"
-                                    + " materialization_id=?",
+                                + " materialization_id=?",
                         Integer.class,
                         id),
                 jdbc.queryForObject(
                         "SELECT count(*) FROM learning_d1_materialized_edges WHERE"
-                                    + " materialization_id=?",
+                                + " materialization_id=?",
                         Integer.class,
                         id));
     }
