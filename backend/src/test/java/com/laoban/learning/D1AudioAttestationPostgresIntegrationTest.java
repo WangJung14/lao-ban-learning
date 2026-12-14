@@ -69,7 +69,15 @@ class D1AudioAttestationPostgresIntegrationTest {
                                 LearningAuthoringDraftPostgresIntegrationTest.seed(
                                         jdbc,
                                         (actor, word) ->
-                                                seedAudio(jdbc, actor, word, object, asset, association, sha, bytes.length)));
+                                                seedAudio(
+                                                        jdbc,
+                                                        actor,
+                                                        word,
+                                                        object,
+                                                        asset,
+                                                        association,
+                                                        sha,
+                                                        bytes.length)));
         var owner = fixture.actor();
         var drafts = new JdbcLearningAuthoringDraftRepository(jdbc);
         var items = new JdbcD1AuthoringRepository(jdbc);
@@ -90,33 +98,67 @@ class D1AudioAttestationPostgresIntegrationTest {
         var reviewer = tx.execute(status -> reviewer(jdbc));
         tx.executeWithoutResult(
                 status -> {
-                    drafts.insertDraft(draft, UUID.randomUUID(), owner.userId(),
-                            new Create(UUID.randomUUID(), fixture.pin(), "audio-fixture", "Synthetic"));
+                    drafts.insertDraft(
+                            draft,
+                            UUID.randomUUID(),
+                            owner.userId(),
+                            new Create(
+                                    UUID.randomUUID(),
+                                    fixture.pin(),
+                                    "audio-fixture",
+                                    "Synthetic"));
                     items.register(draft);
-                    items.insert(draft, owner.userId(),
-                            new Item(Collection.readings, new Ref(reading, 1),
-                                    D1CanonicalJson.canonical(body), readingDigest));
+                    items.insert(
+                            draft,
+                            owner.userId(),
+                            new Item(
+                                    Collection.readings,
+                                    new Ref(reading, 1),
+                                    D1CanonicalJson.canonical(body),
+                                    readingDigest));
                     assertThat(drafts.advance(draft, 1)).isTrue();
-                    jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL')", owner.userId());
+                    jdbc.update(
+                            "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES"
+                                + " (?,'EDITORIAL')",
+                            owner.userId());
                 });
         long rowVersion =
-                jdbc.queryForObject("SELECT row_version FROM media_assets WHERE id=?", Long.class, asset);
+                jdbc.queryForObject(
+                        "SELECT row_version FROM media_assets WHERE id=?", Long.class, asset);
         var provider = (ObjectProvider<MediaStorage>) mock(ObjectProvider.class);
         var storage = mock(MediaStorage.class);
         when(provider.getIfAvailable()).thenReturn(storage);
         var key = new StorageKey(MediaFormat.MP3, sha);
         when(storage.exists(key)).thenReturn(true);
-        when(storage.open(key)).thenAnswer(
-                call -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-                    return new ByteArrayInputStream(bytes);
-                });
+        when(storage.open(key))
+                .thenAnswer(
+                        call -> {
+                            assertThat(
+                                            TransactionSynchronizationManager
+                                                    .isActualTransactionActive())
+                                    .isFalse();
+                            return new ByteArrayInputStream(bytes);
+                        });
         var service =
-                new D1AudioAttestationServiceImpl(drafts, evidence, editorial, ledger,
-                        new MediaObjectIntegrityServiceImpl(provider), manager);
+                new D1AudioAttestationServiceImpl(
+                        drafts,
+                        evidence,
+                        editorial,
+                        ledger,
+                        new MediaObjectIntegrityServiceImpl(provider),
+                        manager);
         var approved =
-                new Command(UUID.randomUUID(), 2, new Ref(reading, 1), readingDigest,
-                        association, rowVersion, sha, null, Decision.APPROVED, "synthetic-pronunciation-only");
+                new Command(
+                        UUID.randomUUID(),
+                        2,
+                        new Ref(reading, 1),
+                        readingDigest,
+                        association,
+                        rowVersion,
+                        sha,
+                        null,
+                        Decision.APPROVED,
+                        "synthetic-pronunciation-only");
         assertThatThrownBy(() -> service.decide(owner, draft, approved))
                 .isInstanceOf(LearningValidationException.class)
                 .hasMessageContaining("authors");
@@ -125,16 +167,35 @@ class D1AudioAttestationPostgresIntegrationTest {
         assertThat(current(jdbc, draft)).isEqualTo(1);
         tx.executeWithoutResult(status -> assertThat(drafts.advance(draft, 2)).isTrue());
         assertThat(current(jdbc, draft)).isEqualTo(1);
-        var context = tx.execute(status -> editorial.contextJson(drafts.find(draft, true).orElseThrow()));
+        var context =
+                tx.execute(status -> editorial.contextJson(drafts.find(draft, true).orElseThrow()));
         assertThat(mapper.readTree(context).path("attestations").size()).isEqualTo(1);
         var rejected =
-                new Command(UUID.randomUUID(), 3, new Ref(reading, 1), readingDigest,
-                        association, rowVersion, sha, receipt.id(), Decision.REJECTED, "synthetic-reject");
+                new Command(
+                        UUID.randomUUID(),
+                        3,
+                        new Ref(reading, 1),
+                        readingDigest,
+                        association,
+                        rowVersion,
+                        sha,
+                        receipt.id(),
+                        Decision.REJECTED,
+                        "synthetic-reject");
         var rejection = service.decide(reviewer, draft, rejected);
         assertThat(current(jdbc, draft)).isZero();
         var reapproved =
-                new Command(UUID.randomUUID(), 3, new Ref(reading, 1), readingDigest,
-                        association, rowVersion, sha, rejection.id(), Decision.APPROVED, "synthetic-recheck");
+                new Command(
+                        UUID.randomUUID(),
+                        3,
+                        new Ref(reading, 1),
+                        readingDigest,
+                        association,
+                        rowVersion,
+                        sha,
+                        rejection.id(),
+                        Decision.APPROVED,
+                        "synthetic-recheck");
         service.decide(reviewer, draft, reapproved);
         assertThat(current(jdbc, draft)).isEqualTo(1);
         tx.executeWithoutResult(
@@ -144,16 +205,23 @@ class D1AudioAttestationPostgresIntegrationTest {
 UPDATE media_assets SET rights_status='RESTRICTED',rights_by=?,rights_at=now(),
  rights_reason='synthetic restriction' WHERE id=?
 """,
-                                owner.userId(), asset));
+                                owner.userId(),
+                                asset));
         assertThat(current(jdbc, draft)).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning_d1_audio_attestations WHERE draft_id=?", Long.class, draft))
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM learning_d1_audio_attestations WHERE"
+                                    + " draft_id=?",
+                                Long.class,
+                                draft))
                 .isEqualTo(3);
     }
 
     private static long current(JdbcTemplate jdbc, UUID draft) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM learning_d1_current_audio_attestations WHERE draft_id=?",
-                Long.class, draft);
+                Long.class,
+                draft);
     }
 
     private static Actor reviewer(JdbcTemplate jdbc) {
@@ -163,35 +231,59 @@ UPDATE media_assets SET rights_status='RESTRICTED',rights_by=?,rights_at=now(),
 INSERT INTO identity_users(id,email,username,full_name,password_hash,role,status,email_verified_at)
 VALUES (?,'d1-audio-review@example.test','d1_audio_review','Synthetic audio reviewer',
  'synthetic-hash','ADMIN','ACTIVE',now())
-""", actor);
+""",
+                actor);
         jdbc.update(
                 """
 INSERT INTO identity_sessions(id,user_id,access_token_id,created_at,access_expires_at,refresh_expires_at)
 VALUES (?,?,?,now(),now()+interval '1 hour',now()+interval '1 day')
-""", session, actor, token);
-        jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL')", actor);
+""",
+                session,
+                actor,
+                token);
+        jdbc.update(
+                "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'EDITORIAL')",
+                actor);
         return new Actor(actor, session, token);
     }
 
     private static void seedAudio(
-            JdbcTemplate jdbc, UUID actor, UUID word, UUID object, UUID asset,
-            UUID association, String sha, int size) {
-        jdbc.update("INSERT INTO media_objects(id,format,sha256,size_bytes) VALUES (?,'MP3',?,?)",
-                object, sha, size);
+            JdbcTemplate jdbc,
+            UUID actor,
+            UUID word,
+            UUID object,
+            UUID asset,
+            UUID association,
+            String sha,
+            int size) {
+        jdbc.update(
+                "INSERT INTO media_objects(id,format,sha256,size_bytes) VALUES (?,'MP3',?,?)",
+                object,
+                sha,
+                size);
         jdbc.update(
                 """
 INSERT INTO media_assets(id,object_id,media_type,source_type,provider,source_reference,license_reference,created_by)
 VALUES (?,?,'AUDIO','MANUAL','synthetic','fixture:audio','fixture:license',?)
-""", asset, object, actor);
+""",
+                asset,
+                object,
+                actor);
         jdbc.update(
                 """
 UPDATE media_assets SET review_status='APPROVED',reviewed_by=?,reviewed_at=now(),review_reason='synthetic',
  rights_status='CLEARED',rights_by=?,rights_at=now(),rights_reason='synthetic' WHERE id=?
-""", actor, actor, asset);
+""",
+                actor,
+                actor,
+                asset);
         jdbc.update(
                 """
 INSERT INTO word_revision_media(id,word_id,revision_no,asset_id,media_type,reading,locale,is_default)
 VALUES (?,?,1,?,'AUDIO','nǐ','zh-CN',true)
-""", association, word, asset);
+""",
+                association,
+                word,
+                asset);
     }
 }

@@ -282,8 +282,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
         return seed(jdbc, null);
     }
 
-    static Fixture seed(
-            JdbcTemplate jdbc, java.util.function.BiConsumer<UUID, UUID> beforeSeal) {
+    static Fixture seed(JdbcTemplate jdbc, java.util.function.BiConsumer<UUID, UUID> beforeSeal) {
         UUID actor = UUID.randomUUID(), session = UUID.randomUUID(), token = UUID.randomUUID();
         UUID curriculum = UUID.randomUUID(), level = UUID.randomUUID(), release = UUID.randomUUID();
         UUID wordA = UUID.randomUUID(), wordB = UUID.randomUUID();
@@ -331,7 +330,8 @@ VALUES (?,?,?,'Synthetic','',0)
                 level,
                 curriculum);
         Ref cardA =
-                seedWord(jdbc, actor, release, wordA, "你", beforeSeal == null ? "ni3" : "nǐ", "ban");
+                seedWord(
+                        jdbc, actor, release, wordA, "你", beforeSeal == null ? "ni3" : "nǐ", "ban");
         Ref cardB = seedWord(jdbc, actor, release, wordB, "好", "hao3", "tot");
         if (beforeSeal != null) beforeSeal.accept(actor, wordA);
         jdbc.update(
