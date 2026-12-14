@@ -6,6 +6,7 @@ import com.laoban.learning.domain.D1CandidateValidation.Payload;
 import com.laoban.learning.domain.D1CandidateValidation.Report;
 import com.laoban.learning.domain.D1CandidateValidation.Result;
 import com.laoban.learning.infrastructure.json.D1CanonicalJson;
+import com.laoban.learning.infrastructure.json.D1PublicationDigests;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -33,6 +34,9 @@ public class JdbcD1CandidateValidationRepository implements D1CandidateValidatio
     @Override
     public void insert(Report r) {
         tx();
+        var payload = D1CanonicalJson.parseStored(r.payload().canonicalJson().getBytes(StandardCharsets.UTF_8));
+        if (!D1CanonicalJson.digest(payload).equals(r.payload().digest()))
+            throw new IllegalArgumentException("Candidate report digest mismatch");
         jdbc.update(
                 """
 INSERT INTO learning_d1_candidate_validation_reports
@@ -51,7 +55,8 @@ VALUES (?,?,?,?,?,?,?,?::jsonb)
 
     private Report mapReport(ResultSet r, int i) throws SQLException {
         var payload =
-                D1CanonicalJson.parseStored(r.getString("payload").getBytes(StandardCharsets.UTF_8));
+                D1CanonicalJson.parseStored(
+                        r.getString("payload").getBytes(StandardCharsets.UTF_8));
         String digest = D1CanonicalJson.digest(payload);
         if (!digest.equals(r.getString("report_digest")))
             throw new IllegalStateException("Candidate report digest mismatch");
@@ -68,7 +73,8 @@ VALUES (?,?,?,?,?,?,?,?::jsonb)
     @Override
     public Optional<Report> report(UUID draftId, UUID id) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT * FROM learning_d1_candidate_validation_reports WHERE draft_id=? AND id=?
 """,
@@ -82,7 +88,8 @@ SELECT * FROM learning_d1_candidate_validation_reports WHERE draft_id=? AND id=?
     @Override
     public Optional<Report> latest(UUID draftId) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT * FROM learning_d1_candidate_validation_reports WHERE draft_id=?
 ORDER BY sequence DESC LIMIT 1
@@ -107,7 +114,8 @@ ORDER BY sequence DESC LIMIT 1
     @Override
     public Optional<Decision> decision(UUID draftId, UUID id) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT * FROM learning_d1_candidate_validation_decisions WHERE draft_id=? AND id=?
 """,
@@ -121,7 +129,8 @@ SELECT * FROM learning_d1_candidate_validation_decisions WHERE draft_id=? AND id
     @Override
     public Optional<Decision> latestDecision(UUID reportId) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT * FROM learning_d1_candidate_validation_decisions WHERE report_id=?
 ORDER BY sequence DESC LIMIT 1
@@ -135,6 +144,19 @@ ORDER BY sequence DESC LIMIT 1
     @Override
     public void insertDecision(Decision d, String evidenceRef) {
         tx();
+        var report = report(d.draftId(), d.reportId()).orElseThrow();
+        String expected =
+                d.result() == Result.APPROVED
+                        ? D1CanonicalJson.digest(
+                                D1PublicationDigests.approvalPayload(
+                                        report.payload().digest(),
+                                        new D1PublicationDigests.Approval(
+                                                d.id(), d.reviewerId(), "APPROVED", true,
+                                                report.payload().digest()),
+                                        report.actorId()))
+                        : null;
+        if (!java.util.Objects.equals(expected, d.approvalDigest()))
+            throw new IllegalArgumentException("Candidate approval digest mismatch");
         jdbc.update(
                 """
 INSERT INTO learning_d1_candidate_validation_decisions

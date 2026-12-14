@@ -27,7 +27,9 @@ public interface D1AuthoringService {
             Actor actor, UUID draftId, long version, UUID requestId);
 
     com.laoban.learning.domain.D1CandidateValidation.Decision reviewCandidateValidation(
-            Actor actor, UUID draftId, com.laoban.learning.domain.D1CandidateValidation.Review command);
+            Actor actor,
+            UUID draftId,
+            com.laoban.learning.domain.D1CandidateValidation.Review command);
 
     String list(
             Actor actor, UUID draftId, String collection, long version, int limit, String cursor);

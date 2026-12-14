@@ -69,7 +69,10 @@ public class JacksonD1CandidateValidationCodec implements D1CandidateValidationC
         var payload =
                 D1PublicationDigests.reportPayload(
                         new D1PublicationDigests.Binding(
-                                draft.id(), draft.version(), draft.dependency(), pins.contextDigest()),
+                                draft.id(),
+                                draft.version(),
+                                draft.dependency(),
+                                pins.contextDigest()),
                         new D1PublicationDigests.Pins(
                                 draft.reservedReleaseId(),
                                 pins.contentDigest(),

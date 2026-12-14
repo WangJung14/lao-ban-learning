@@ -6,11 +6,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.laoban.learning.domain.AuthoringDraft.Create;
+import com.laoban.learning.domain.D1CandidateValidation;
+import com.laoban.learning.domain.D1Editorial;
 import com.laoban.learning.domain.D1Editorial.DraftPins;
+import com.laoban.learning.domain.D1MediaEvidence;
 import com.laoban.learning.domain.D1Materialization.Plan;
 import com.laoban.learning.domain.LearningValidationException;
 import com.laoban.learning.infrastructure.json.D1CanonicalJson;
+import com.laoban.learning.infrastructure.json.JacksonD1CandidateValidationCodec;
 import com.laoban.learning.infrastructure.persistence.JdbcD1AuthoringRepository;
+import com.laoban.learning.infrastructure.persistence.JdbcD1CandidateValidationRepository;
+import com.laoban.learning.infrastructure.persistence.JdbcD1EditorialRepository;
 import com.laoban.learning.infrastructure.persistence.JdbcD1MaterializationRepository;
 import com.laoban.learning.infrastructure.persistence.JdbcLearningAuthoringDraftRepository;
 
@@ -25,6 +31,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.List;
 import java.util.UUID;
 
 /** Repository-level synthetic graph and rollback test, not full publication or corpus signoff. */
@@ -133,6 +140,68 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
                                         receipt.id()))
                 .isInstanceOf(DataAccessException.class);
 
+        // V41 tests use the sealed V40 synthetic graph; they do not assert full service or corpus closure.
+        var candidateRepo = new JdbcD1CandidateValidationRepository(jdbc);
+        var candidateCodec = new JacksonD1CandidateValidationCodec();
+        var editorial = new JdbcD1EditorialRepository(jdbc, mapper);
+        UUID rightsActor = UUID.randomUUID(), validator = UUID.randomUUID();
+        UUID rightsId = UUID.randomUUID();
+        var rights = new D1Editorial.RightsDecision(
+                rightsId, draft, 1, snapshot.reservedReleaseId(), good.pins(),
+                "CLEARED", true, rightsActor, null, true);
+        tx.executeWithoutResult(status -> {
+            candidateActor(jdbc, rightsActor, "rights", "RIGHTS");
+            candidateActor(jdbc, validator, "validation", "REHEARSAL");
+            jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'REHEARSAL')", reviewer);
+            editorial.insertRights(rights, "synthetic rights only");
+        });
+        var reportGraph = graph.deepCopy();
+        ((ObjectNode) reportGraph.path("readings").get(0)).put("normalizationVersion", "test-normalization");
+        ((ObjectNode) reportGraph.path("templates").get(0)).put("generatorVersion", "test-generator");
+        reportGraph.putArray("policies").addObject()
+                .put("policyVersion", "test-scheduler").put("configDigest", "1".repeat(64));
+        var reportPlan = new Plan(good.pins(), D1CanonicalJson.canonical(reportGraph));
+        var media = new D1MediaEvidence.Result(draft, 1, 1, 4, 0, List.of(), false,
+                new D1MediaEvidence.Snapshot(draft, 1, snapshot.dependency(), UUID.randomUUID(),
+                        "f".repeat(64), 0, 0, List.of()));
+        var payload = candidateCodec.report(snapshot, reportPlan, media, rights);
+        var report = new D1CandidateValidation.Report(UUID.randomUUID(), draft, 1, receipt.id(),
+                rightsId, actor, payload);
+        tx.executeWithoutResult(status -> candidateRepo.insert(report));
+        var persisted = tx.execute(status -> candidateRepo.latest(draft).orElseThrow());
+        assertThat(persisted).isEqualTo(report);
+        UUID forbiddenId = UUID.randomUUID();
+        var forbidden = new D1CandidateValidation.Decision(forbiddenId, draft, report.id(), reviewer,
+                D1CandidateValidation.Result.APPROVED,
+                candidateCodec.approve(report, forbiddenId, reviewer), null);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> candidateRepo.insertDecision(forbidden, "editorial actor")))
+                .isInstanceOf(DataAccessException.class);
+        UUID approvedId = UUID.randomUUID();
+        var approval = new D1CandidateValidation.Decision(approvedId, draft, report.id(), validator,
+                D1CandidateValidation.Result.APPROVED,
+                candidateCodec.approve(report, approvedId, validator), null);
+        tx.executeWithoutResult(status -> candidateRepo.insertDecision(approval, "synthetic validation only"));
+        var stale = new D1CandidateValidation.Decision(UUID.randomUUID(), draft, report.id(), validator,
+                D1CandidateValidation.Result.REJECTED, null, null);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> candidateRepo.insertDecision(stale, "stale CAS")))
+                .isInstanceOf(DataAccessException.class);
+        var rejected = new D1CandidateValidation.Decision(UUID.randomUUID(), draft, report.id(), validator,
+                D1CandidateValidation.Result.REJECTED, null, approvedId);
+        tx.executeWithoutResult(status -> candidateRepo.insertDecision(rejected, "synthetic rejection"));
+        var latestDecision = tx.execute(status -> candidateRepo.latestDecision(report.id()).orElseThrow());
+        assertThat(latestDecision).isEqualTo(rejected);
+        var restricted = new D1Editorial.RightsDecision(UUID.randomUUID(), draft, 1,
+                snapshot.reservedReleaseId(), good.pins(), "RESTRICTED", false, rightsActor, rightsId, true);
+        tx.executeWithoutResult(status -> editorial.insertRights(restricted, "synthetic revocation"));
+        var revoked = new D1CandidateValidation.Decision(UUID.randomUUID(), draft, report.id(), validator,
+                D1CandidateValidation.Result.REJECTED, null, rejected.id());
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> candidateRepo.insertDecision(revoked, "revoked rights")))
+                .isInstanceOf(DataAccessException.class);
+        assertThat(count(jdbc, "learning_d1_candidate_validation_reports")).isEqualTo(1);
+        assertThat(count(jdbc, "learning_d1_candidate_validation_decisions")).isEqualTo(2);
+        assertThatThrownBy(() -> candidateCodec.report(snapshot, reportPlan, media, restricted))
+                .isInstanceOf(LearningValidationException.class);
+
         readingRow.set("target", pin(mapper, UUID.randomUUID()));
         var altered = plan(graph, "b");
         assertThatThrownBy(() -> tx.execute(status -> repository.write(snapshot, actor, altered)))
@@ -163,6 +232,18 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
                 .isInstanceOf(LearningValidationException.class);
         assertThat(count(jdbc, "learning_d1_materializations")).isEqualTo(1);
         assertThat(count(jdbc, "learning_targets")).isEqualTo(1);
+    }
+
+    private static void candidateActor(JdbcTemplate jdbc, UUID actor, String suffix, String duty) {
+        jdbc.update(
+                """
+INSERT INTO identity_users(id,email,username,full_name,password_hash,role,status,email_verified_at)
+VALUES (?,?,?,'Synthetic candidate actor','synthetic-hash','ADMIN','ACTIVE',now())
+""",
+                actor,
+                "d1-" + suffix + "@example.test",
+                "d1_" + suffix);
+        jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,?)", actor, duty);
     }
 
     private static ObjectNode pin(ObjectMapper mapper, UUID id) {
