@@ -58,7 +58,8 @@ final class D1MaterializationProjection {
                 "MATERIALIZATION_TARGET_PIN",
                 "Exact primary lexical reading and word required");
         String code = TargetDomainRules.validateTargetCode(target.path("targetCode").asText());
-        String gloss = TargetDomainRules.validateSenseGlossVi(target.path("primaryGlossVi").asText());
+        String gloss =
+                TargetDomainRules.validateSenseGlossVi(target.path("primaryGlossVi").asText());
         require(
                 code.equals(target.path("targetCode").asText())
                         && gloss.equals(target.path("primaryGlossVi").asText()),
@@ -75,11 +76,19 @@ final class D1MaterializationProjection {
         // assertion about the linguistic source.
         String evidence =
                 TargetDomainRules.validateProvenanceRef(
-                        "d1-review:" + UUID.fromString(target.path("review").path("reviewId").asText()));
+                        "d1-review:"
+                                + UUID.fromString(target.path("review").path("reviewId").asText()));
         String digest =
                 TargetDomainRules.computeTargetRevisionDigest(
-                        ref.id(), wordRef.id(), wordRef.revision(), gloss, canonical, note, evidence);
-        return new TargetRow(ref, wordRef, readingRef, code, gloss, canonical, note, evidence, digest);
+                        ref.id(),
+                        wordRef.id(),
+                        wordRef.revision(),
+                        gloss,
+                        canonical,
+                        note,
+                        evidence);
+        return new TargetRow(
+                ref, wordRef, readingRef, code, gloss, canonical, note, evidence, digest);
     }
 
     static String legacyReading(JsonNode reading, String hanzi) {
@@ -156,7 +165,8 @@ final class D1MaterializationProjection {
     }
 
     private static Ref ref(JsonNode node) {
-        long revision = node.path(node.has("semanticVersion") ? "semanticVersion" : "revision").asLong();
+        long revision =
+                node.path(node.has("semanticVersion") ? "semanticVersion" : "revision").asLong();
         require(
                 revision > 0 && revision <= Integer.MAX_VALUE,
                 "MATERIALIZATION_REVISION_RANGE",
@@ -203,7 +213,10 @@ final class D1MaterializationProjection {
             try {
                 card(card);
             } catch (LearningValidationException e) {
-                issues.add(e.code(), card.path("ref").path("id").asText(), "Card cannot map exactly to V31");
+                issues.add(
+                        e.code(),
+                        card.path("ref").path("id").asText(),
+                        "Card cannot map exactly to V31");
             }
         }
         for (JsonNode template : definitions.path("templates")) {

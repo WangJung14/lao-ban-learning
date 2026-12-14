@@ -61,13 +61,21 @@ class D1AudioAttestationJsonTest {
             UUID id = UUID.randomUUID(), reviewer = UUID.randomUUID();
             var first = D1AudioAttestationJson.assetRef(id, reviewer, candidate, command);
             var ref = json.readTree(first);
-            assertThat(ref.path("associationId").asText()).isEqualTo(candidate.associationId().toString());
+            assertThat(ref.path("associationId").asText())
+                    .isEqualTo(candidate.associationId().toString());
             assertThat(ref.path("assetRowVersion").asLong()).isEqualTo(7);
-            assertThat(first).isEqualTo(D1AudioAttestationJson.assetRef(id, reviewer, candidate, command));
-            assertThat(first).isNotEqualTo(D1AudioAttestationJson.assetRef(id, UUID.randomUUID(), candidate, command));
+            assertThat(first)
+                    .isEqualTo(D1AudioAttestationJson.assetRef(id, reviewer, candidate, command));
+            assertThat(first)
+                    .isNotEqualTo(
+                            D1AudioAttestationJson.assetRef(
+                                    id, UUID.randomUUID(), candidate, command));
             catalog.put("reading", "xiéxie");
             var wrong = candidate(reading, catalog);
-            assertThatThrownBy(() -> D1AudioAttestationJson.assetRef(id, reviewer, wrong, command(wrong)))
+            assertThatThrownBy(
+                            () ->
+                                    D1AudioAttestationJson.assetRef(
+                                            id, reviewer, wrong, command(wrong)))
                     .isInstanceOf(LearningValidationException.class);
         }
     }
