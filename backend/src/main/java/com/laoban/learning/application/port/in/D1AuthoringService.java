@@ -19,6 +19,10 @@ public interface D1AuthoringService {
 
     String validate(Actor actor, UUID draftId, byte[] raw);
 
+    /** Internal candidate write; not a public endpoint or publication. */
+    com.laoban.learning.domain.D1Materialization.Receipt materialize(
+            Actor actor, UUID draftId, long version);
+
     String list(
             Actor actor, UUID draftId, String collection, long version, int limit, String cursor);
 }

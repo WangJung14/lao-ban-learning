@@ -308,6 +308,23 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
     }
 
     @Override
+    public com.laoban.learning.domain.D1Materialization.Plan materialization(
+            AuthoringDraft.Snapshot draft,
+            String contextJson,
+            List<D1Editorial.ItemReviews> items) {
+        JsonNode trusted = context(contextJson);
+        var issues = new D1Closure.Issues();
+        var graph = graph(draft, trusted, items, issues);
+        D1Closure.validate(graph.definitions(), trusted, issues);
+        AuthoringDraft.require(issues.empty() && graph.pins().fullyReviewed(),
+                "INVALID_CONTENT", "Complete current reviewed semantic graph required");
+        AuthoringDraft.require(graph.definitions().path("compatibility").isEmpty(),
+                "INVALID_CONTENT", "Prior release compatibility history is not supported yet");
+        return new com.laoban.learning.domain.D1Materialization.Plan(
+                graph.pins(), D1CanonicalJson.canonical(graph.definitions()));
+    }
+
+    @Override
     public String diagnostic(
             AuthoringDraft.Snapshot draft,
             String contextJson,

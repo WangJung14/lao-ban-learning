@@ -119,7 +119,7 @@ class D1AudioAttestationPostgresIntegrationTest {
                     assertThat(drafts.advance(draft, 1)).isTrue();
                     jdbc.update(
                             "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES"
-                                + " (?,'EDITORIAL')",
+                                    + " (?,'EDITORIAL')",
                             owner.userId());
                 });
         long rowVersion =
@@ -211,7 +211,7 @@ UPDATE media_assets SET rights_status='RESTRICTED',rights_by=?,rights_at=now(),
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM learning_d1_audio_attestations WHERE"
-                                    + " draft_id=?",
+                                        + " draft_id=?",
                                 Long.class,
                                 draft))
                 .isEqualTo(3);

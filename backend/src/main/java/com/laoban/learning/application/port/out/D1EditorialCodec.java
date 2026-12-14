@@ -32,6 +32,9 @@ public interface D1EditorialCodec {
 
     String contextDigest(String contextJson);
 
+    com.laoban.learning.domain.D1Materialization.Plan materialization(
+            Snapshot draft, String contextJson, List<D1Editorial.ItemReviews> items);
+
     String diagnostic(
             Snapshot draft,
             String contextJson,

@@ -48,6 +48,10 @@ final class D1Closure {
             if (!ok) add(code, reference, message);
         }
 
+        boolean empty() {
+            return total == 0;
+        }
+
         void additional(long unreported) {
             if (unreported < 0) throw new IllegalArgumentException("Negative issue count");
             total += unreported;
