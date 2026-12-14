@@ -41,7 +41,8 @@ SELECT a.id FROM media_assets a WHERE a.id IN
                 (r, i) -> r.getObject(1, UUID.class),
                 draft.dependency().releaseId(),
                 command.associationId());
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT * FROM learning_d1_audio_candidates
 WHERE draft_id=? AND reading_id=? AND reading_revision=? AND association_id=?
@@ -50,7 +51,9 @@ WHERE draft_id=? AND reading_id=? AND reading_revision=? AND association_id=?
                                 new Candidate(
                                         r.getObject("draft_id", UUID.class),
                                         r.getLong("draft_version"),
-                                        new Ref(r.getObject("reading_id", UUID.class), r.getLong("reading_revision")),
+                                        new Ref(
+                                                r.getObject("reading_id", UUID.class),
+                                                r.getLong("reading_revision")),
                                         r.getString("reading_digest"),
                                         r.getString("reading_body"),
                                         r.getObject("association_id", UUID.class),
@@ -72,12 +75,18 @@ WHERE draft_id=? AND reading_id=? AND reading_revision=? AND association_id=?
     @Override
     public Optional<Receipt> receipt(UUID draft, UUID reviewer, UUID request) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT id,decision,request_pin,asset_ref::text FROM learning_d1_audio_attestations
 WHERE draft_id=? AND reviewer_id=? AND request_id=?
 """,
-                        (r, i) -> new Receipt(r.getObject(1, UUID.class), Decision.valueOf(r.getString(2)), r.getString(3), r.getString(4)),
+                        (r, i) ->
+                                new Receipt(
+                                        r.getObject(1, UUID.class),
+                                        Decision.valueOf(r.getString(2)),
+                                        r.getString(3),
+                                        r.getString(4)),
                         draft,
                         reviewer,
                         request)
@@ -88,7 +97,8 @@ WHERE draft_id=? AND reviewer_id=? AND request_id=?
     @Override
     public Optional<UUID> latest(UUID draft, UUID reading, UUID association) {
         tx();
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
 SELECT id FROM learning_d1_audio_attestations WHERE draft_id=? AND reading_id=?
  AND association_id=? ORDER BY sequence DESC LIMIT 1

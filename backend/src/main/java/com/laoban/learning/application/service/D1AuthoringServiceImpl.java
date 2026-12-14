@@ -539,7 +539,12 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
             for (var subject : subjects)
                 if (subject.kind().equals("bundles"))
                     result.add(view(draft, context, subject, latest));
-            result.add(view(draft, context, editorialCodec.templateSubject(item, result, contextJson), latest));
+            result.add(
+                    view(
+                            draft,
+                            context,
+                            editorialCodec.templateSubject(item, result, contextJson),
+                            latest));
         } else for (var subject : subjects) result.add(view(draft, context, subject, latest));
         return java.util.List.copyOf(result);
     }

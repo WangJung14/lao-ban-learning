@@ -87,11 +87,13 @@ SELECT a.draft_id,a.reading_id,a.association_id,a.asset_ref
 FROM (SELECT DISTINCT ON (draft_id,reading_id,association_id) *
       FROM learning_d1_audio_attestations
       ORDER BY draft_id,reading_id,association_id,sequence DESC) a
-JOIN learning_d1_audio_candidates c ON c.draft_id=a.draft_id AND c.draft_version=a.draft_version
+JOIN learning_d1_audio_candidates c ON c.draft_id=a.draft_id
  AND c.reading_id=a.reading_id AND c.reading_revision=a.reading_revision
  AND c.reading_digest=a.reading_digest AND c.association_id=a.association_id
  AND c.asset_id=a.asset_id AND c.asset_row_version=a.asset_row_version
  AND c.catalog=a.asset_ref->'catalog'
 JOIN identity_users u ON u.id=a.reviewer_id AND u.role='ADMIN' AND u.status='ACTIVE'
 JOIN learning_candidate_duties e ON e.actor_id=u.id AND e.duty='EDITORIAL'
-WHERE a.decision='APPROVED';
+WHERE a.decision='APPROVED'
+ AND NOT EXISTS(SELECT 1 FROM learning_d1_author_items i WHERE i.draft_id=a.draft_id AND i.created_by=a.reviewer_id)
+ AND NOT EXISTS(SELECT 1 FROM learning_authoring_receipts r WHERE r.draft_id=a.draft_id AND r.actor_id=a.reviewer_id);

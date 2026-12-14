@@ -125,9 +125,10 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
             int matches = 0;
             for (JsonNode current : context(contextJson).path("attestations"))
                 if (asset.equals(D1CanonicalJson.canonical(current))) matches++;
-            attested = matches == 1
-                    && cue.path("asset").path("reading").equals(body.path("reading"))
-                    && cue.path("asset").path("context").equals(cue.path("context"));
+            attested =
+                    matches == 1
+                            && cue.path("asset").path("reading").equals(body.path("reading"))
+                            && cue.path("asset").path("context").equals(cue.path("context"));
         }
         return subject("templates", body.get("ref"), body, item, ready && attested);
     }

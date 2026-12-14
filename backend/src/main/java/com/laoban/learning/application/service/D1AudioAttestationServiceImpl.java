@@ -81,7 +81,8 @@ public class D1AudioAttestationServiceImpl implements D1AudioAttestationService 
                             candidate.equals(after.candidate()),
                             "STALE_EVIDENCE",
                             "Audio or reading changed during review");
-                    var receipt = audio.insert(UUID.randomUUID(), reviewer.userId(), candidate, command);
+                    var receipt =
+                            audio.insert(UUID.randomUUID(), reviewer.userId(), candidate, command);
                     drafts.audit(
                             reviewer.userId(),
                             draftId,
@@ -104,11 +105,17 @@ public class D1AudioAttestationServiceImpl implements D1AudioAttestationService 
                 "Editorial duty required");
         var initial =
                 drafts.find(draftId, false)
-                        .orElseThrow(() -> new LearningValidationException("DRAFT_NOT_FOUND", "Draft missing"));
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "DRAFT_NOT_FOUND", "Draft missing"));
         require(drafts.lockCatalog(initial.dependency()), "CATALOG_PIN_STALE", "Catalog pin stale");
         var draft =
                 drafts.find(draftId, true)
-                        .orElseThrow(() -> new LearningValidationException("DRAFT_NOT_FOUND", "Draft missing"));
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "DRAFT_NOT_FOUND", "Draft missing"));
         require(drafts.isD1Draft(draftId), "DRAFT_NOT_FOUND", "D1 draft missing");
         require(
                 !evidence.hasEdited(reviewer.userId(), draftId)
@@ -136,7 +143,11 @@ public class D1AudioAttestationServiceImpl implements D1AudioAttestationService 
                 "Audio review decision changed");
         var candidate =
                 audio.capture(draft, command)
-                        .orElseThrow(() -> new LearningValidationException("INVALID_CONTENT", "Eligible exact audio association missing"));
+                        .orElseThrow(
+                                () ->
+                                        new LearningValidationException(
+                                                "INVALID_CONTENT",
+                                                "Eligible exact audio association missing"));
         require(candidate.matches(command), "STALE_EVIDENCE", "Audio review pins changed");
         return new Attempt(candidate, null);
     }
