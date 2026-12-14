@@ -5,6 +5,7 @@ import static com.laoban.learning.D1MaterializationPostgresIntegrationTest.count
 import static com.laoban.learning.D1MaterializationPostgresIntegrationTest.pin;
 import static com.laoban.learning.D1MaterializationPostgresIntegrationTest.plan;
 import static com.laoban.learning.D1MaterializationPostgresIntegrationTest.review;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -70,7 +71,11 @@ class D1CandidatePublicationPostgresIntegrationTest {
         var jdbc = new JdbcTemplate(source);
         var manager = new DataSourceTransactionManager(source);
         var tx = new TransactionTemplate(manager);
-        var fixture = tx.execute(status -> LearningAuthoringDraftPostgresIntegrationTest.seed(jdbc, null, false));
+        var fixture =
+                tx.execute(
+                        status ->
+                                LearningAuthoringDraftPostgresIntegrationTest.seed(
+                                        jdbc, null, false));
         var mapper = new ObjectMapper();
         var drafts = new JdbcLearningAuthoringDraftRepository(jdbc);
         var items = new JdbcD1AuthoringRepository(jdbc);
@@ -83,29 +88,63 @@ class D1CandidatePublicationPostgresIntegrationTest {
         var editorialCodec = mock(D1EditorialCodec.class);
         var media = mock(D1MediaIntegrityService.class);
         var mediaEvidence = mock(D1MediaEvidenceRepository.class);
-        var service = new D1AuthoringServiceImpl(drafts, items, mock(D1AuthoringCodec.class),
-                editorialCodec, editorial, evidence, media, mediaEvidence, manager,
-                materialization, validation, validationCodec, publication);
+        var service =
+                new D1AuthoringServiceImpl(
+                        drafts,
+                        items,
+                        mock(D1AuthoringCodec.class),
+                        editorialCodec,
+                        editorial,
+                        evidence,
+                        media,
+                        mediaEvidence,
+                        manager,
+                        materialization,
+                        validation,
+                        validationCodec,
+                        publication);
         Actor actor = fixture.actor();
-        UUID reviewer = UUID.randomUUID(), rightsActor = UUID.randomUUID(), validator = UUID.randomUUID();
-        tx.executeWithoutResult(status -> {
-            candidateActor(jdbc, reviewer, "publish-editorial", "EDITORIAL");
-            candidateActor(jdbc, rightsActor, "publish-rights", "RIGHTS");
-            candidateActor(jdbc, validator, "publish-validator", "REHEARSAL");
-            jdbc.update("INSERT INTO learning_candidate_duties(actor_id,duty) VALUES (?,'REHEARSAL')", actor.userId());
-        });
+        UUID reviewer = UUID.randomUUID(),
+                rightsActor = UUID.randomUUID(),
+                validator = UUID.randomUUID();
+        tx.executeWithoutResult(
+                status -> {
+                    candidateActor(jdbc, reviewer, "publish_editorial", "EDITORIAL");
+                    candidateActor(jdbc, rightsActor, "publish_rights", "RIGHTS");
+                    candidateActor(jdbc, validator, "publish_validator", "REHEARSAL");
+                    jdbc.update(
+                            "INSERT INTO learning_candidate_duties(actor_id,duty) VALUES"
+                                + " (?,'REHEARSAL')",
+                            actor.userId());
+                });
 
-        var a = tx.execute(status -> seed(jdbc, fixture, drafts, items, editorial, materialization,
-                validation, validationCodec, reviewer, rightsActor, validator, "a"));
+        var a =
+                tx.execute(
+                        status ->
+                                seed(
+                                        jdbc,
+                                        fixture,
+                                        drafts,
+                                        items,
+                                        editorial,
+                                        materialization,
+                                        validation,
+                                        validationCodec,
+                                        reviewer,
+                                        rightsActor,
+                                        validator,
+                                        "a"));
         stub(a, actor, editorialCodec, media, mediaEvidence);
         var command = command(a, null, 0, Action.PUBLISH);
 
         // Force a failure at the final outbox insert; all prior writes must roll back.
-        jdbc.execute("""
-CREATE FUNCTION fail_candidate_outbox() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN RAISE EXCEPTION 'synthetic outbox failure'; END; $$
+        jdbc.execute(
+                """
+CREATE FUNCTION fail_candidate_outbox() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN RAISE EXCEPTION 'synthetic outbox failure'; END; $
 """);
-        jdbc.execute("""
+        jdbc.execute(
+                """
 CREATE TRIGGER fail_candidate_outbox BEFORE INSERT ON learning_d1_candidate_outbox
  FOR EACH ROW EXECUTE FUNCTION fail_candidate_outbox()
 """);
@@ -125,13 +164,31 @@ CREATE TRIGGER fail_candidate_outbox BEFORE INSERT ON learning_d1_candidate_outb
         assertThat(service.activateCandidate(actor, a.draft().id(), command)).isEqualTo(first);
         assertThat(count(jdbc, "learning_d1_candidate_outbox")).isEqualTo(1);
 
-        var b = tx.execute(status -> seed(jdbc, fixture, drafts, items, editorial, materialization,
-                validation, validationCodec, reviewer, rightsActor, validator, "b"));
+        var b =
+                tx.execute(
+                        status ->
+                                seed(
+                                        jdbc,
+                                        fixture,
+                                        drafts,
+                                        items,
+                                        editorial,
+                                        materialization,
+                                        validation,
+                                        validationCodec,
+                                        reviewer,
+                                        rightsActor,
+                                        validator,
+                                        "b"));
         stub(b, actor, editorialCodec, media, mediaEvidence);
         var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var f1 = pool.submit(() -> compete(service, actor, b, a.draft().reservedReleaseId(), start));
-            var f2 = pool.submit(() -> compete(service, actor, b, a.draft().reservedReleaseId(), start));
+            var f1 =
+                    pool.submit(
+                            () -> compete(service, actor, b, a.draft().reservedReleaseId(), start));
+            var f2 =
+                    pool.submit(
+                            () -> compete(service, actor, b, a.draft().reservedReleaseId(), start));
             start.countDown();
             assertThat(List.of(f1.get(30, TimeUnit.SECONDS), f2.get(30, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(true, false);
@@ -151,31 +208,66 @@ CREATE TRIGGER fail_candidate_outbox BEFORE INSERT ON learning_d1_candidate_outb
         assertThat(active).isEqualTo(new D1CandidatePublication.Active(back.releaseId(), 3));
         assertThat(count(jdbc, "learning_d1_materializations")).isEqualTo(2);
         assertThat(count(jdbc, "learning_d1_candidate_outbox")).isEqualTo(3);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM learning_d1_candidate_outbox WHERE payload->>'distributionAuthorized'='false'",
-                Long.class)).isEqualTo(3);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM learning_d1_candidate_outbox WHERE"
+                                    + " payload->>'distributionAuthorized'='false'",
+                                Long.class))
+                .isEqualTo(3);
 
         // A previously sealed candidate can be restricted but never silently re-cleared.
         var old = b.rights();
-        var restricted = new D1Editorial.RightsDecision(UUID.randomUUID(), old.draftId(), old.version(),
-                old.learningReleaseId(), old.pins(), "RESTRICTED", false, rightsActor, old.id(), true);
-        tx.executeWithoutResult(status -> editorial.insertRights(restricted, "synthetic revocation after seal"));
+        var restricted =
+                new D1Editorial.RightsDecision(
+                        UUID.randomUUID(),
+                        old.draftId(),
+                        old.version(),
+                        old.learningReleaseId(),
+                        old.pins(),
+                        "RESTRICTED",
+                        false,
+                        rightsActor,
+                        old.id(),
+                        true);
+        tx.executeWithoutResult(
+                status -> editorial.insertRights(restricted, "synthetic revocation after seal"));
         var denied = command(b, a.draft().reservedReleaseId(), 3, Action.ROLLBACK);
         assertThatThrownBy(() -> service.activateCandidate(actor, b.draft().id(), denied))
                 .isInstanceOf(LearningValidationException.class);
-        var reClear = new D1Editorial.RightsDecision(UUID.randomUUID(), old.draftId(), old.version(),
-                old.learningReleaseId(), old.pins(), "CLEARED", true, rightsActor, restricted.id(), true);
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> editorial.insertRights(reClear, "invalid re-clear")))
+        var reClear =
+                new D1Editorial.RightsDecision(
+                        UUID.randomUUID(),
+                        old.draftId(),
+                        old.version(),
+                        old.learningReleaseId(),
+                        old.pins(),
+                        "CLEARED",
+                        true,
+                        rightsActor,
+                        restricted.id(),
+                        true);
+        assertThatThrownBy(
+                        () ->
+                                tx.executeWithoutResult(
+                                        status ->
+                                                editorial.insertRights(
+                                                        reClear, "invalid re-clear")))
                 .isInstanceOf(DataAccessException.class);
         assertThat(count(jdbc, "learning_d1_candidate_activations")).isEqualTo(3);
         assertThat(count(jdbc, "learning_d1_candidate_outbox")).isEqualTo(3);
     }
 
-    private static boolean compete(D1AuthoringServiceImpl service, Actor actor, Seed b,
-            UUID previous, CountDownLatch start) throws InterruptedException {
+    private static boolean compete(
+            D1AuthoringServiceImpl service,
+            Actor actor,
+            Seed b,
+            UUID previous,
+            CountDownLatch start)
+            throws InterruptedException {
         start.await();
         try {
-            service.activateCandidate(actor, b.draft().id(), command(b, previous, 1, Action.PUBLISH));
+            service.activateCandidate(
+                    actor, b.draft().id(), command(b, previous, 1, Action.PUBLISH));
             return true;
         } catch (LearningValidationException expected) {
             return false;
@@ -183,31 +275,65 @@ CREATE TRIGGER fail_candidate_outbox BEFORE INSERT ON learning_d1_candidate_outb
     }
 
     private static Command command(Seed seed, UUID active, long sequence, Action action) {
-        return new Command(UUID.randomUUID(), 1, seed.report().id(), seed.report().payload().digest(),
-                seed.decision().id(), seed.decision().approvalDigest(), active, sequence, action);
+        return new Command(
+                UUID.randomUUID(),
+                1,
+                seed.report().id(),
+                seed.report().payload().digest(),
+                seed.decision().id(),
+                seed.decision().approvalDigest(),
+                active,
+                sequence,
+                action);
     }
 
-    private static void stub(Seed seed, Actor actor, D1EditorialCodec codec,
-            D1MediaIntegrityService media, D1MediaEvidenceRepository evidence) {
+    private static void stub(
+            Seed seed,
+            Actor actor,
+            D1EditorialCodec codec,
+            D1MediaIntegrityService media,
+            D1MediaEvidenceRepository evidence) {
         UUID draft = seed.draft().id();
         when(codec.contextDigest(any())).thenReturn(seed.plan().pins().contextDigest());
-        doAnswer(call -> seed.plan()).when(codec).materialization(
-                org.mockito.ArgumentMatchers.argThat(s -> s != null && draft.equals(s.id())), any(), any());
-        // Each seed installs a draft-specific matcher; the first must remain available for rollback.
+        doAnswer(call -> seed.plan())
+                .when(codec)
+                .materialization(
+                        org.mockito.ArgumentMatchers.argThat(
+                                s -> s != null && draft.equals(s.id())),
+                        any(),
+                        any());
+        // Each seed installs a draft-specific matcher; the first must remain available for
+        // rollback.
         when(media.check(actor, draft, 1)).thenReturn(seed.media());
         when(media.checkHistorical(actor, draft, 1)).thenReturn(seed.media());
-        doAnswer(call -> seed.media().snapshot()).when(evidence).capture(
-                org.mockito.ArgumentMatchers.argThat(s -> s != null && draft.equals(s.id())));
+        doAnswer(call -> seed.media().snapshot())
+                .when(evidence)
+                .capture(
+                        org.mockito.ArgumentMatchers.argThat(
+                                s -> s != null && draft.equals(s.id())));
     }
 
-    private static Seed seed(JdbcTemplate jdbc, LearningAuthoringDraftPostgresIntegrationTest.Fixture fixture,
-            JdbcLearningAuthoringDraftRepository drafts, JdbcD1AuthoringRepository items,
-            JdbcD1EditorialRepository editorial, JdbcD1MaterializationRepository materialization,
-            JdbcD1CandidateValidationRepository validation, JacksonD1CandidateValidationCodec codec,
-            UUID reviewer, UUID rightsActor, UUID validator, String suffix) {
+    private static Seed seed(
+            JdbcTemplate jdbc,
+            LearningAuthoringDraftPostgresIntegrationTest.Fixture fixture,
+            JdbcLearningAuthoringDraftRepository drafts,
+            JdbcD1AuthoringRepository items,
+            JdbcD1EditorialRepository editorial,
+            JdbcD1MaterializationRepository materialization,
+            JdbcD1CandidateValidationRepository validation,
+            JacksonD1CandidateValidationCodec codec,
+            UUID reviewer,
+            UUID rightsActor,
+            UUID validator,
+            String suffix) {
         var mapper = new ObjectMapper();
-        UUID draft = UUID.randomUUID(), release = UUID.randomUUID(), actor = fixture.actor().userId();
-        drafts.insertDraft(draft, release, actor,
+        UUID draft = UUID.randomUUID(),
+                release = UUID.randomUUID(),
+                actor = fixture.actor().userId();
+        drafts.insertDraft(
+                draft,
+                release,
+                actor,
                 new Create(UUID.randomUUID(), fixture.pin(), "candidate-" + suffix, "Synthetic"));
         items.register(draft);
         var snapshot = drafts.find(draft, false).orElseThrow();
@@ -234,7 +360,8 @@ CREATE TRIGGER fail_candidate_outbox BEFORE INSERT ON learning_d1_candidate_outb
         var pol = graph.putArray("policies").addObject();
         pol.set("ref", pin(mapper, UUID.randomUUID()));
         pol.put("policyVersion", "synthetic").put("configDigest", "1".repeat(64));
-        for (var row : new ObjectNode[] {tr, rd, rb, pol}) review(jdbc, draft, reviewer, row, (ObjectNode) row.path("ref"));
+        for (var row : new ObjectNode[] {tr, rd, rb, pol})
+            review(jdbc, draft, reviewer, row, (ObjectNode) row.path("ref"));
         var bundle = tpl.putArray("bundles").addObject();
         bundle.set("ref", pin(mapper, UUID.randomUUID()));
         bundle.putArray("options").addObject().set("target", pin(mapper, target));
@@ -245,23 +372,74 @@ CREATE TRIGGER fail_candidate_outbox BEFORE INSERT ON learning_d1_candidate_outb
         review(jdbc, draft, reviewer, tpl, (ObjectNode) tpl.path("ref"));
         Plan plan = plan(graph, suffix);
         var materialized = materialization.write(snapshot, actor, plan);
-        var rights = new D1Editorial.RightsDecision(UUID.randomUUID(), draft, 1, release, plan.pins(),
-                "CLEARED", true, rightsActor, null, true);
+        var rights =
+                new D1Editorial.RightsDecision(
+                        UUID.randomUUID(),
+                        draft,
+                        1,
+                        release,
+                        plan.pins(),
+                        "CLEARED",
+                        true,
+                        rightsActor,
+                        null,
+                        true);
         editorial.insertRights(rights, "synthetic only");
-        var media = new D1MediaEvidence.Result(draft, 1, 1, 4, 0, List.of(), false,
-                new D1MediaEvidence.Snapshot(draft, 1, fixture.pin(), UUID.randomUUID(), "f".repeat(64), 0, 0,
-                        List.of(new D1MediaEvidence.Asset(UUID.randomUUID(), 1, "MP3", "a".repeat(64), 4, UUID.randomUUID(), true))));
-        var report = new D1CandidateValidation.Report(UUID.randomUUID(), draft, 1, materialized.id(),
-                rights.id(), actor, codec.report(snapshot, plan, media, rights));
+        var media =
+                new D1MediaEvidence.Result(
+                        draft,
+                        1,
+                        1,
+                        4,
+                        0,
+                        List.of(),
+                        false,
+                        new D1MediaEvidence.Snapshot(
+                                draft,
+                                1,
+                                fixture.pin(),
+                                UUID.randomUUID(),
+                                "f".repeat(64),
+                                0,
+                                0,
+                                List.of(
+                                        new D1MediaEvidence.Asset(
+                                                UUID.randomUUID(),
+                                                1,
+                                                "MP3",
+                                                "a".repeat(64),
+                                                4,
+                                                UUID.randomUUID(),
+                                                true))));
+        var report =
+                new D1CandidateValidation.Report(
+                        UUID.randomUUID(),
+                        draft,
+                        1,
+                        materialized.id(),
+                        rights.id(),
+                        actor,
+                        codec.report(snapshot, plan, media, rights));
         validation.insert(report);
         UUID id = UUID.randomUUID();
-        var decision = new D1CandidateValidation.Decision(id, draft, report.id(), validator,
-                D1CandidateValidation.Result.APPROVED, codec.approve(report, id, validator), null);
+        var decision =
+                new D1CandidateValidation.Decision(
+                        id,
+                        draft,
+                        report.id(),
+                        validator,
+                        D1CandidateValidation.Result.APPROVED,
+                        codec.approve(report, id, validator),
+                        null);
         validation.insertDecision(decision, "synthetic only");
         return new Seed(snapshot, plan, media, rights, report, decision);
     }
 
-    private record Seed(Snapshot draft, Plan plan, D1MediaEvidence.Result media,
-            D1Editorial.RightsDecision rights, D1CandidateValidation.Report report,
+    private record Seed(
+            Snapshot draft,
+            Plan plan,
+            D1MediaEvidence.Result media,
+            D1Editorial.RightsDecision rights,
+            D1CandidateValidation.Report report,
             D1CandidateValidation.Decision decision) {}
 }
