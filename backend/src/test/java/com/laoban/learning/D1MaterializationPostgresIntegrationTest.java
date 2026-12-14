@@ -109,7 +109,12 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
                         subject.set("bundle", bundle.path("ref"));
                         review(jdbc, draft, reviewer, (ObjectNode) bundle, subject);
                     }
-                    review(jdbc, draft, reviewer, templateRow, (ObjectNode) templateRow.path("ref"));
+                    review(
+                            jdbc,
+                            draft,
+                            reviewer,
+                            templateRow,
+                            (ObjectNode) templateRow.path("ref"));
                 });
         var snapshot = tx.execute(status -> drafts.find(draft, false).orElseThrow());
         var good = plan(graph, "a");
@@ -133,7 +138,13 @@ VALUES (?,'d1-materialize@example.test','d1_materialize','Synthetic reviewer','s
         assertThatThrownBy(() -> tx.execute(status -> repository.write(snapshot, actor, altered)))
                 .isInstanceOf(LearningValidationException.class);
         tx.executeWithoutResult(
-                status -> review(jdbc, draft, reviewer, readingRow, (ObjectNode) readingRow.path("ref")));
+                status ->
+                        review(
+                                jdbc,
+                                draft,
+                                reviewer,
+                                readingRow,
+                                (ObjectNode) readingRow.path("ref")));
         var broken = plan(graph, "b");
         assertThatThrownBy(() -> tx.execute(status -> repository.write(snapshot, actor, broken)))
                 .isInstanceOf(DataAccessException.class);

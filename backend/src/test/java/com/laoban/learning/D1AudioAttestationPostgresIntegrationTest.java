@@ -39,6 +39,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -162,7 +163,26 @@ class D1AudioAttestationPostgresIntegrationTest {
         assertThatThrownBy(() -> service.decide(owner, draft, approved))
                 .isInstanceOf(LearningValidationException.class)
                 .hasMessageContaining("authors");
+        String preflight;
+        try (var stream = getClass().getResourceAsStream("/learning/d1-mvp-preflight.sql")) {
+            preflight = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        String query = preflight.replace(":'draft_id'", "?");
+        var before =
+                mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
+        assertThat(before.path("catalogWords").asInt()).isEqualTo(2);
+        assertThat(before.path("wordsMissingLexicalReading").asInt()).isEqualTo(1);
+        assertThat(before.path("eligibleAudioCandidates").asInt()).isEqualTo(1);
+        assertThat(before.path("currentAttestations").asInt()).isZero();
+        assertThat(before.path("audioQueue").get(0).path("assetId").asText())
+                .isEqualTo(asset.toString());
+        assertThat(before.path("publicationEligible").asBoolean()).isFalse();
         var receipt = service.decide(reviewer, draft, approved);
+        var after =
+                mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
+        assertThat(after.path("currentAttestations").asInt()).isEqualTo(1);
+        assertThat(after.path("wordsMissingCurrentAttestation").asInt()).isEqualTo(1);
+        assertThat(after.path("linguisticSignoff").asBoolean()).isFalse();
         assertThat(service.decide(reviewer, draft, approved)).isEqualTo(receipt);
         assertThat(current(jdbc, draft)).isEqualTo(1);
         tx.executeWithoutResult(status -> assertThat(drafts.advance(draft, 2)).isTrue());
@@ -208,6 +228,10 @@ UPDATE media_assets SET rights_status='RESTRICTED',rights_by=?,rights_at=now(),
                                 owner.userId(),
                                 asset));
         assertThat(current(jdbc, draft)).isZero();
+        var revoked =
+                mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
+        assertThat(revoked.path("eligibleAudioCandidates").asInt()).isZero();
+        assertThat(revoked.path("wordsMissingCurrentAttestation").asInt()).isEqualTo(2);
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM learning_d1_audio_attestations WHERE"
