@@ -19,7 +19,8 @@ public interface D1EditorialCodec {
 
     List<D1Editorial.Subject> subjects(Item item);
 
-    D1Editorial.Subject templateSubject(Item item, List<D1Editorial.View> bundles);
+    D1Editorial.Subject templateSubject(
+            Item item, List<D1Editorial.View> bundles, String contextJson);
 
     String reviewDigest(
             Snapshot draft,

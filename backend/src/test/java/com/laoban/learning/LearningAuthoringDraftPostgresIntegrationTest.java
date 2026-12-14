@@ -62,7 +62,7 @@ class LearningAuthoringDraftPostgresIntegrationTest {
                 Flyway.configure().dataSource(source).locations("classpath:db/migration").load();
         latest.migrate();
         latest.validate();
-        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("38");
+        assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("39");
 
         var jdbc = new JdbcTemplate(source);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));

@@ -220,9 +220,10 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                                 + ":"
                                 + page.getLast().ref().id()
                         : null;
-        String context = editorial.contextDigest(draft);
+        String contextJson = editorial.contextJson(draft);
+        String context = editorialCodec.contextDigest(contextJson);
         var views = new java.util.HashMap<UUID, java.util.List<D1Editorial.View>>();
-        for (var item : page) views.put(item.ref().id(), views(draft, context, item));
+        for (var item : page) views.put(item.ref().id(), views(draft, context, contextJson, item));
         return codec.page(new D1Authoring.Page(version, page, next), views);
     }
 
@@ -261,7 +262,8 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                         && draft.dependency().equals(request.dependency()),
                 "STALE_DRAFT_VERSION",
                 "Review draft or dependency stale");
-        String context = editorial.contextDigest(draft);
+        String contextJson = editorial.contextJson(draft);
+        String context = editorialCodec.contextDigest(contextJson);
         require(context.equals(request.contextDigest()), "REVIEW_STALE", "Catalog context changed");
         var collection =
                 request.kind().equals("bundles")
@@ -279,7 +281,7 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                 "REVIEW_STALE",
                 "Item revision changed");
         var subject =
-                views(draft, context, item).stream()
+                views(draft, context, contextJson, item).stream()
                         .map(D1Editorial.View::subject)
                         .filter(
                                 x ->
@@ -374,7 +376,7 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
         var graph = new java.util.ArrayList<D1Editorial.ItemReviews>();
         var approvingIds = new java.util.HashSet<UUID>();
         for (var item : editorial.allItems(draftId)) {
-            var current = views(draft, context, item, reviews);
+            var current = views(draft, context, contextJson, item, reviews);
             graph.add(new D1Editorial.ItemReviews(item, current));
             for (var v : current) if ("APPROVED".equals(v.state())) approvingIds.add(v.reviewId());
         }
@@ -476,7 +478,7 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
                     for (var item : editorial.allItems(draftId))
                         graph.add(
                                 new D1Editorial.ItemReviews(
-                                        item, views(draft, context, item, reviews)));
+                                        item, views(draft, context, contextJson, item, reviews)));
                     String report =
                             editorialCodec.diagnostic(
                                     draft,
@@ -521,13 +523,14 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
     }
 
     private java.util.List<D1Editorial.View> views(
-            Snapshot draft, String context, D1Authoring.Item item) {
-        return views(draft, context, item, null);
+            Snapshot draft, String context, String contextJson, D1Authoring.Item item) {
+        return views(draft, context, contextJson, item, null);
     }
 
     private java.util.List<D1Editorial.View> views(
             Snapshot draft,
             String context,
+            String contextJson,
             D1Authoring.Item item,
             java.util.Map<String, D1Editorial.Review> latest) {
         var result = new java.util.ArrayList<D1Editorial.View>();
@@ -536,7 +539,7 @@ public class D1AuthoringServiceImpl implements D1AuthoringService {
             for (var subject : subjects)
                 if (subject.kind().equals("bundles"))
                     result.add(view(draft, context, subject, latest));
-            result.add(view(draft, context, editorialCodec.templateSubject(item, result), latest));
+            result.add(view(draft, context, editorialCodec.templateSubject(item, result, contextJson), latest));
         } else for (var subject : subjects) result.add(view(draft, context, subject, latest));
         return java.util.List.copyOf(result);
     }

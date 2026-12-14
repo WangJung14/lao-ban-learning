@@ -103,7 +103,7 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
 
     @Override
     public D1Editorial.Subject templateSubject(
-            D1Authoring.Item item, List<D1Editorial.View> bundles) {
+            D1Authoring.Item item, List<D1Editorial.View> bundles, String contextJson) {
         ObjectNode body = (ObjectNode) body(item);
         boolean ready =
                 bundles.size() == body.get("bundles").size()
@@ -117,9 +117,19 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
                         .put("reviewDigest", view.reviewDigest());
             }
         }
-        // Trusted D1 audio attestation producer is not yet implemented.
-        boolean audio = body.path("cue").path("kind").asText().equals("AUDIO");
-        return subject("templates", body.get("ref"), body, item, ready && !audio);
+        var cue = body.path("cue");
+        boolean audio = cue.path("kind").asText().equals("AUDIO");
+        boolean attested = !audio;
+        if (audio) {
+            String asset = D1CanonicalJson.canonical(cue.path("asset"));
+            int matches = 0;
+            for (JsonNode current : context(contextJson).path("attestations"))
+                if (asset.equals(D1CanonicalJson.canonical(current))) matches++;
+            attested = matches == 1
+                    && cue.path("asset").path("reading").equals(body.path("reading"))
+                    && cue.path("asset").path("context").equals(cue.path("context"));
+        }
+        return subject("templates", body.get("ref"), body, item, ready && attested);
     }
 
     private D1Editorial.Subject subject(
@@ -327,10 +337,7 @@ public class JacksonD1EditorialCodec implements D1EditorialCodec {
                 "AUTHOR_MATERIALIZATION_UNRESOLVED",
                 "definitions",
                 "Author bodies are not yet reconciled with authoritative Sprint 1 definitions.");
-        issues.add(
-                "AUDIO_ATTESTATION_UNRESOLVED",
-                "context",
-                "Trusted reading attestation producer is not available.");
+        // Missing exact trusted audio evidence is reported by semantic closure above.
         issues.add(
                 "PUBLICATION_AUTHORITY_UNRESOLVED",
                 "rights",

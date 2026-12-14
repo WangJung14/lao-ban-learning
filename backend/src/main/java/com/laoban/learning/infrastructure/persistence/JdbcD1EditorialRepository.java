@@ -64,10 +64,13 @@ SELECT jsonb_build_object(
       FROM release_words w JOIN word_revision_media m ON m.word_id=w.word_id AND m.revision_no=w.revision_no
       JOIN media_assets a ON a.id=m.asset_id JOIN media_objects o ON o.id=a.object_id
       WHERE w.release_id=s.id AND m.media_type='AUDIO'),'[]'::jsonb),
-  'attestations','[]'::jsonb)::text FROM catalog_releases s WHERE s.id=?
+  'attestations',coalesce((SELECT jsonb_agg(a.asset_ref ORDER BY a.reading_id,a.association_id)
+      FROM learning_d1_current_audio_attestations a WHERE a.draft_id=?),'[]'::jsonb))::text
+FROM catalog_releases s WHERE s.id=?
 """,
                         String.class,
                         draft.dependency().contentDigest(),
+                        draft.id(),
                         draft.dependency().releaseId());
         AuthoringDraft.require(
                 context != null && context.length() <= 8 * 1024 * 1024,
