@@ -168,8 +168,7 @@ class D1AudioAttestationPostgresIntegrationTest {
             preflight = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
         String query = preflight.replace(":'draft_id'", "?");
-        var before =
-                mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
+        var before = mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
         assertThat(before.path("catalogWords").asInt()).isEqualTo(2);
         assertThat(before.path("wordsMissingLexicalReading").asInt()).isEqualTo(1);
         assertThat(before.path("eligibleAudioCandidates").asInt()).isEqualTo(1);
@@ -178,8 +177,7 @@ class D1AudioAttestationPostgresIntegrationTest {
                 .isEqualTo(asset.toString());
         assertThat(before.path("publicationEligible").asBoolean()).isFalse();
         var receipt = service.decide(reviewer, draft, approved);
-        var after =
-                mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
+        var after = mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
         assertThat(after.path("currentAttestations").asInt()).isEqualTo(1);
         assertThat(after.path("wordsMissingCurrentAttestation").asInt()).isEqualTo(1);
         assertThat(after.path("linguisticSignoff").asBoolean()).isFalse();
@@ -228,8 +226,7 @@ UPDATE media_assets SET rights_status='RESTRICTED',rights_by=?,rights_at=now(),
                                 owner.userId(),
                                 asset));
         assertThat(current(jdbc, draft)).isZero();
-        var revoked =
-                mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
+        var revoked = mapper.readTree(jdbc.queryForObject(query, String.class, draft.toString()));
         assertThat(revoked.path("eligibleAudioCandidates").asInt()).isZero();
         assertThat(revoked.path("wordsMissingCurrentAttestation").asInt()).isEqualTo(2);
         assertThat(
